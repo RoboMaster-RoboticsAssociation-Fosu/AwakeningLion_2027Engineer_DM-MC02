@@ -54,16 +54,16 @@ ArmTask_t g_arm_task = {
                 .kd = 0.0f, /* 0~5 N.m.s/rad */
             },
             [ARM_JOINT_PITCH3] = { /* J4310 */
-                .kp = 0.0f, /* 0~500 N.m/rad */
-                .kd = 0.0f, /* 0~5 N.m.s/rad */
+                .kp = 24.0f, /* 0~500 N.m/rad */
+                .kd = 1.0f, /* 0~5 N.m.s/rad */
             },
             [ARM_JOINT_ROLL3] = { /* RS05 */
-                .kp = 0.0f, /* 0~500 N.m/rad */
-                .kd = 0.0f, /* 0~5 N.m.s/rad */
+                .kp = 48.0f, /* 0~500 N.m/rad */
+                .kd = 1.0f, /* 0~5 N.m.s/rad */
             },
             [ARM_JOINT_GRIP] = { /* RS05 */
-                .kp = 0.0f, /* 0~500 N.m/rad */
-                .kd = 0.0f, /* 0~5 N.m.s/rad */
+                .kp = 48.0f, /* 0~500 N.m/rad */
+                .kd = 1.0f, /* 0~5 N.m.s/rad */
             },
         },
     },
