@@ -1,0 +1,28 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "cwd": "${workspaceRoot}",
+            "type": "cortex-debug",
+            "request": "launch",
+            "name": "CtrlBoard-H7_IMU: OpenOCD",
+            "servertype": "openocd",
+            "runToEntryPoint": "main",
+            "configFiles": [
+                "interface/cmsis-dap.cfg",
+                "target/stm32h7x.cfg"
+            ],
+            "loadFiles": [
+                "build/CtrlBoard-H7_IMU/SlaveArm.hex"
+            ],
+            "symbolFiles": [
+                "build/CtrlBoard-H7_IMU/SlaveArm.axf"
+            ],
+            "svdFile": ".pack/Keil/STM32H7xx_DFP.4.1.0/CMSIS/SVD/STM32H723.svd",
+            "liveWatch": {
+                "enabled": true,
+                "samplesPerSecond": 4
+            }
+        }
+    ]
+}

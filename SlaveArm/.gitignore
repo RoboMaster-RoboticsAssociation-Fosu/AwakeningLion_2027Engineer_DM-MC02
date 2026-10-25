@@ -1,5 +1,4 @@
 # dot files
-/.vscode/launch.json
 /.settings
 /.eide/log
 /.eide.usr.ctx.json
@@ -9,6 +8,7 @@
 /bin
 /obj
 /out
+/run.log
 /MDK-ARM/CtrlBoard-H7_IMU/
 
 # local toolchain packages and generated metadata
