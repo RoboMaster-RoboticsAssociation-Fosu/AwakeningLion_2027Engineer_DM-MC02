@@ -2,6 +2,7 @@
 #include "bsp_uart.h"
 #include "board_link_system.h"
 #include "rc_system.h"
+#include "debug_link_system.h"
 
 void BSP_USART_Init(void)
 {
@@ -10,6 +11,11 @@ void BSP_USART_Init(void)
 
 void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t size)
 {
+    if (huart == &huart7)
+    {
+        DebugLinkSystem_OnRxEvent();
+        return;
+    }
     if (huart == &huart10)
     {
         BoardLinkSystem_OnRxEvent(size);
@@ -19,7 +25,6 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t size)
     {
         RcSystem_UartRxEvent(huart, size);
     }
-    /* UART7 仅保留 VOFA TX。 */
 }
 
 void HAL_UART_TxCpltCallback(UART_HandleTypeDef *huart)
@@ -34,6 +39,11 @@ void HAL_UART_TxCpltCallback(UART_HandleTypeDef *huart)
 
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
 {
+    if (huart == &huart7)
+    {
+        DebugLinkSystem_OnError();
+        return;
+    }
     if (huart == &huart10)
     {
         BoardLinkSystem_OnError();

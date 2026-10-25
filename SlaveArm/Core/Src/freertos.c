@@ -61,7 +61,7 @@ const osThreadAttr_t armTask_attributes = {
 osThreadId_t serviceTaskHandle;
 const osThreadAttr_t serviceTask_attributes = {
   .name = "serviceTask",
-  .stack_size = 256 * 4,
+  .stack_size = 512 * 4,
   .priority = (osPriority_t) osPriorityLow,
 };
 /* Definitions for inputTask */

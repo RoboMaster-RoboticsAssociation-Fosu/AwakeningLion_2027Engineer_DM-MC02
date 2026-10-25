@@ -129,12 +129,12 @@ virtualFolder:
         - path: User/APP/rc_system.c
         - path: User/APP/service_task.c
         - path: User/APP/led_system.c
-        - path: User/APP/vofa_system.c
+        - path: User/APP/debug_link_system.c
       folders: []
     - name: Protocol
       files:
         - path: ../Shared/Protocol/DbgDisp/DbgDisp.c
-        - path: ../Shared/Protocol/VOFA/vofa.c
+        - path: ../Shared/Protocol/DebugLink/debug_link_protocol.c
         - path: ../Shared/Protocol/BoardLink/board_link_protocol.c
         - path: ../Shared/Protocol/BoardLink/board_link_payload.c
         - path: ../Shared/Protocol/ArmUsb/arm_usb_protocol.c
@@ -192,7 +192,7 @@ targets:
         - ../Shared/Middlewares/ST/STM32_USB_Device_Library/Class/CDC/Inc
         - ../Shared/Devices/PC_Comm
         - ../Shared/Protocol/DbgDisp
-        - ../Shared/Protocol/VOFA
+        - ../Shared/Protocol/DebugLink
         - ../Shared/Protocol/BoardLink
         - ../Shared/Protocol/ArmUsb
         - .cmsis/include
