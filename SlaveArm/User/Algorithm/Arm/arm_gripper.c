@@ -57,12 +57,7 @@ void ArmGripper_CancelMotion(ArmGripper_t *gripper, FaultCode_t reason)
     gripper->roll_velocity_rad_s = 0.0f;
     gripper->timed_roll = false;
     gripper->contact_started = false;
-    /* 未完成的寻零不能建立基准；普通失联/失能只取消动作，保留既有标定。 */
-    if (gripper->home_sequence)
-    {
-        gripper->view.homed = false;
-        gripper->view.opening = NAN;
-    }
+    /* 停止动作不改变已确认的闭合基准，首次寻零未接触时依然未归零。 */
     gripper->home_sequence = false;
 }
 
@@ -105,7 +100,6 @@ static void arm_gripper_apply_request(ArmGripper_t *gripper, const ArmGripperReq
         if (gripper->view.active) { gripper->view.phase = ARM_GRIPPER_STOPPING; }
         else { gripper->view.phase = ARM_GRIPPER_DONE; }
         gripper->view.fault_code = FAULT_NONE;
-        if (gripper->home_sequence) { gripper->view.homed = false; }
         gripper->home_sequence = false;
     }
     else if (!lease_valid) { rejected = FaultCode_Make(FAULT_MODULE_GRIPPER, FAULT_PHASE_START, FAULT_OBJECT_GRIP, FAULT_CHECK_LEASE, FAULT_CONDITION_TIMEOUT); }
@@ -245,7 +239,6 @@ static void arm_gripper_apply_request(ArmGripper_t *gripper, const ArmGripperReq
                 gripper->view.home_relative_speed_rad_s = NAN;
                 gripper->view.home_contact_elapsed_ms = 0U;
                 gripper->view.home_contact_flags = 0U;
-                gripper->view.homed = false;
             }
         }
     }
@@ -256,7 +249,6 @@ static void arm_gripper_apply_request(ArmGripper_t *gripper, const ArmGripperReq
         gripper->view.fault_code = rejected;
         if (gripper->view.active) { gripper->view.phase = ARM_GRIPPER_STOPPING; }
         else { gripper->view.phase = ARM_GRIPPER_FAILED; }
-        if (gripper->home_sequence) { gripper->view.homed = false; }
         gripper->home_sequence = false;
     }
 }
@@ -271,7 +263,6 @@ static void arm_gripper_progress_home(ArmGripper_t *gripper, const ArmGripperFee
         {
             gripper->view.fault_code = FaultCode_Make(FAULT_MODULE_GRIPPER, FAULT_PHASE_RUN, FAULT_OBJECT_GRIP, FAULT_CHECK_DEADLINE, FAULT_CONDITION_TIMEOUT);
             gripper->view.phase = ARM_GRIPPER_STOPPING;
-            gripper->view.homed = false;
             gripper->home_sequence = false;
         }
     }
@@ -295,6 +286,7 @@ static void arm_gripper_progress_home(ArmGripper_t *gripper, const ArmGripperFee
             else if ((uint32_t)(now_ms - gripper->contact_start_ms) >= gripper->contact_duration_ms)
             {
                 const float pi = 3.14159265359f;
+                /* 只有确认真实闭合接触才替换旧基准，回平仍单独判定完成。 */
                 gripper->view.closed_coordinate_rad = coordinate;
                 gripper->view.homed = true;
                 gripper->coordinate_target_rad = coordinate;
@@ -368,7 +360,6 @@ void ArmGripper_Step(ArmGripper_t *gripper,
         gripper->view.phase = ARM_GRIPPER_DONE;
         gripper->view.fault_code = FaultCode_Make(FAULT_MODULE_GRIPPER, FAULT_PHASE_RUN, FAULT_OBJECT_GRIP, FAULT_CHECK_PERIOD, FAULT_CONDITION_TIMEOUT);
         gripper->timed_roll = false;
-        if (gripper->home_sequence) { gripper->view.homed = false; }
         gripper->home_sequence = false;
         /* The interrupted result belongs to the previous request. Explicit STOP can
          * still be acknowledged, while the application owner rejects new motion. */
@@ -381,7 +372,6 @@ void ArmGripper_Step(ArmGripper_t *gripper,
         gripper->view.phase = ARM_GRIPPER_STOPPING;
         gripper->timed_roll = false;
         gripper->view.fault_code = FaultCode_Make(FAULT_MODULE_GRIPPER, FAULT_PHASE_RUN, FAULT_OBJECT_GRIP, FAULT_CHECK_LEASE, FAULT_CONDITION_TIMEOUT);
-        if (gripper->home_sequence) { gripper->view.homed = false; }
         gripper->home_sequence = false;
     }
     if (fresh_request)

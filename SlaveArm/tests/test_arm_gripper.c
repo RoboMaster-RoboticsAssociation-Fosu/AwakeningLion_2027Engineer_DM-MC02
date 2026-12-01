@@ -209,7 +209,7 @@ static void test_preserve_calibration_on_reconnect(void)
     assert(!state.view.active && state.view.homed && state.view.closed_coordinate_rad==3.0f);
     state.view.active=true;state.home_sequence=true;
     ArmGripper_Step(&state,NULL,&feedback,false,true,true,13U);
-    assert(!state.view.homed); /* Interrupted homing is still invalid. */
+    assert(state.view.homed && state.view.closed_coordinate_rad==3.0f);
     state.view.homed=true;
     ArmGripper_Invalidate(&state, FAULT_NONE);
     assert(!state.view.homed); /* Explicit motor zero/debug coordinate changes still invalidate. */

@@ -208,6 +208,8 @@ static void reset_fixture(uint16_t installed)
     memset(&g_arm_torque, 0, sizeof(g_arm_torque));
     g_arm_remote_gripper = false;
     g_arm_pair_rebase_pending=false;
+    g_arm_gripper_feedback_hold = false;
+    g_arm_grip_follow_roll_feedback = false;
     memset(&g_arm_input,0,sizeof(g_arm_input));
     memset(&g_debug_link_io,0,sizeof(g_debug_link_io));
     memset(&g_input_task,0,sizeof(g_input_task)); g_input_task.locked=true;
@@ -626,6 +628,8 @@ static void test_gripper_failure_does_not_disable_pair(void)
     for (failed=6U;failed<=7U;++failed)
     {
         reset_fixture(0xFFU);activate();input.gripper_request_update=true;
+        g_arm_task.gripper.view.homed = true;
+        g_arm_task.gripper.view.closed_coordinate_rad = 1.0f;
         roll_disable=axis_disable[6];grip_disable=axis_disable[7];
         fail_id=failed+1U;clock_ms=3U;reply(6U);reply(7U);
         arm_task_control_step(&input,arm_task_snapshot_feedback());
@@ -641,6 +645,10 @@ static void test_gripper_failure_does_not_disable_pair(void)
             if (attempt<3U) { assert(g_arm_task.gripper.view.active); }
         }
         assert(FaultCode_Check(g_arm_task.gripper.view.fault_code) == FAULT_CHECK_QUEUE && !g_arm_task.gripper.view.active);
+        assert(g_arm_task.gripper.view.homed && g_arm_task.gripper.view.closed_coordinate_rad == 1.0f);
+        clock_ms = 8U; reply(6U); reply(7U);
+        arm_task_control_step(&input, arm_task_snapshot_feedback());
+        assert(!g_arm_task.gripper.view.active);
         assert(axis_disable[6]==roll_disable && axis_disable[7]==grip_disable);
     }
 }
@@ -1315,6 +1323,41 @@ static void test_gravity_outside_sampled_angles(void)
     assert(fabsf(torque[ARM_JOINT_PITCH1] - 0.08f * expected[ARM_JOINT_PITCH1]) < 0.00001f);
 }
 
+/** @brief Re-enable holds the measured opening after both disabled motors were moved. */
+static void test_gripper_hold_after_disable(void)
+{
+    reset_fixture(0xFFU);
+    activate();
+    ArmGripper_t *gripper = &g_arm_task.gripper;
+    gripper->view.homed = true;
+    gripper->view.active = true;
+    gripper->view.closed_coordinate_rad = 1.0f;
+    gripper->coordinate_target_rad = -4.0f;
+    const unsigned grip_frames = axis_motion[ARM_JOINT_GRIP];
+    step(false, false, 3U);
+    position_code[ARM_JOINT_ROLL3] += 160U;
+    position_code[ARM_JOINT_GRIP] += 300U;
+    step(false, false, 4U);
+    assert(gripper->view.homed && !gripper->view.active && axis_motion[ARM_JOINT_GRIP] == grip_frames);
+    const float roll = g_arm_task.joint_feedback[ARM_JOINT_ROLL3].angle_rad;
+    const float drive = g_arm_task.joint_feedback[ARM_JOINT_GRIP].angle_rad;
+    step(true, false, 5U);
+    step(true, false, 6U);
+    step(true, false, 7U);
+    assert(gripper->view.active && gripper->view.phase == ARM_GRIPPER_DONE);
+    assert(gripper->view.closed_coordinate_rad == 1.0f);
+    assert(fabsf(gripper->coordinate_target_rad - (drive - roll)) < 0.00001f);
+    assert(fabsf(g_arm_task.control.applied_target_rad[ARM_JOINT_GRIP] - drive) < 0.00001f);
+
+    position_code[ARM_JOINT_ROLL3] += 90U;
+    step(true, false, 8U);
+    const float moved_roll = g_arm_task.joint_feedback[ARM_JOINT_ROLL3].angle_rad;
+    assert(fabsf(moved_roll - roll) > 0.001f);
+    assert(fabsf(g_arm_task.control.applied_target_rad[ARM_JOINT_ROLL3] - roll) < 0.00001f);
+    assert(fabsf(g_arm_task.control.applied_target_rad[ARM_JOINT_GRIP] -
+                 (drive - roll + moved_roll)) < 0.00001f);
+}
+
 /** @brief Production RC entry, motor feedback, settle, command takeover and disable. */
 static void test_hand_guiding(void)
 {
@@ -1331,10 +1374,8 @@ static void test_hand_guiding(void)
     kp = g_arm_task.control.mit_gain[joint].kp;
     roll_start = g_arm_task.joint_feedback[ARM_JOINT_ROLL3].angle_rad;
     coordinate = g_arm_task.joint_feedback[ARM_JOINT_GRIP].angle_rad - roll_start;
-    g_arm_task.gripper.view.active = true;
     g_arm_task.gripper.view.homed = true;
-    g_arm_task.gripper.view.phase = ARM_GRIPPER_DONE;
-    g_arm_task.gripper.coordinate_target_rad = coordinate;
+    ArmGripper_CancelMotion(&g_arm_task.gripper, FAULT_NONE);
     remote_ctrl.rc.s[REMOTE_SWITCH_SW1] = RC_SW_DOWN;
     remote_ctrl.rc.s[REMOTE_SWITCH_SW2] = RC_SW_MID;
     input_iw_edges = RC_IW_EDGE_ENTER_UP;
@@ -1707,6 +1748,7 @@ int main(int argc, char **argv)
     test_rs05_pair_recovery();
     test_usb_application_control();
     test_gravity_outside_sampled_angles();
+    test_gripper_hold_after_disable();
     test_hand_guiding();
     test_local_home();
     test_remote_pose_action();

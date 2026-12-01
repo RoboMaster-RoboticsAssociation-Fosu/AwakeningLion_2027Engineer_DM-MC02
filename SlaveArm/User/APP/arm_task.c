@@ -123,6 +123,8 @@ ArmTask_t g_arm_task = {
 
 /* 丢失历史圈数后等待两台新鲜反馈，共同恢复坐标，不永久屏蔽角度观测。 */
 static bool g_arm_pair_rebase_pending;
+static bool g_arm_gripper_feedback_hold; /* 当前联动由实测位置恢复，独立于显式 STOP 保持。 */
+static bool g_arm_grip_follow_roll_feedback; /* 本控制周期夹爪按实测腕角保持相对开度。 */
 /** @brief USB目标（独立电机/夹爪）的本地采样与停止状态；UART7直控不使用。 */
 static struct
 {
@@ -819,7 +821,9 @@ static FaultCode_t arm_task_send_motion(uint32_t joint, bool freeze_targets, flo
         ? g_arm_application.reference_velocity[joint == ARM_JOINT_GRIP ? ARM_JOINT_ROLL3 : joint] : 0.0f;
     bool hand_wrist = g_arm_hand_guiding.wrist_coupled && g_arm_task.gripper.view.active &&
         !freeze_targets;
-    if (hand_wrist && joint == ARM_JOINT_GRIP)
+    bool grip_follow = g_arm_grip_follow_roll_feedback && g_arm_task.gripper.view.active &&
+        !freeze_targets;
+    if (grip_follow && joint == ARM_JOINT_GRIP)
     {
         /* 夹爪 D 项抑制相对开合速度，手转腕带来的共同速度不产生制动力。 */
         velocity = g_arm_task.joint_feedback[ARM_JOINT_ROLL3].velocity_rad_s;
@@ -900,13 +904,13 @@ static FaultCode_t arm_task_send_motion(uint32_t joint, bool freeze_targets, flo
                 g_arm_opposing_roll_torque_nm = torque * scale;
                 g_arm_opposing_roll_valid = true;
             }
-            else if (closed_loop && hand_wrist && isfinite(opposing_limit) && opposing_limit > 0.0f)
+            else if (closed_loop && grip_follow && isfinite(opposing_limit) && opposing_limit > 0.0f)
             {
-                /* 手扶的夹爪环直接控制相对开度，独立限制夹爪力矩。 */
+                /* 按实测腕角保持开度时，独立限制夹爪的相对开度控制力矩。 */
                 float limit = opposing_limit / fabsf(scale);
                 torque = fminf(fmaxf(torque, -limit), limit);
             }
-            else if (closed_loop && !hand_wrist && g_arm_task.gripper.view.active && g_arm_opposing_roll_valid &&
+            else if (closed_loop && !grip_follow && g_arm_task.gripper.view.active && g_arm_opposing_roll_valid &&
                      isfinite(opposing_limit) && opposing_limit > 0.0f)
             {
                 float opposing = torque * scale - g_arm_opposing_roll_torque_nm;
@@ -1086,9 +1090,8 @@ static float arm_task_update_application(const ArmTaskCommand_t *input, uint32_t
             }
             if (motor_debug)
             {
-                if ((input->target_update_mask & 0xC0U) != 0U)
-                { ArmGripper_Invalidate(&g_arm_task.gripper, FAULT_NONE); }
-                else if (!g_arm_local_gripper_home) { ArmGripper_CancelMotion(&g_arm_task.gripper, FAULT_NONE); }
+                if ((input->target_update_mask & 0xC0U) != 0U || !g_arm_local_gripper_home)
+                { ArmGripper_CancelMotion(&g_arm_task.gripper, FAULT_NONE); }
             }
             g_arm_application.request_id = input->application_request_id;
             g_arm_application.target_mask = input->target_update_mask;
@@ -1356,31 +1359,30 @@ static void arm_task_update_gripper(const ArmTaskCommand_t *input, bool motion_l
     const ArmGripperRequest_t *request = input->gripper_request_update ? &input->gripper_request : NULL;
     if (input->application_control && (!g_arm_application.accepted || g_arm_application.motor_debug)) { request = NULL; }
 
-    if ((!input->application_control && (input->target_update_mask & 0xC0U) != 0U) ||
-        (input->zero_request_mask & 0xC0U) != 0U)
+    const bool direct_pair = !input->application_control && (input->target_update_mask & 0xC0U) != 0U;
+    const bool zero_pair = (input->zero_request_mask & 0xC0U) != 0U;
+    if (direct_pair || zero_pair)
     {
-        /* 原始调试直控明确退出耦合模式，不能沿用已经失去对应关系的闭合偏置。 */
-        ArmGripper_Invalidate(&g_arm_task.gripper, FAULT_NONE);
+        /* 原始调试直控退出联动。只有确认发送电机标零后，闭合基准才失效。 */
+        ArmGripper_CancelMotion(&g_arm_task.gripper, FAULT_NONE);
     }
     bool local_permission = input->enabled && !input->freeze_targets;
     bool start_home = local_permission && input->gripper_home_start && !g_arm_local_gripper_home;
     ArmGripper_t *gripper = &g_arm_task.gripper;
-    const bool remote_allowed = local_permission && !start_home && !gripper->home_sequence &&
+    const bool calibrated_pair = !start_home && !gripper->home_sequence &&
         g_arm_torque.mode != ARM_TORQUE_GRAVITY_ONLY &&
-        gripper->view.homed && request == NULL && !g_arm_application.timed_reference &&
+        gripper->view.homed && !direct_pair && !zero_pair && !g_arm_application.timed_reference &&
         pair.valid && pair.ready && isfinite(gripper->view.closed_coordinate_rad) &&
         isfinite(gripper->travel_rad) && gripper->travel_rad != 0.0f &&
         arm_task_feedback_status(ARM_JOINT_ROLL3, now_ms) == FAULT_NONE &&
         arm_task_feedback_status(ARM_JOINT_GRIP, now_ms) == FAULT_NONE;
+    const bool remote_allowed = local_permission && calibrated_pair && request == NULL;
+    const bool hold_allowed = local_permission && calibrated_pair &&
+        (g_arm_hand_guiding.active || !g_arm_application.motor_debug);
     if (!remote_allowed) { g_arm_remote_gripper = false; }
     const float stick = isfinite(input->gripper_stick) ? input->gripper_stick : 0.0f;
     const bool remote_increment = remote_allowed && stick != 0.0f;
-    g_arm_hand_guiding.wrist_coupled = g_arm_hand_guiding.active && !start_home &&
-        pair.valid && pair.ready &&
-        g_arm_task.gripper.view.active && g_arm_task.gripper.view.homed &&
-        !g_arm_task.gripper.home_sequence &&
-        arm_task_feedback_status(ARM_JOINT_ROLL3, now_ms) == FAULT_NONE &&
-        arm_task_feedback_status(ARM_JOINT_GRIP, now_ms) == FAULT_NONE;
+    g_arm_hand_guiding.wrist_coupled = g_arm_hand_guiding.active && hold_allowed && gripper->view.active;
     if (g_arm_hand_guiding.wrist_coupled)
     {
         /* 手扶只移动 Roll3，沿用夹爪联动坐标，防止手转腕部时改变目标开度。 */
@@ -1433,6 +1435,16 @@ static void arm_task_update_gripper(const ArmTaskCommand_t *input, bool motion_l
             .roll_update = true, .roll_target_rad = roll_goal};
         local_request_selected = true;
     }
+    const bool restore_hold = hold_allowed && !gripper->view.active && request == NULL &&
+        !local_request_selected &&
+        FaultCode_Check(gripper->view.fault_code) != FAULT_CHECK_QUEUE &&
+        FaultCode_Check(gripper->view.fault_code) != FAULT_CHECK_POSITION;
+    if (restore_hold)
+    {
+        /* 失能期间可能被手动转动。联动从当前实测腕角和开合坐标起步。 */
+        local_request = (ArmGripperRequest_t){.action = ARM_GRIPPER_ROLL};
+        local_request_selected = true;
+    }
     if (local_request_selected) { request = &local_request; }
     if (request != NULL && !start_home && (input->application_control || local_request_selected))
     {
@@ -1477,8 +1489,7 @@ static void arm_task_update_gripper(const ArmTaskCommand_t *input, bool motion_l
         request = &local_request;
     }
     bool pose_roll = g_arm_local_pose.running && g_arm_local_pose.roll_requested;
-    bool local_gripper = g_arm_local_gripper_home || g_arm_remote_gripper ||
-        pose_roll;
+    bool local_gripper = g_arm_local_gripper_home || g_arm_remote_gripper || pose_roll || restore_hold;
     ArmGripper_Step(&g_arm_task.gripper, request, &pair,
         input->enabled && (local_gripper || g_arm_hand_guiding.active || !g_arm_application.motor_debug),
         (local_gripper && local_permission) ||
@@ -1486,6 +1497,10 @@ static void arm_task_update_gripper(const ArmTaskCommand_t *input, bool motion_l
                 !g_arm_hand_guiding.active && (!input->application_control || g_arm_application.accepted)),
         motion_limit_enabled || pose_roll || g_arm_remote_gripper, now_ms);
     g_arm_local_gripper_home = g_arm_local_gripper_home && g_arm_task.gripper.home_sequence;
+    if (request != NULL || !gripper->view.active)
+    {
+        g_arm_gripper_feedback_hold = restore_hold && gripper->view.active;
+    }
     if (input->application_control && request != NULL && !local_request_selected &&
         g_arm_task.gripper.view.fault_code != FAULT_NONE)
     {
@@ -1495,9 +1510,13 @@ static void arm_task_update_gripper(const ArmTaskCommand_t *input, bool motion_l
         g_arm_application.fault_code = g_arm_task.gripper.view.fault_code;
         g_arm_application.stopping = true;
     }
+    g_arm_hand_guiding.wrist_coupled = g_arm_hand_guiding.active && hold_allowed && gripper->view.active;
+    g_arm_grip_follow_roll_feedback = hold_allowed && gripper->view.active &&
+        (g_arm_hand_guiding.wrist_coupled ||
+            (g_arm_gripper_feedback_hold && gripper->view.phase == ARM_GRIPPER_DONE));
     if (g_arm_task.gripper.view.active)
     {
-        if (g_arm_hand_guiding.wrist_coupled)
+        if (g_arm_grip_follow_roll_feedback)
         {
             /* 开度坐标 c=g-r 使用实测腕角，避免跟随阈值或斜坡延迟被当成开合。 */
             gripper->view.drive_target_rad = pair.roll_rad + gripper->coordinate_target_rad;
@@ -1513,7 +1532,7 @@ static void arm_task_update_gripper(const ArmTaskCommand_t *input, bool motion_l
                     g_arm_task.joint_feedback[joint].angle_rad, &limited) ||
                 fabsf(limited - desired) > 0.00001f)
             {
-                ArmGripper_Invalidate(&g_arm_task.gripper,
+                ArmGripper_CancelMotion(&g_arm_task.gripper,
                     FaultCode_Make(FAULT_MODULE_GRIPPER, FAULT_PHASE_RUN, (uint8_t)joint, FAULT_CHECK_POSITION, FAULT_CONDITION_ABOVE));
                 break;
             }
@@ -1781,7 +1800,7 @@ static void arm_task_control_step(const ArmTaskCommand_t *input, uint32_t now_ms
                     if (g_arm_motion_schedule[joint].pair_send_failures < ARM_PAIR_SEND_FAILURE_LIMIT)
                     { ++g_arm_motion_schedule[joint].pair_send_failures; }
                     if (g_arm_motion_schedule[joint].pair_send_failures >= ARM_PAIR_SEND_FAILURE_LIMIT)
-                    { ArmGripper_Invalidate(&g_arm_task.gripper,
+                    { ArmGripper_CancelMotion(&g_arm_task.gripper,
                         FaultCode_Make(FAULT_MODULE_CAN, FAULT_PHASE_RUN, (uint8_t)joint, FAULT_CHECK_QUEUE, FAULT_CONDITION_FAILED)); }
                 }
                 else if (g_arm_task.motor_error[joint] == FAULT_NONE && motion_due[joint] &&
@@ -1809,6 +1828,7 @@ static void arm_task_control_step(const ArmTaskCommand_t *input, uint32_t now_ms
                     &g_arm_task.rs05_motor[joint - ARM_JOINT_ROLL3]) == RS05_MOTOR_OK;
                 if (sent)
                 {
+                    ArmGripper_Invalidate(&g_arm_task.gripper, FAULT_NONE);
                     g_arm_task.rs05_motor[joint - ARM_JOINT_ROLL3].continuous.initialized = false;
                 }
             }
