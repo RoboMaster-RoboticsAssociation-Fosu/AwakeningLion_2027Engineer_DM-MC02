@@ -758,14 +758,15 @@ static bool g_arm_opposing_roll_valid;
 
 /**
  * @brief Compute bounded joint-side feedforward from the arm geometry and measured angles.
- * @note The fitted parameters represent a horizontal base at 50% opening.
+ * @note The model was fitted at 50% opening and uses measured arm angles only.
  *       Revoke feedforward on stale feedback, lost permission or zeroing.
  */
 static void arm_task_gravity_feedforward(const ArmTaskCommand_t *input, uint32_t now_ms,
                                          float elapsed_s, bool recovering,
                                          float joint_torque_nm[ARM_GRAVITY_FITTED_AXES])
 {
-    static const float limit_nm[] = {0.0f, 11.0f, 0.60f, 5.5f, 0.20f, 0.60f, 0.20f};
+    static float limit_nm[ARM_GRAVITY_FITTED_AXES];
+    static bool limits_ready;
     const float ramp_duration_s = 0.250f;
     static float gain;
     float angles[ARM_GRAVITY_FITTED_AXES];
@@ -773,9 +774,7 @@ static void arm_task_gravity_feedforward(const ArmTaskCommand_t *input, uint32_t
 
     if ((!input->hand_guiding && g_arm_local_pose.pose == ARM_LOCAL_POSE_NONE &&
          (!input->application_control || !input->application_lease_valid)) ||
-        !input->enabled || input->freeze_targets || input->zero_request_mask != 0U || recovering ||
-        !g_arm_task.gripper.view.homed || !isfinite(g_arm_task.gripper.view.opening) ||
-        fabsf(g_arm_task.gripper.view.opening - 0.5f) > 0.015f)
+        !input->enabled || input->freeze_targets || input->zero_request_mask != 0U || recovering)
     {
         gain = 0.0f;
         return;
@@ -789,8 +788,10 @@ static void arm_task_gravity_feedforward(const ArmTaskCommand_t *input, uint32_t
         }
         if (joint < ARM_GRAVITY_FITTED_AXES) { angles[joint] = g_arm_task.joint_feedback[joint].angle_rad; }
     }
+    /* The fixed model only needs its all-angle envelope once per startup. */
+    if (!limits_ready) { limits_ready = ArmGravityCompensation_CalculateFittedLimits(limit_nm); }
     angles[ARM_JOINT_ROLL3] = remainderf(angles[ARM_JOINT_ROLL3], 6.283185307f);
-    if (!ArmGravityCompensation_CalculateFitted(angles, joint_torque_nm))
+    if (!limits_ready || !ArmGravityCompensation_CalculateFitted(angles, joint_torque_nm))
     {
         gain = 0.0f;
         return;

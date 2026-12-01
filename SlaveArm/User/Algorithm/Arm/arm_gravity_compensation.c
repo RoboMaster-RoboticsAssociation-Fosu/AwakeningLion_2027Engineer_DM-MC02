@@ -9,7 +9,13 @@
 
 #include <math.h>
 
-/** @brief Fixed URDF transforms and cleaned 8-pose minimum-norm coefficients. */
+static const float g_arm_gravity_m_s2 = 9.80665f;
+
+/** @brief Fixed URDF transforms and fitted link inertial coefficients.
+ * XY first moments use the 2026-12-01 Pitch and Roll sweeps and earlier
+ * small-angle measurements. Each current pair uses both measured angles
+ * and its stationary torque band. Four Pitch poses were kept for validation.
+ */
 static const struct
 {
     float offset_m[3];
@@ -22,22 +28,22 @@ static const struct
      {0.0f, 0.0f, 0.0f}, 0.0f}, /* Yaw */
     {{0.0f, -0.04565f, 0.078f},
      {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, -1.0f, 0.0f},
-     {-0.539417618f, -0.031724491f, 0.0f}, 0.0f}, /* Pitch1 */
+     {-0.597272483f, -0.024161600f, 0.0f}, 0.0f}, /* Pitch1 */
     {{-0.25267225f, -0.025412494f, 0.045f},
      {0.0f, -0.139173101f, -0.990268069f, 0.0f, 0.990268069f, -0.139173101f, 1.0f, 0.0f, 0.0f},
-     {0.0009171f, 0.247950912f, 0.538583239f}, 0.137102062f}, /* Roll1 */
+     {0.002268534f, 0.135116222f, 0.538583239f}, 0.137102062f}, /* Roll1 */
     {{0.038025f, 0.0f, 0.116f},
      {0.0f, 0.0f, -1.0f, -0.139173088f, -0.990268071f, 0.0f, -0.990268071f, 0.139173088f, 0.0f},
-     {0.164385447f, -0.030153962f, -0.000917112f}, 0.19961259f}, /* Pitch2 */
+     {0.185598866f, 0.087044863f, -0.000917112f}, 0.19961259f}, /* Pitch2 */
     {{-0.003469142f, 0.08f, 0.0366f},
      {0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, -1.0f, 0.0f, 0.0f},
-     {-0.000566487f, 0.023773028f, 0.164385447f}, 0.19659643f}, /* Roll2 */
+     {-0.007239851f, 0.036566467f, 0.164385447f}, 0.19659643f}, /* Roll2 */
     {{0.022367241f, 0.0f, 0.32675f},
      {0.0f, 0.0f, -1.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f},
-     {-0.009874054f, -0.052628955f, 0.000566492f}, 0.250296704f}, /* Pitch3 */
+     {-0.005981250f, -0.031392836f, 0.000566492f}, 0.250296704f}, /* Pitch3 */
     {{0.0455f, 0.0f, 0.0335f},
      {0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, -1.0f, 0.0f, 0.0f},
-     {-0.004710363f, 0.028698528f, -0.009874054f}, 0.249866412f}, /* Roll3 */
+     {0.003733559f, 0.004198470f, -0.009874054f}, 0.249866412f}, /* Roll3 */
 };
 
 bool ArmGravityCompensation_CalculateFitted(const float angle_rad[ARM_GRAVITY_FITTED_AXES],
@@ -45,7 +51,7 @@ bool ArmGravityCompensation_CalculateFitted(const float angle_rad[ARM_GRAVITY_FI
 {
     float gravity[ARM_GRAVITY_FITTED_AXES][3];
     float cosine[ARM_GRAVITY_FITTED_AXES], sine[ARM_GRAVITY_FITTED_AXES];
-    float parent_g[3] = {0.0f, 0.0f, -9.80665f};
+    float parent_g[3] = {0.0f, 0.0f, -g_arm_gravity_m_s2};
     float moment[3] = {0.0f, 0.0f, 0.0f};
     float result[ARM_GRAVITY_FITTED_AXES];
     float mass = 0.0f;
@@ -90,5 +96,48 @@ bool ArmGravityCompensation_CalculateFitted(const float angle_rad[ARM_GRAVITY_FI
         }
     }
     for (i = 0U; i < ARM_GRAVITY_FITTED_AXES; ++i) { torque_nm[i] = result[i]; }
+    return true;
+}
+
+bool ArmGravityCompensation_CalculateFittedLimits(float limit_nm[ARM_GRAVITY_FITTED_AXES])
+{
+    float result[ARM_GRAVITY_FITTED_AXES];
+    float downstream_mass_kg = 0.0f;
+    float downstream_moment_bound = 0.0f;
+
+    if (limit_nm == 0) { return false; }
+    for (unsigned i = ARM_GRAVITY_FITTED_AXES; i > 0U; )
+    {
+        --i;
+        const float *first_moment = g_arm_fitted_model[i].first_moment_kg_m;
+        float x = first_moment[0];
+        float y = first_moment[1];
+        float z = first_moment[2];
+        if (i + 1U < ARM_GRAVITY_FITTED_AXES)
+        {
+            /* Shift the entire child mass to this origin before applying the norm bound. */
+            const float *offset = g_arm_fitted_model[i + 1U].offset_m;
+            x += downstream_mass_kg * offset[0];
+            y += downstream_mass_kg * offset[1];
+            z += downstream_mass_kg * offset[2];
+        }
+
+        /* Rotation preserves the child moment norm. Only the local XY moment
+         * and the transverse gravity component can produce torque about +Z. */
+        float transverse_gravity = g_arm_gravity_m_s2;
+        if (i == 0U)
+        {
+            const float *mount = g_arm_fitted_model[i].mount;
+            transverse_gravity *= sqrtf(mount[6] * mount[6] + mount[7] * mount[7]);
+        }
+        float transverse_moment = sqrtf(x * x + y * y);
+        float bound = transverse_gravity * (transverse_moment + downstream_moment_bound);
+        if (!isfinite(bound)) { return false; }
+        /* Round strictly upward in 0.1 N.m steps to cover floating-point error. */
+        result[i] = bound > 0.0f ? (floorf(bound * 10.0f) + 1.0f) / 10.0f : 0.0f;
+        downstream_moment_bound += sqrtf(x * x + y * y + z * z);
+        downstream_mass_kg += g_arm_fitted_model[i].mass_kg;
+    }
+    for (unsigned i = 0U; i < ARM_GRAVITY_FITTED_AXES; ++i) { limit_nm[i] = result[i]; }
     return true;
 }

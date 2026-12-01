@@ -25,6 +25,13 @@ extern "C" {
 bool ArmGravityCompensation_CalculateFitted(const float angle_rad[ARM_GRAVITY_FITTED_AXES],
                                            float torque_nm[ARM_GRAVITY_FITTED_AXES]);
 
+/**
+ * @brief Compute conservative fitted-model torque bounds over all joint angles.
+ * @param limit_nm Joint-side absolute bounds in N.m, in the same order as CalculateFitted.
+ * @return false for invalid input or a non-finite bound and leaves the output intact.
+ */
+bool ArmGravityCompensation_CalculateFittedLimits(float limit_nm[ARM_GRAVITY_FITTED_AXES]);
+
 #ifdef __cplusplus
 }
 #endif

@@ -1236,33 +1236,67 @@ static void test_fault_code_and_stop_latch(void)
            snapshot.application_fault == code);
 }
 
-/** @brief Feedforward ramps to the full bounded model outside the sampled angle range. */
+/** @brief Model-derived bounds enclose the output, including previously clipped Roll1 poses. */
 static void test_gravity_outside_sampled_angles(void)
 {
     ArmTaskCommand_t input = {.enabled = true, .application_control = true, .application_lease_valid = true};
-    float angles[ARM_GRAVITY_FITTED_AXES] = {0.0f, 0.90f, 0.0f, 0.80f, 0.0f, 0.0f, 0.0f};
+    float angles[ARM_GRAVITY_FITTED_AXES] = {0.0f, 0.90f, 1.20f, 0.80f, 0.0f, 0.0f, 0.0f};
+    const float model_limits[ARM_GRAVITY_FITTED_AXES] = {0.0f, 20.9f, 7.4f, 6.0f, 0.8f, 0.5f, 0.1f};
+    const float roll1_negative_pose[ARM_GRAVITY_FITTED_AXES] =
+        {-0.00715f, 0.392f, -0.38243f, 0.529f, -0.18406f, 0.008f, 0.128f};
+    const float roll1_positive_pose[ARM_GRAVITY_FITTED_AXES] =
+        {-0.00715f, 0.392f, 0.49001f, 0.530f, 0.06352f, 0.007f, -0.072f};
+    const float pitch1_holdout_pose[ARM_GRAVITY_FITTED_AXES] =
+        {0.012f, 2.133f, 0.035f, 2.250f, 0.15f, -0.008f, 0.01f};
+    const float pitch2_holdout_pose[ARM_GRAVITY_FITTED_AXES] =
+        {0.012f, 0.392f, 0.035f, 2.353f, 0.15f, -0.003f, 0.01f};
+    const float pitch3_holdout_pose[ARM_GRAVITY_FITTED_AXES] =
+        {0.012f, 0.390f, 0.035f, 0.530f, 0.15f, 1.309f, 0.01f};
+    float limits[ARM_GRAVITY_FITTED_AXES];
     float expected[ARM_GRAVITY_FITTED_AXES];
     float torque[ARM_GRAVITY_FITTED_AXES] = {0.0f};
-    float full_pitch1;
     unsigned joint;
     unsigned step_index;
 
     reset_fixture(0xFFU);
     activate();
-    g_arm_task.gripper.view.homed = true;
-    g_arm_task.gripper.view.opening = 0.5f;
+    g_arm_task.gripper.view.homed = false;
+    g_arm_task.gripper.view.opening = NAN;
+    assert(!ArmGravityCompensation_CalculateFittedLimits(NULL));
+    assert(ArmGravityCompensation_CalculateFittedLimits(limits));
+    /* Replay two opposite Roll1 poses and verify coupled torques from the refitted table. */
+    assert(ArmGravityCompensation_CalculateFitted(roll1_negative_pose, expected));
+    assert(fabsf(expected[ARM_JOINT_ROLL1] - 0.85045f) < 0.0001f);
+    assert(fabsf(expected[ARM_JOINT_ROLL2] + 0.03140f) < 0.0001f);
+    assert(fabsf(expected[ARM_JOINT_ROLL3] - 0.02401f) < 0.0001f);
+    assert(fabsf(expected[ARM_JOINT_PITCH1] - 9.06136f) < 0.0001f);
+    assert(ArmGravityCompensation_CalculateFitted(roll1_positive_pose, expected));
+    assert(fabsf(expected[ARM_JOINT_ROLL1] + 1.26339f) < 0.0001f);
+    assert(fabsf(expected[ARM_JOINT_ROLL2] - 0.02201f) < 0.0001f);
+    assert(fabsf(expected[ARM_JOINT_ROLL3] - 0.05023f) < 0.0001f);
+    assert(fabsf(expected[ARM_JOINT_PITCH1] - 9.17543f) < 0.0001f);
+    /* Check each large-angle Pitch branch against the identification model. */
+    assert(ArmGravityCompensation_CalculateFitted(pitch1_holdout_pose, expected));
+    assert(fabsf(expected[ARM_JOINT_PITCH1] + 12.71637f) < 0.0001f);
+    assert(ArmGravityCompensation_CalculateFitted(pitch2_holdout_pose, expected));
+    assert(fabsf(expected[ARM_JOINT_PITCH2] + 3.26426f) < 0.0001f);
+    assert(ArmGravityCompensation_CalculateFitted(pitch3_holdout_pose, expected));
+    assert(fabsf(expected[ARM_JOINT_PITCH3] - 0.25724f) < 0.0001f);
     for (joint = 0U; joint < ARM_GRAVITY_FITTED_AXES; ++joint)
     {
+        assert(fabsf(limits[joint] - model_limits[joint]) < 0.00001f);
         g_arm_task.joint_feedback[joint].angle_rad = angles[joint];
     }
     assert(ArmGravityCompensation_CalculateFitted(angles, expected));
-    assert(fabsf(expected[ARM_JOINT_PITCH1]) > 0.1f);
-    full_pitch1 = fminf(11.0f, fmaxf(-11.0f, expected[ARM_JOINT_PITCH1]));
+    assert(fabsf(expected[ARM_JOINT_ROLL1]) > 0.60f);
     for (step_index = 1U; step_index <= 30U; ++step_index)
     {
         const float fraction = fminf(1.0f, (float)step_index / 25.0f);
         arm_task_gravity_feedforward(&input, clock_ms, 0.010f, false, torque);
-        assert(fabsf(torque[ARM_JOINT_PITCH1] - fraction * full_pitch1) < 0.00001f);
+        for (joint = 0U; joint < ARM_GRAVITY_FITTED_AXES; ++joint)
+        {
+            assert(fabsf(torque[joint] - fraction * expected[joint]) < 0.00001f);
+        }
     }
 
     /* A disable clears the feedforward and restarts the ramp on the next enable. */
@@ -1272,11 +1306,13 @@ static void test_gravity_outside_sampled_angles(void)
     for (joint = 0U; joint < ARM_GRAVITY_FITTED_AXES; ++joint) { assert(torque[joint] == 0.0f); }
     input.enabled = true;
     arm_task_gravity_feedforward(&input, clock_ms, 0.010f, false, torque);
-    assert(fabsf(torque[ARM_JOINT_PITCH1] - 0.04f * full_pitch1) < 0.00001f);
+    assert(fabsf(torque[ARM_JOINT_PITCH1] - 0.04f * expected[ARM_JOINT_PITCH1]) < 0.00001f);
     input.application_lease_valid = false;
     input.hand_guiding = true;
+    g_arm_task.gripper.view.homed = true;
+    g_arm_task.gripper.view.opening = 0.9f;
     arm_task_gravity_feedforward(&input, clock_ms, 0.010f, false, torque);
-    assert(fabsf(torque[ARM_JOINT_PITCH1] - 0.08f * full_pitch1) < 0.00001f);
+    assert(fabsf(torque[ARM_JOINT_PITCH1] - 0.08f * expected[ARM_JOINT_PITCH1]) < 0.00001f);
 }
 
 /** @brief Production RC entry, motor feedback, settle, command takeover and disable. */
