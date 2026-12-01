@@ -1,0 +1,20 @@
+[Unit]
+Description=CoRig left-arm ROS and web remote endpoint
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=xuyan
+WorkingDirectory=/home/xuyan/workspace/vr_dual_arm_ws
+Environment=RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+Environment=ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+# Use the confirmed H7 identity; model admission remains separately controlled.
+ExecStart=/bin/bash -lc '. /opt/ros/jazzy/setup.sh; . /home/xuyan/workspace/vr_dual_arm_ws/install/left_h7/setup.sh; exec ros2 launch arm_v2_cat_serial left_h7.launch.py tcp_host:=0.0.0.0 tcp_port:=18791 usb_device:=/dev/serial/by-id/usb-STMicroelectronics_STM32_Virtual_ComPort_306235523231-if00 physical_model_confirmed:=false'
+Restart=on-failure
+RestartSec=3
+KillMode=control-group
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

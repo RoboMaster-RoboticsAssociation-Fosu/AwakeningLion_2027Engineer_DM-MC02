@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>遥控器</title>
+<style>
+:root{--bg:#eef2f6;--paper:#fff;--ink:#1b2b3b;--blue:#1f5ba8;--green:#226e4e;--red:#b33435;--line:#cbd5df}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI","Microsoft YaHei",sans-serif}button,input{font:inherit}button{cursor:pointer;border:1px solid var(--line);background:white;color:var(--ink);border-radius:5px;padding:10px 16px}button:hover:enabled{border-color:var(--blue);background:#eef5ff}button:focus-visible,input:focus-visible{outline:3px solid #8cb5e8;outline-offset:2px}button:disabled{opacity:.4;cursor:default}.primary{background:var(--blue);color:white;border-color:var(--blue)}.primary:hover:enabled{background:#174982}.release{color:var(--red)}main{max-width:1320px;margin:auto;padding:28px}header{display:flex;align-items:center;gap:20px;margin-bottom:20px}.wordmark{font-size:13px;color:var(--blue);font-weight:700}.title{font-size:30px;letter-spacing:-1px;margin:2px 0}.subtitle{margin:0;color:#596d80}header .actions{margin-left:auto;display:flex;gap:10px;align-items:center}.statusbar{display:flex;gap:28px;align-items:center;background:var(--ink);color:white;padding:14px 20px;margin-bottom:18px;border-radius:6px}.statusbar small{color:#aebed0;display:block;font-size:11px}.statusbar strong{font-size:14px}.live{color:#a6e4c3}.notice{padding:12px 16px;border-left:4px solid var(--blue);background:#e4edf9;margin-bottom:20px;min-height:46px}.console{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(300px,1fr);gap:20px}.section{background:var(--paper);border:1px solid var(--line);padding:22px;border-radius:6px}.section h2{font-size:17px;margin:0 0 18px}.section .hint{font-size:12px;color:#60768a}.pads{display:grid;grid-template-columns:1fr 1fr;gap:24px}.pad-head{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px}.pad-head output{font-variant-numeric:tabular-nums;color:var(--blue);font-size:13px}.pad{position:relative;width:100%;aspect-ratio:1;background:#f6f8fb;border:1px solid #b9c9d9;touch-action:none;overflow:hidden;border-radius:4px;background-image:linear-gradient(#dfe7ef 1px,transparent 1px),linear-gradient(90deg,#dfe7ef 1px,transparent 1px);background-size:25% 25%;user-select:none}.pad:before,.pad:after{content:"";position:absolute;background:#8ba1b9}.pad:before{left:50%;top:0;width:1px;height:100%}.pad:after{top:50%;left:0;width:100%;height:1px}.knob{position:absolute;width:46px;height:46px;left:50%;top:50%;transform:translate(-50%,-50%);border:2px solid var(--blue);background:#dce9f8;border-radius:50%;z-index:1}.knob:after{content:"";position:absolute;inset:13px;border-radius:50%;background:var(--blue)}.axislabel{position:absolute;color:#7d90a2;font-size:10px;padding:4px}.axislabel.end{bottom:0;right:0}.locked .pad{opacity:.55}.wheel{margin-top:24px;border-top:1px solid var(--line);padding-top:18px}.wheel label{display:flex;justify-content:space-between}.wheel input{width:100%;accent-color:var(--blue);margin:18px 0 6px}.scale{display:flex;justify-content:space-between;color:#7b8fa1;font-size:11px}.switchgroup{margin-bottom:22px}.switchlabel{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}.switchlabel span{font-size:12px;color:#687f94}.segments{display:flex;gap:6px}.segments button{flex:1;padding:13px 8px}.segments button.selected{border-color:var(--blue);background:#e4effd;color:var(--blue);font-weight:700}.readout{display:grid;grid-template-columns:1fr auto;gap:12px;border-top:1px solid var(--line);padding-top:18px;font-size:13px}.readout span:nth-child(even){font-variant-numeric:tabular-nums;color:var(--blue);text-align:right}fieldset{padding:0;margin:0;border:0;min-width:0}.keyboard-section{margin-top:20px}.keys{display:flex;flex-wrap:wrap;gap:6px}.keys button{min-width:42px;padding:8px 12px}.keys button.pressed,.mousebuttons button.pressed{background:var(--blue);color:white}.mouse-row{display:grid;grid-template-columns:minmax(180px,1fr) 1fr;gap:20px;margin-top:18px}.mousepad{border:1px dashed #9eafc0;background:#f6f8fb;min-height:120px;display:grid;place-items:center;touch-action:none;user-select:none;color:#6c8195}.mousebuttons{display:grid;grid-template-columns:1fr 1fr;gap:8px}.footer{display:flex;justify-content:space-between;gap:12px;margin-top:18px;color:#687f94;font-size:12px}.pill{border:1px solid #ffffff50;border-radius:20px;padding:3px 12px;font-size:12px}.num{font-variant-numeric:tabular-nums}details summary{cursor:pointer;font-weight:600}details[open] summary{margin-bottom:16px}
+@media(max-width:900px){main{padding:16px}.console{grid-template-columns:1fr}header{align-items:flex-start;flex-wrap:wrap}.title{font-size:26px}header .actions{margin-left:0}.statusbar{gap:20px;flex-wrap:wrap}.section{padding:18px}.pad-head{font-size:13px;flex-wrap:wrap}.mouse-row{grid-template-columns:1fr}.footer{flex-direction:column}}
+@media(max-width:480px){main{padding:12px}.pads{gap:12px}.section{padding:14px}.knob{width:36px;height:36px}.knob:after{inset:10px}.statusbar{gap:14px}.statusbar strong{font-size:12px}.title{font-size:24px}}
+</style></head><body><main>
+<header><div><h1 class="title">遥控器</h1></div></header>
+<div class="statusbar" aria-live="polite"><div><small>连接状态</small><strong id="usbState">等待反馈</strong></div><div><small>输入来源</small><strong id="sourceState">—</strong></div><div><small>实体遥控器</small><strong id="physicalState">—</strong></div><div><small>已连接网页</small><strong id="pageCount">0</strong></div><span id="mode" class="pill">正在连接</span></div>
+<div id="notice" class="notice" role="status">等待连接。</div>
+<div id="controls" class="locked"><fieldset id="inputs" disabled><div class="console">
+<section class="section"><h2>摇杆通道 <span class="hint">松开即回中</span></h2><div class="pads">
+<div><div class="pad-head"><strong>CH0 / CH1</strong><output id="axis01">0 / 0</output></div><div id="pad01" class="pad" role="group" aria-label="CH0和CH1摇杆"><span class="axislabel">+660</span><span class="axislabel end">−660 → +660</span><i class="knob"></i></div></div>
+<div><div class="pad-head"><strong>CH2 / CH3</strong><output id="axis23">0 / 0</output></div><div id="pad23" class="pad" role="group" aria-label="CH2和CH3摇杆"><span class="axislabel">+660</span><span class="axislabel end">−660 → +660</span><i class="knob"></i></div></div></div>
+<div class="wheel"><label for="wheel"><strong>拨轮</strong><output id="wheelValue" class="num">0</output></label><input id="wheel" type="range" min="-660" max="660" step="1" value="0"><div class="scale"><span>−660</span><span>0</span><span>+660</span></div></div></section>
+<section class="section"><h2>拨杆</h2><div class="switchgroup"><div class="switchlabel"><strong>SW1</strong></div><div class="segments" id="sw1"><button type="button" data-value="1">上</button><button type="button" data-value="3" class="selected">中</button><button type="button" data-value="2">下</button></div></div>
+<div class="switchgroup"><div class="switchlabel"><strong>SW2</strong></div><div class="segments" id="sw2"><button type="button" data-value="1">上</button><button type="button" data-value="3">中</button><button type="button" data-value="2" class="selected">下</button></div></div>
+</section></div>
+<section class="section keyboard-section"><details><summary>键盘与鼠标输入</summary><div id="keys" class="keys" aria-label="键盘输入"></div><div class="mouse-row"><div id="mousepad" class="mousepad">按住拖动，发送鼠标位移</div><div class="mousebuttons"><button type="button" id="mouseLeft">鼠标左键</button><button type="button" id="mouseRight">鼠标右键</button><button type="button" id="wheelUp">滚轮 +</button><button type="button" id="wheelDown">滚轮 −</button></div></div><p class="hint">支持页面按键与电脑键盘。松开按键或失焦时释放本页的瞬时输入。</p></details></section></fieldset></div>
+
+</main><script>
+"use strict";
+const el=id=>document.getElementById(id);
+let socket=null, closing=false, canInput=false;
+let controls={channels:[0,0,0,0],switches:[3,2],wheel:0,mouse:[0,0,0],buttons:[false,false],keys:0};
+// Match the current firmware's raw key bit order; Z/X are disabled there.
+const keyLabels=['W','S','A','D','Shift','Ctrl','Q','E','R','F','G','C','V','B'];
+const keyCodes=['KeyW','KeyS','KeyA','KeyD','ShiftLeft','ControlLeft','KeyQ','KeyE','KeyR','KeyF','KeyG','KeyC','KeyV','KeyB'];
+function renderInputs(){
+ el('axis01').textContent=controls.channels.slice(0,2).join(' / ');el('axis23').textContent=controls.channels.slice(2).join(' / ');
+ [0,2].forEach((offset,i)=>{const knob=el(i?'pad23':'pad01').querySelector('.knob');knob.style.left=(50+controls.channels[offset]/660*43)+'%';knob.style.top=(50-controls.channels[offset+1]/660*43)+'%';});
+ el('wheel').value=controls.wheel;el('wheelValue').textContent=controls.wheel;
+ ['sw1','sw2'].forEach((id,i)=>el(id).querySelectorAll('button').forEach(button=>button.classList.toggle('selected',Number(button.dataset.value)===controls.switches[i])));
+ el('keys').querySelectorAll('button').forEach((button,i)=>button.classList.toggle('pressed',!!(controls.keys&(1<<i))));
+ ['mouseLeft','mouseRight'].forEach((id,i)=>el(id).classList.toggle('pressed',controls.buttons[i]));
+}
+function send(message){
+ if(!socket||socket.readyState!==WebSocket.OPEN)return;
+ // Do not replay a backlog of old pointer movements after network congestion.
+ if(socket.bufferedAmount>4096){socket.close();return;}
+ socket.send(JSON.stringify(message));
+}
+function input(control,value){if(canInput)send({type:'input',control,value});}
+function connect(){
+ if(closing)return;
+ const current=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/socket');socket=current;
+ current.onmessage=event=>{
+  if(current!==socket)return;
+  try{
+   const state=JSON.parse(event.data);
+   // Acknowledge delivered events directly. No background page timer keeps output alive.
+   send({type:'ack',event:state.event});
+   controls=state.controls;canInput=!!state.can_input;
+   el('inputs').disabled=!canInput;el('controls').classList.toggle('locked',!canInput);
+   const remote=state.remote||{};const live=!!state.usb_feedback_live;
+   el('usbState').textContent=live?'已连接':'未连接';el('usbState').className=live?'live':'';
+   el('sourceState').textContent=live?(['无','实体遥控器','网页遥控器'][remote.source]||'—'):'—';
+   el('physicalState').textContent=live?(remote.physical_live?'在线':'离线'):'—';
+   el('pageCount').textContent=state.pages;el('mode').textContent=canInput?'共享遥控':'已同步';
+   el('notice').textContent=!live?'未连接。':remote.physical_live?'实体遥控器在线。':'所有页面同步，最后一次操作生效。';
+   renderInputs();
+  }catch(_){current.close();}
+ };
+ current.onerror=()=>current.close();
+ current.onclose=()=>{
+  if(current!==socket)return;
+  socket=null;canInput=false;el('inputs').disabled=true;el('controls').classList.add('locked');
+  el('mode').textContent='连接中断';el('notice').textContent='连接中断，正在重连。';
+  if(!closing)setTimeout(connect,500);
+ };
+}
+function bindPad(id,offset){
+ let pointer=null;const pad=el(id);
+ window.addEventListener('blur',()=>{pointer=null;});
+ function move(event){
+  if(pointer!==event.pointerId||!canInput)return;
+  const box=pad.getBoundingClientRect();
+  const values=[Math.round(Math.max(-1,Math.min(1,(event.clientX-box.left-box.width/2)/(box.width*.43)))*660),Math.round(Math.max(-1,Math.min(1,(box.top+box.height/2-event.clientY)/(box.height*.43)))*660)];
+  input(offset?'stick23':'stick01',values);
+ }
+ pad.onpointerdown=event=>{if(!canInput||pointer!==null)return;pointer=event.pointerId;pad.setPointerCapture(pointer);move(event);event.preventDefault();};pad.onpointermove=move;
+ function end(event){if(pointer!==event.pointerId)return;pointer=null;input(offset?'stick23':'stick01',[0,0]);}
+ pad.onpointerup=end;pad.onpointercancel=end;pad.onlostpointercapture=end;
+}
+bindPad('pad01',0);bindPad('pad23',2);
+['sw1','sw2'].forEach(id=>el(id).querySelectorAll('button').forEach(button=>button.onclick=()=>input(id,Number(button.dataset.value))));
+el('wheel').oninput=event=>input('wheel',Number(event.target.value));['pointerup','pointercancel','keyup'].forEach(name=>el('wheel').addEventListener(name,()=>input('wheel',0)));
+function bindHold(button,change){
+ let pressed=false;window.addEventListener('blur',()=>{pressed=false;});
+ button.onpointerdown=event=>{if(!canInput)return;pressed=true;button.setPointerCapture(event.pointerId);change(true);event.preventDefault();};
+ function end(){if(!pressed)return;pressed=false;change(false);}
+ button.onpointerup=end;button.onpointercancel=end;button.onlostpointercapture=end;
+}
+keyLabels.forEach((name,index)=>{const button=document.createElement('button');button.type='button';button.textContent=name;el('keys').appendChild(button);bindHold(button,pressed=>input('key:'+index,pressed));});
+bindHold(el('mouseLeft'),pressed=>input('left',pressed));bindHold(el('mouseRight'),pressed=>input('right',pressed));
+bindHold(el('wheelUp'),pressed=>{if(pressed)input('mouse',[0,0,120]);});bindHold(el('wheelDown'),pressed=>{if(pressed)input('mouse',[0,0,-120]);});
+let mousePointer=null,mouseX=0,mouseY=0;
+el('mousepad').onpointerdown=event=>{if(!canInput)return;mousePointer=event.pointerId;mouseX=event.clientX;mouseY=event.clientY;event.target.setPointerCapture(event.pointerId);};
+el('mousepad').onpointermove=event=>{if(mousePointer!==event.pointerId||!canInput)return;input('mouse',[Math.round((event.clientX-mouseX)*4),Math.round((event.clientY-mouseY)*4),0]);mouseX=event.clientX;mouseY=event.clientY;};
+['pointerup','pointercancel','lostpointercapture'].forEach(name=>el('mousepad').addEventListener(name,()=>{mousePointer=null;}));
+window.addEventListener('keydown',event=>{const index=keyCodes.indexOf(event.code);if(canInput&&index>=0){if(!event.repeat)input('key:'+index,true);event.preventDefault();}});
+window.addEventListener('keyup',event=>{const index=keyCodes.indexOf(event.code);if(canInput&&index>=0){input('key:'+index,false);event.preventDefault();}});
+// Losing focus never closes this view. Only its own held controls are neutralized.
+window.addEventListener('blur',()=>{mousePointer=null;send({type:'neutral'});});
+window.addEventListener('pagehide',()=>{closing=true;if(socket)socket.close(1000);});
+window.addEventListener('pageshow',event=>{if(event.persisted){closing=false;connect();}});
+renderInputs();connect();
+</script></body></html>

@@ -1,0 +1,16 @@
+[Unit]
+Description=CoRig single-arm H7 USB bridge and web remote
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=xuyan
+WorkingDirectory=/home/xuyan/workspace/corig_gravity_tuning/pi
+EnvironmentFile=/etc/default/corig-arm-bridge
+ExecStart=/usr/bin/python3 scripts/h7_debug_bridge.py --usb-device ${H7_USB_DEVICE} --tcp-port 18791 --web-port 8080
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
