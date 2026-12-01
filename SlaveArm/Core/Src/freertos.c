@@ -48,14 +48,7 @@
 
 /* Private variables ---------------------------------------------------------*/
 /* USER CODE BEGIN Variables */
-/* 本工程控制任务由用户代码持有，CubeMX 仅生成公共任务，重生成时保留本区域。 */
-/* Definitions for armTask */
-osThreadId_t armTaskHandle;
-const osThreadAttr_t armTask_attributes = {
-  .name = "armTask",
-  .stack_size = 512 * 4,
-  .priority = (osPriority_t) osPriorityHigh,
-};
+/* ArmTask 的 1024-word 栈由 CubeMX 配置，包含夹爪调用链与浮点任务切换余量。 */
 /* USER CODE END Variables */
 /* Definitions for serviceTask */
 osThreadId_t serviceTaskHandle;
@@ -71,14 +64,21 @@ const osThreadAttr_t inputTask_attributes = {
   .stack_size = 512 * 4,
   .priority = (osPriority_t) osPriorityRealtime,
 };
+/* Definitions for armTask */
+osThreadId_t armTaskHandle;
+const osThreadAttr_t armTask_attributes = {
+  .name = "armTask",
+  .stack_size = 1024 * 4,
+  .priority = (osPriority_t) osPriorityHigh,
+};
 
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
-void StartArmTask(void *argument);
 /* USER CODE END FunctionPrototypes */
 
 void StartServiceTask(void *argument);
 void StartInputTask(void *argument);
+void StartArmTask(void *argument);
 
 extern void MX_USB_DEVICE_Init(void);
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
@@ -116,9 +116,10 @@ void MX_FREERTOS_Init(void) {
   /* creation of inputTask */
   inputTaskHandle = osThreadNew(StartInputTask, NULL, &inputTask_attributes);
 
-  /* USER CODE BEGIN RTOS_THREADS */
-  /* 本工程直接创建固定控制任务；声明、属性和入口均位于 CubeMX 保留区域。 */
+  /* creation of armTask */
   armTaskHandle = osThreadNew(StartArmTask, NULL, &armTask_attributes);
+
+  /* USER CODE BEGIN RTOS_THREADS */
   /* USER CODE END RTOS_THREADS */
 
   /* USER CODE BEGIN RTOS_EVENTS */
@@ -161,17 +162,22 @@ void StartInputTask(void *argument)
   /* USER CODE END StartInputTask */
 }
 
-/* Private application code --------------------------------------------------*/
-/* USER CODE BEGIN Application */
+/* USER CODE BEGIN Header_StartArmTask */
 /**
- * @brief 机械臂板控制任务入口；本函数整体位于 CubeMX 保留区域。
+ * @brief 机械臂板控制任务入口。
  * @param argument 未使用；运行入口返回时结束本线程。
  */
+/* USER CODE END Header_StartArmTask */
 void StartArmTask(void *argument)
 {
+  /* USER CODE BEGIN StartArmTask */
   (void)argument;
   ArmTask_Run();
   osThreadExit();
+  /* USER CODE END StartArmTask */
 }
+
+/* Private application code --------------------------------------------------*/
+/* USER CODE BEGIN Application */
 /* USER CODE END Application */
 
