@@ -78,6 +78,12 @@ void ArmUsbSystem_TakeArmCommand(ArmTaskCommand_t *command, uint32_t now_ms)
                sizeof(control.joint_velocity_rad_s));
     }
     command->application_motor_debug = control.action == ARM_USB_CONTROL_MOTOR_TARGET;
+    if (control.action == ARM_USB_CONTROL_TORQUE_MODE)
+    {
+        command->torque_mode_update = true;
+        command->torque_mode = (ArmTorqueMode_e)control.value;
+        return;
+    }
     command->gripper_request.id = control.request_id;
     command->gripper_request.value = control.value;
     if (control.action == ARM_USB_CONTROL_HOME && control.home_parameters_present)
@@ -430,6 +436,12 @@ static void arm_usb_sample(uint32_t now_ms)
             event_bytes = ArmUsbMessages_EncodeFault(g_arm_usb.session.id, fault.request_id,
                 fault.event_id, fault.code, g_arm_usb.session.rx_sequence, group->bytes, sizeof(group->bytes));
         }
+        size_t torque_bytes = ArmUsbMessages_EncodeTorque(diagnostics->time_ms, diagnostics->session,
+            (uint8_t)arm_snapshot->torque_mode, arm_snapshot->torque_valid_mask,
+            arm_snapshot->gravity_torque_nm, arm_snapshot->closed_loop_torque_nm,
+            arm_snapshot->output_torque_nm, g_arm_usb.session.rx_sequence, group->bytes + event_bytes,
+            sizeof(group->bytes) - event_bytes);
+        event_bytes += torque_bytes;
         frame_bytes = ArmUsbMessages_EncodeDiagnostics(diagnostics, g_arm_usb.session.rx_sequence,
             group->bytes + event_bytes, sizeof(group->bytes) - event_bytes);
         if (frame_bytes != 0U) { frame_bytes += event_bytes; }

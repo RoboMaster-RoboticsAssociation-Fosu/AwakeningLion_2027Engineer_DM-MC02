@@ -74,6 +74,12 @@ class DebugBridgeTests(unittest.TestCase):
                     struct.pack_into('<8f',feedback,128,*([0. if full else .125]*8))
                     struct.pack_into('<8f',feedback,160,*([-1.25]*8))
                     feedback[192]=0xFF if full else 0xFE
+                    if full:
+                        mode = int(fields[-1]) if fields[2] == wire.ACTIONS['torque_mode'] else 0
+                        torque = struct.pack('<IIBB24f', stamp, fields[0], mode, 255,
+                                             *([1.0] * 8 + [2.0] * 8 + [3.0] * 8))
+                        packet = struct.pack('<2sBBHH', b'\xa5\x5a', 1, wire.TORQUE, len(torque), sequence) + torque
+                        os.write(master, packet + struct.pack('<H', wire.crc16(packet)))
                     fault = device.pop('fault', None)
                     if fault is not None:
                         error = struct.pack('<IIII',fields[0], fields[1], 1, fault)
@@ -204,6 +210,12 @@ class DebugBridgeTests(unittest.TestCase):
                                      '100 ms' in status.get('owner',''))
                 self.assertIn('100 ms', timed_out['owner'])
                 self.assertTrue(any(item[2] == 1 for item in commands[first:]))
+                mode = exchange(send(20, 'torque_mode', mode=2), lambda status:
+                                ((status.get('feedback') or {}).get('torque') or {}).get('mode') == 2)
+                observed = mode['feedback']['torque']
+                self.assertEqual(observed['time_ms'], mode['feedback']['time_ms'])
+                self.assertEqual(observed['output_nm'], [3.0] * 8)
+                self.assertTrue(any(item[2] == 10 and item[-1] == 2.0 for item in commands))
                 device.update(flags=3, links=[2]+[4]*7, errors=[1]+[0]*7, sampling=False)
                 first=len(commands);client.close();client=None;time.sleep(.15)
                 self.assertTrue(any(x[2]==1 for x in commands[first:]))

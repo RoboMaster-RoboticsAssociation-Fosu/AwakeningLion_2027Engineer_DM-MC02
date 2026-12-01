@@ -74,6 +74,14 @@ typedef enum
     ARM_LOCAL_POSE_COUNT
 } ArmLocalPose_e;
 
+/** @brief 上位机重补观测试验的实际输出模式。 */
+typedef enum
+{
+    ARM_TORQUE_COMBINED = 0,
+    ARM_TORQUE_CLOSED_LOOP,
+    ARM_TORQUE_GRAVITY_ONLY
+} ArmTorqueMode_e;
+
 /**
  * @brief 与输入来源无关的控制命令；每个掩码的 bit n 对应第 n 轴。
  * @note 目标、Kp、Kd 只更新置位项，数值须有限；量程统一由电机驱动处理。
@@ -105,6 +113,8 @@ typedef struct ArmTaskCommand
     uint32_t application_trajectory_time_ms;
     float application_velocity_rad_s[7];
     bool application_motor_debug; /* 本次新请求为单电机驱动角；不运行夹爪联动。 */
+    bool torque_mode_update;
+    ArmTorqueMode_e torque_mode;
     uint32_t application_request_id;
     uint32_t application_session;
 } ArmTaskCommand_t;
@@ -139,6 +149,11 @@ typedef struct
     ArmJointFeedback_t motor_feedback[ARM_JOINT_COUNT]; /* 原始执行层 rad/rad.s^-1/N.m。 */
     ArmMotorLinkState_e motor_link_state[ARM_JOINT_COUNT];
     float applied_target_rad[ARM_JOINT_COUNT];
+    float gravity_torque_nm[ARM_JOINT_COUNT];
+    float closed_loop_torque_nm[ARM_JOINT_COUNT];
+    float output_torque_nm[ARM_JOINT_COUNT];
+    uint8_t torque_valid_mask;
+    ArmTorqueMode_e torque_mode;
     ArmGripperSnapshot_t gripper;
     uint32_t application_request_id;
     FaultCode_t application_fault;

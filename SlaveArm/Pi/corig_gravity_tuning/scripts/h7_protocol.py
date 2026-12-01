@@ -5,8 +5,10 @@ import struct
 CONTROL = 0x20
 DIAGNOSTICS = 0x21
 FAULT = 0x22
+TORQUE = 0x23
 REMOTE = 0x30
 ACTIONS = {'target': 0, 'stop': 1, 'jog': 2, 'capture_closed': 3, 'home': 5, 'set_zero': 6, 'target_drive': 7, 'motor_target': 8, 'timed_reference': 9}
+ACTIONS['torque_mode'] = 10
 
 
 def crc16(data):
@@ -40,6 +42,8 @@ def encode_control(command, sequence):
         raise ValueError('Finite numeric fields required')
     if action == 0 and (mask == 0 or mask & 128 and not 0 <= values[7] <= 1):
         raise ValueError('Invalid target/opening')
+    if action == ACTIONS['torque_mode'] and values[7] not in (0, 1, 2):
+        raise ValueError('Invalid torque mode')
     payload = struct.pack('<IIBB8f', session, request_id, action, mask, *values)
     if action == ACTIONS['timed_reference']:
         stamp = command.get('trajectory_time_ms')
@@ -95,6 +99,22 @@ def decode_fault(payload):
     if not session or not event or not code:
         raise ValueError('Invalid H7 fault event')
     return dict(session=session, h7_request_id=request, event_id=event, code=code)
+
+
+def decode_torque(payload):
+    """Decode commanded torque from the snapshot paired with diagnostic angles."""
+    if len(payload) != 106:
+        raise ValueError('Unexpected H7 torque observation length')
+    stamp, session, mode, mask = struct.unpack_from('<IIBB', payload)
+    if not session or mode not in (0, 1, 2):
+        raise ValueError('Invalid H7 torque observation')
+    result = {'time_ms': stamp, 'session': session, 'mode': mode, 'valid_mask': mask}
+    for offset, field in enumerate(('gravity_nm', 'closed_loop_nm', 'output_nm')):
+        values = struct.unpack_from('<8f', payload, 10 + 32 * offset)
+        if any(mask & (1 << joint) and not math.isfinite(value) for joint, value in enumerate(values)):
+            raise ValueError('Invalid H7 commanded torque')
+        result[field] = [value if mask & (1 << joint) else None for joint, value in enumerate(values)]
+    return result
 
 
 def decode_diagnostics(payload):

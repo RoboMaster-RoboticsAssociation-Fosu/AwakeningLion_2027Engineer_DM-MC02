@@ -205,6 +205,7 @@ static void reset_fixture(uint16_t installed)
     memset(&g_arm_hand_guiding,0,sizeof(g_arm_hand_guiding));
     memset(&g_arm_local_pose,0,sizeof(g_arm_local_pose));
     g_arm_local_gripper_home = false;
+    memset(&g_arm_torque, 0, sizeof(g_arm_torque));
     g_arm_remote_gripper = false;
     g_arm_pair_rebase_pending=false;
     memset(&g_arm_input,0,sizeof(g_arm_input));
@@ -1605,6 +1606,46 @@ static void test_remote_gripper_stick(void)
     assert(gripper->home_sequence && !g_arm_remote_gripper);
 }
 
+/** @brief Explicit test modes change the transmitted controller and snap back on lease loss. */
+static void test_torque_observation_modes(void)
+{
+    ArmTaskCommand_t command = {
+        .enabled = true, .application_control = true, .application_lease_valid = true,
+        .application_session = 1U, .application_request_update = true,
+        .application_request_id = 1U, .application_stop = true, .torque_mode_update = true,
+        .torque_mode = ARM_TORQUE_CLOSED_LOOP,
+    };
+    reset_fixture(0xFFU);
+    activate();
+    const float gain = g_arm_task.control.mit_gain[ARM_JOINT_PITCH1].kp;
+    clock_ms = 3U;
+    arm_task_control_step(&command, arm_task_snapshot_feedback());
+    assert(g_arm_torque.mode == ARM_TORQUE_CLOSED_LOOP && g_arm_torque.valid == 0xFFU);
+    assert(g_arm_torque.gravity[ARM_JOINT_PITCH1] == 0.0f);
+
+    command.torque_mode = ARM_TORQUE_GRAVITY_ONLY;
+    ++command.application_request_id;
+    clock_ms = 4U;
+    arm_task_control_step(&command, arm_task_snapshot_feedback());
+    assert(g_arm_torque.mode == ARM_TORQUE_GRAVITY_ONLY);
+    assert(g_arm_torque.closed[ARM_JOINT_PITCH1] == 0.0f && g_arm_torque.closed[ARM_JOINT_ROLL3] == 0.0f);
+    assert((last_motion[ARM_JOINT_PITCH1][3] & 0x0FU) == 0U &&
+           last_motion[ARM_JOINT_PITCH1][4] == 0U && last_motion[ARM_JOINT_PITCH1][5] == 0U &&
+           (last_motion[ARM_JOINT_PITCH1][6] & 0xF0U) == 0U);
+    assert(g_arm_task.control.mit_gain[ARM_JOINT_PITCH1].kp == gain);
+
+    command.application_request_update = false;
+    command.application_lease_valid = false;
+    position_code[ARM_JOINT_PITCH1] += 150U;
+    clock_ms = 5U;
+    reply(ARM_JOINT_PITCH1);
+    arm_task_control_step(&command, arm_task_snapshot_feedback());
+    assert(g_arm_torque.mode == ARM_TORQUE_COMBINED);
+    assert(fabsf(g_arm_task.control.applied_target_rad[ARM_JOINT_PITCH1] -
+                 g_arm_task.joint_feedback[ARM_JOINT_PITCH1].angle_rad) < 0.001f);
+    assert((last_motion[ARM_JOINT_PITCH1][3] & 0x0FU) != 0U || last_motion[ARM_JOINT_PITCH1][4] != 0U);
+}
+
 int main(int argc, char **argv)
 {
     initial_arm=g_arm_task;
@@ -1634,6 +1675,7 @@ int main(int argc, char **argv)
     test_local_home();
     test_remote_pose_action();
     test_remote_gripper_stick();
+    test_torque_observation_modes();
     test_control_limits();test_usb_zero();test_usb_drive_target();
     puts("PASS input modes, real vendor codecs, RC, zero, limits, transmission, RS05 continuous PD and feedback wrap");
     return 0;

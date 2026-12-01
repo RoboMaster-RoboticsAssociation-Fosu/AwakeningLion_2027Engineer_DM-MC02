@@ -109,7 +109,7 @@ bool ArmUsbMessages_DecodeControl(const BoardLinkFrame_t *frame, ArmUsbControl_t
     decoded.request_id = arm_usb_read_u32(&frame->payload[4]);
     decoded.action = frame->payload[8];
     decoded.target_mask = frame->payload[9];
-    if (decoded.session == 0U || decoded.request_id == 0U || decoded.action > ARM_USB_CONTROL_TIMED_REFERENCE ||
+    if (decoded.session == 0U || decoded.request_id == 0U || decoded.action > ARM_USB_CONTROL_TORQUE_MODE ||
         decoded.action == ARM_USB_CONTROL_CAPTURE_OPEN) { return false; }
     for (joint = 0U; joint < 7U; ++joint)
     {
@@ -164,6 +164,8 @@ bool ArmUsbMessages_DecodeControl(const BoardLinkFrame_t *frame, ArmUsbControl_t
             (decoded.target_mask & (uint8_t)(decoded.target_mask - 1U)) != 0U) { return false; }
     }
     else if (decoded.target_mask != 0U) { return false; }
+    if (decoded.action == ARM_USB_CONTROL_TORQUE_MODE &&
+        decoded.value != 0.0f && decoded.value != 1.0f && decoded.value != 2.0f) { return false; }
     *control = decoded;
     return true;
 }
@@ -210,6 +212,28 @@ size_t ArmUsbMessages_EncodeDiagnostics(const ArmUsbDiagnostics_t *feedback, uin
     payload[192] = feedback->motion_feedback_mask;
     return BoardLinkProtocol_Encode(ARM_USB_MESSAGE_DIAGNOSTICS, sequence,
         payload, ARM_USB_DIAGNOSTICS_BYTES, output, capacity);
+}
+
+size_t ArmUsbMessages_EncodeTorque(uint32_t stamp, uint32_t session, uint8_t mode, uint8_t valid,
+                                  const float gravity[8], const float closed[8], const float total[8],
+                                  uint16_t sequence, uint8_t *output, size_t capacity)
+{
+    uint8_t payload[ARM_USB_TORQUE_BYTES];
+    if (session == 0U || mode > 2U || gravity == NULL || closed == NULL || total == NULL) { return 0U; }
+    arm_usb_write_u32(&payload[0], stamp);
+    arm_usb_write_u32(&payload[4], session);
+    payload[8] = mode;
+    payload[9] = valid;
+    for (uint32_t joint = 0U; joint < ARM_USB_JOINT_COUNT; ++joint)
+    {
+        bool available = (valid & (uint8_t)(1U << joint)) != 0U;
+        if (available && (!isfinite(gravity[joint]) || !isfinite(closed[joint]) || !isfinite(total[joint])))
+        { return 0U; }
+        arm_usb_write_float(&payload[10U + joint * 4U], available ? gravity[joint] : NAN);
+        arm_usb_write_float(&payload[42U + joint * 4U], available ? closed[joint] : NAN);
+        arm_usb_write_float(&payload[74U + joint * 4U], available ? total[joint] : NAN);
+    }
+    return BoardLinkProtocol_Encode(ARM_USB_MESSAGE_TORQUE, sequence, payload, sizeof(payload), output, capacity);
 }
 
 size_t ArmUsbMessages_EncodeFault(uint32_t session, uint32_t request_id, uint32_t event_id,

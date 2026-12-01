@@ -18,7 +18,8 @@ from collections import deque, OrderedDict
 from pathlib import Path
 
 from h7_protocol import (
-                              Parser, DIAGNOSTICS, FAULT, decode_fault, decode_diagnostics, encode_control, encode_remote, json_values)
+                              Parser, DIAGNOSTICS, FAULT, TORQUE, decode_fault, decode_diagnostics,
+                              decode_torque, encode_control, encode_remote, json_values)
 from h7_web_remote import WebRemoteState, RemoteWebServer
 
 
@@ -110,6 +111,7 @@ class DebugBridge:
         self.history = deque()
         self.wire_map = {}
         self.pending_faults = deque(maxlen=16)
+        self.pending_torque = None
         self.last_fault_id = None
         self.wire_rejection = None
         self.stillness = JointStillness()
@@ -150,7 +152,8 @@ class DebugBridge:
             self.set_wire(command, self.peer_id)
             self.reference_at = now if action == 'timed_reference' else None
             self.owner_time = now
-            self.status['owner'] = 'ROS 轨迹执行中' if action == 'timed_reference' else '单轴请求已提交；以H7接受/完成状态为准'
+            self.status['owner'] = ('ROS 轨迹执行中' if action == 'timed_reference' else
+                                    '控制请求已提交；等待 H7 确认')
             self.status['owner_motion_complete'] = False
         except (ValueError, TypeError, KeyError, OverflowError) as error:
             # Rejected input cannot leave an earlier movement silently running.
@@ -167,7 +170,13 @@ class DebugBridge:
         positions = feedback.get('position', [])
         command = {}
         required = []
-        if action == 'timed_reference':
+        if action == 'torque_mode':
+            mode = request.get('mode')
+            if type(mode) is not int or mode not in (0, 1, 2) or 'torque' not in feedback:
+                raise ValueError('H7 重补观测接口未就绪或模式无效')
+            command = {'action': action, 'value': mode}
+            required = range(8)
+        elif action == 'timed_reference':
             if not feedback.get('timed_reference') or feedback.get('flags', 0) & 7 != 7:
                 raise ValueError('H7 轨迹接口、许可或夹爪标定未就绪')
             stamp = request.get('trajectory_time_ms')
@@ -243,6 +252,7 @@ class DebugBridge:
         # Cancel host work and the last pending USB goal. This does not rely on
         # the final packet arriving: H7 also expires its own 150ms command lease.
         self.pending_zero.clear()
+        self.pending_torque = None
         self.reference_at = None
         self.set_wire({'action': 'stop'}, self.peer_id)
         if rejected:
@@ -421,6 +431,9 @@ class DebugBridge:
             except BlockingIOError:
                 data = b''
             for kind, sequence, payload in self.parser.feed(data):
+                if kind == TORQUE:
+                    self.pending_torque = decode_torque(payload)
+                    continue
                 if kind == FAULT:
                     event = decode_fault(payload)
                     if event['session'] == self.session and event['event_id'] != self.last_fault_id:
@@ -435,6 +448,10 @@ class DebugBridge:
                     if feedback['session'] != self.session:
                         continue
                     stamp = feedback['time_ms']
+                    observation = self.pending_torque
+                    self.pending_torque = None
+                    if observation and observation['session'] == self.session and observation['time_ms'] == stamp:
+                        feedback['torque'] = observation
                     if self.device_stamp is not None:
                         elapsed = (stamp - self.device_stamp) & 0xffffffff
                         if not 0 < elapsed < 0x80000000:

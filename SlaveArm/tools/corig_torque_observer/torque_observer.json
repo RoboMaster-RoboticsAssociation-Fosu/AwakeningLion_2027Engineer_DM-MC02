@@ -1,0 +1,26 @@
+{
+  "plugin_api": 3,
+  "id": "user.arm.torque_observer",
+  "name": "H7 重补观测",
+  "version": "1.0.0",
+  "description": "三种力矩模式及八轴命令力矩、目标角与实测角观测",
+  "code_file": "torque_observer.py",
+  "resource_files": ["TorqueObserver.qml"],
+  "source_interval_ms": 20,
+  "ports": [
+    {"id": "status", "direction": "out", "data_type": "object"},
+    {"id": "samples", "direction": "out", "data_type": "samples"}
+  ],
+  "views": {"observer": {"qml": "TorqueObserver.qml"}},
+  "actions": {
+    "connect": {"requires_running": true, "args": {
+      "host": {"type": "string", "required": true},
+      "port": {"type": "integer", "required": true}
+    }},
+    "disconnect": {"args": {}},
+    "set_mode": {"requires_running": true, "args": {
+      "mode": {"type": "integer", "required": true},
+      "supported": {"type": "boolean", "required": true}
+    }}
+  }
+}

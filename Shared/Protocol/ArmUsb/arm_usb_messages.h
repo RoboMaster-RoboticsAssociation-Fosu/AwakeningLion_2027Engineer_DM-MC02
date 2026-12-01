@@ -22,6 +22,8 @@
 #define ARM_USB_REMOTE_BYTES 31U
 #define ARM_USB_DIAGNOSTICS_BYTES 193U
 #define ARM_USB_FAULT_BYTES 16U
+#define ARM_USB_TORQUE_BYTES 106U
+#define ARM_USB_TORQUE_FRAME_BYTES (BOARD_LINK_HEADER_BYTES + ARM_USB_TORQUE_BYTES + 2U)
 #define ARM_USB_FAULT_FRAME_BYTES (BOARD_LINK_HEADER_BYTES + ARM_USB_FAULT_BYTES + 2U)
 #define ARM_USB_DIAGNOSTICS_FRAME_BYTES (BOARD_LINK_HEADER_BYTES + ARM_USB_DIAGNOSTICS_BYTES + 2U)
 
@@ -33,6 +35,7 @@ typedef enum
     ARM_USB_MESSAGE_CONTROL = 0x20,
     ARM_USB_MESSAGE_DIAGNOSTICS = 0x21,
     ARM_USB_MESSAGE_FAULT = 0x22,
+    ARM_USB_MESSAGE_TORQUE = 0x23,
     ARM_USB_MESSAGE_REMOTE = 0x30
 } ArmUsbMessage_e;
 
@@ -48,7 +51,8 @@ typedef enum
     ARM_USB_CONTROL_SET_ZERO, /* target_mask 为电机标零位，不是目标更新。 */
     ARM_USB_CONTROL_DRIVE_TARGET, /* 七轴关节角 + grip控制侧驱动角；仍为机构联动。 */
     ARM_USB_CONTROL_MOTOR_TARGET, /* 单个电机控制侧驱动角；value为rad，禁止Roll3/grip联动。 */
-    ARM_USB_CONTROL_TIMED_REFERENCE = 9 /* 七轴 q/dq 和轨迹相对时间，保持夹爪开度。 */
+    ARM_USB_CONTROL_TIMED_REFERENCE = 9, /* 七轴 q/dq 和轨迹相对时间，保持夹爪开度。 */
+    ARM_USB_CONTROL_TORQUE_MODE = 10 /* value：0 合成、1 闭环、2 重补。 */
 } ArmUsbControlAction_e;
 
 /** @brief 新会话必须先 STOP；序号保证流新鲜，request_id 防止重复执行用户动作。 */
@@ -138,6 +142,10 @@ bool ArmUsbMessages_DecodeControl(const BoardLinkFrame_t *frame, ArmUsbControl_t
 size_t ArmUsbMessages_EncodeDiagnostics(const ArmUsbDiagnostics_t *feedback, uint16_t sequence,
                                         uint8_t *output, size_t capacity);
 
+/** @brief 同诊断时间戳的八轴关节侧命令力矩，顺序为重补、闭环、合计。 */
+size_t ArmUsbMessages_EncodeTorque(uint32_t stamp, uint32_t session, uint8_t mode, uint8_t valid,
+                                  const float gravity[8], const float closed[8], const float total[8],
+                                  uint16_t sequence, uint8_t *output, size_t capacity);
 /** @brief 解码31B网页遥控载荷；只校验业务封装，DBUS校验与来源选择由RcSystem负责。 */
 /** @brief Encode one fault event using the same session and request IDs as control. */
 size_t ArmUsbMessages_EncodeFault(uint32_t session, uint32_t request_id, uint32_t event_id,
