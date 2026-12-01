@@ -1,6 +1,18 @@
 /**
  * @file input_task.c
  * @brief 遥控许可及所选输入来源 → 统一机械臂控制命令；USART10 始终由本任务调度。
+ *
+ * @note 从臂遥控操作（实体遥控与网页遥控共用）：
+ *       - 使能：遥控在线时，将 SW2 拨到上位。重新使能只恢复当前位置保持，旧动作不重放。
+ *       - 失能：将 SW2 拨到下位，退出当前本地动作并停止电机驱动。
+ *       - 整臂回零：已使能，SW2 上、SW1 下，IW 从中间拨过下边缘，执行 initial 零点姿态。
+ *       - 手扶 HOLD：已使能，SW2 中、SW1 下，拨动或回中 IW 产生边沿后进入手扶。
+ *       - 夹爪归零：已使能，SW2 中、SW1 中，IW 从中间拨过任一端边缘，只启动夹爪 HOME。
+ *         手臂模式保持，夹爪 HOME 内的 Roll3 回平仍按夹爪流程执行。
+ *       - 夹爪开合：已使能、夹爪已归零且未在执行 HOME 时，可用 CH1 调开度。
+ *         正值张开，负值闭合，杆量决定开合速度，满杆请求最大速度，回中保持目标开度。
+ *         失能、掉线、切换遥控来源或触发本地 HOME 后，CH1 须重新回中才能再次输入。
+ *       - 遥控掉线时撤销手扶和本地姿态选择，已解锁时冻结目标。切换遥控来源后须重新使能。
  */
 #include "input_task.h"
 #include "board_link_system.h"
@@ -97,11 +109,8 @@ void InputTask_Run(void)
         else if (!was_locked && sw2 == RC_SW_MID && sw1 == RC_SW_MID &&
                  (iw_edges & (RC_IW_EDGE_ENTER_UP | RC_IW_EDGE_ENTER_DOWN)) != 0U)
         {
-            /* 同一入口选择已有姿态，并分别触发一次夹爪 HOME。 */
-            g_input_task.local_pose = ARM_LOCAL_POSE_INITIAL;
-            g_input_task.arm_command.local_pose_start = true;
+            /* 只触发夹爪 HOME，手臂模式继续保持当前选择。 */
             g_input_task.arm_command.gripper_home_start = true;
-            g_input_task.hand_guiding = false;
         }
         g_input_task.arm_command.hand_guiding = g_input_task.hand_guiding;
         g_input_task.arm_command.local_pose = g_input_task.local_pose;

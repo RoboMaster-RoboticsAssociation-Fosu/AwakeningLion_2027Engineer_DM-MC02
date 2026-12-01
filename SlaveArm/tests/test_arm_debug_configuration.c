@@ -1414,7 +1414,7 @@ static void test_hand_guiding(void)
     assert(axis_disable[joint] > 0U && !g_arm_hand_guiding.active);
 }
 
-/** @brief 本地归零与夹爪 HOME 并行，退出后不再推进旧动作。 */
+/** @brief 遥控夹爪 HOME 单独启动，切换手臂模式不打断，失能后停止。 */
 static void test_local_home(void)
 {
     ArmTaskCommand_t command;
@@ -1428,35 +1428,25 @@ static void test_local_home(void)
     input_edges = 0U;
     input_iw_edges = RC_IW_EDGE_ENTER_UP;
     input_cycle();
-    assert(g_arm_input.enabled && g_arm_input.local_pose == ARM_LOCAL_POSE_INITIAL &&
-           g_arm_input.gripper_home_start && !g_arm_input.hand_guiding);
+    assert(g_arm_input.enabled && g_arm_input.local_pose == ARM_LOCAL_POSE_NONE &&
+           g_arm_input.gripper_home_start && !g_arm_input.local_pose_start && !g_arm_input.hand_guiding);
     input_iw_edges = RC_IW_EDGE_LEAVE_UP;
     input_cycle();
-    assert(g_arm_input.local_pose == ARM_LOCAL_POSE_INITIAL);
+    assert(g_arm_input.local_pose == ARM_LOCAL_POSE_NONE);
     input_iw_edges = 0U;
     arm_task_read_command(&command);
 
-    float pitch_start = g_arm_task.joint_feedback[ARM_JOINT_PITCH1].angle_rad;
+    float pitch_start = g_arm_task.control.applied_target_rad[ARM_JOINT_PITCH1];
     for (clock_ms = 3U; clock_ms <= 630U; ++clock_ms)
     {
         for (unsigned joint = 0U; joint < ARM_JOINT_COUNT; ++joint) { reply(joint); }
         arm_task_control_step(&command, arm_task_snapshot_feedback());
         command.gripper_home_start = false;
-        assert(g_arm_local_pose.running && g_arm_task.gripper.view.phase == ARM_GRIPPER_SEEKING);
+        assert(!g_arm_local_pose.running && g_arm_task.gripper.view.phase == ARM_GRIPPER_SEEKING);
         assert(g_arm_task.gripper.speed_rad_s == g_arm_task.gripper.home_speed_rad_s);
         assert(g_arm_task.gripper.acceleration_rad_s2 == g_arm_task.gripper.home_acceleration_rad_s2);
-        if (clock_ms == 3U)
-        { assert(g_arm_task.control.joint_target_rad[ARM_JOINT_PITCH1] == pitch_start); }
-        if (clock_ms == 13U)
-        { assert(fabsf(g_arm_application.velocity[ARM_JOINT_PITCH1] + 0.007f) < 0.00001f); }
-        assert(fabsf(g_arm_application.velocity[ARM_JOINT_PITCH1]) <= 0.35f);
+        assert(fabsf(g_arm_task.control.applied_target_rad[ARM_JOINT_PITCH1] - pitch_start) < 0.001f);
     }
-    assert(g_arm_task.control.joint_target_rad[ARM_JOINT_PITCH1] < pitch_start);
-    /* 安全上限不得窄于动作斜坡，夹爪 HOME 不依赖手臂姿态的运行状态。 */
-    g_arm_task.control.motion_limit_enabled = true;
-    g_arm_task.control.motion_limit[ARM_JOINT_PITCH1].speed_rad_s = 0.3f;
-    arm_task_control_step(&command, arm_task_snapshot_feedback());
-    assert(!g_arm_local_pose.running && g_arm_local_gripper_home);
     remote_ctrl.rc.s[REMOTE_SWITCH_SW1] = RC_SW_DOWN;
     input_iw_edges = RC_IW_EDGE_ENTER_UP;
     input_cycle();
@@ -1484,6 +1474,11 @@ static void test_local_home(void)
     assert(g_arm_task.gripper.goal_roll_rad == 0.0f);
     assert(!g_arm_task.gripper.home_sequence && !g_arm_local_gripper_home);
     assert(g_arm_task.gripper.view.request_id == 0U);
+    g_arm_task.control.motion_limit_enabled = true;
+    g_arm_task.control.motion_limit[ARM_JOINT_PITCH1].speed_rad_s = 0.3f;
+    command.local_pose_start = false;
+    arm_task_control_step(&command, arm_task_snapshot_feedback());
+    assert(!g_arm_local_pose.running);
 }
 
 /** @brief 只有新下边缘启动零点动作，接管时维持既有运控。 */
