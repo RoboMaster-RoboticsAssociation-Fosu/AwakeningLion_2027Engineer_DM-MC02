@@ -1,0 +1,100 @@
+{
+  "plugin_api": 3,
+  "id": "user.left_arm.control_v1",
+  "name": "左从臂控制与标定",
+  "version": "1.0.1",
+  "description": "单电机独立角度测试；夹爪面板单独执行Roll3/grip联动；派端仅串口/TCP/网页服务。",
+  "code_file": "left_arm.py",
+  "resource_files": [
+    "LeftArm.qml"
+  ],
+  "source_interval_ms": 50,
+  "ports": [
+    {
+      "id": "status",
+      "direction": "out",
+      "data_type": "object"
+    },
+    {
+      "id": "samples",
+      "direction": "out",
+      "data_type": "samples"
+    }
+  ],
+  "properties": {},
+  "views": {
+    "control": {
+      "qml": "LeftArm.qml"
+    }
+  },
+  "actions": {
+    "connect": {
+      "description": "连接实际泰山派IPv4；先运行工程",
+      "requires_running": true,
+      "args": {
+        "host": {
+          "type": "string",
+          "required": true
+        },
+        "port": {
+          "type": "integer",
+          "required": true
+        }
+      }
+    },
+    "disconnect": {
+      "description": "断开连接并撤销通信租约",
+      "args": {}
+    },
+    "command": {
+      "description": "显式控制动作；提交不代表电机已完成",
+      "requires_running": true,
+      "args": {
+        "action": {
+          "type": "string",
+          "required": true
+        },
+        "opening": {
+          "type": "number"
+        },
+        "value": {
+          "type": "number"
+        },
+        "joint": {
+          "type": "integer"
+        },
+        "home_speed_rad_s": {
+          "type": "number"
+        },
+        "home_acceleration_rad_s2": {
+          "type": "number"
+        },
+        "grip_torque_limit_nm": {
+          "type": "number"
+        },
+        "contact_torque_nm": {
+          "type": "number"
+        },
+        "contact_speed_rad_s": {
+          "type": "number"
+        },
+        "home_max_travel_rad": {
+          "type": "number"
+        },
+        "level_speed_rad_s": {
+          "type": "number"
+        },
+        "contact_duration_ms": {
+          "type": "integer"
+        },
+        "home_timeout_ms": {
+          "type": "integer"
+        }
+      }
+    },
+    "read_status": {
+      "description": "只读状态，不连接或发送",
+      "args": {}
+    }
+  }
+}
