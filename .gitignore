@@ -6,5 +6,10 @@ out/
 __pycache__/
 *.pyc
 *.pyo
+.pytest_cache/
+.dsh-meow/
+
+# Keil command-line build logs stored next to the project file.
+/SlaveArm/MDK-ARM/*build.log
 
 # Board-specific IDE and toolchain exclusions live in each board's .gitignore.

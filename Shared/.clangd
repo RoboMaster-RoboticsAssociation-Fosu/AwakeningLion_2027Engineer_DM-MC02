@@ -1,0 +1,36 @@
+# Shared 目录的 clangd 配置。
+#
+# 为什么需要这个文件：Chassis/.clangd 和 SlaveArm/.clangd 里的
+# `CompilationDatabase: ./build/CtrlBoard-H7_IMU` 是相对各自 .clangd 解析的，
+# 而 clangd 从被解析文件所在目录逐级向上找 .clangd。Shared 下的源文件一路
+# 到仓库根都没有配置，于是退化成宿主 x86/MSVC 的 generic fallback，报出
+# 'main.h' file not found 以及 uint16_t/uint8_t 未定义等连锁错误。
+#
+# 两个工程的 Core/Inc、User/Bsp 以及 main.h、bsp_can.h 内容完全一致，因此
+# 复用 Chassis 的编译数据库对两板都成立；这里只补充它未覆盖的部分。
+
+CompileFlags:
+  # 借用 Chassis 的 EIDE 编译数据库（含完整的 -I 与 -D）。
+  CompilationDatabase: ../Chassis/build/CtrlBoard-H7_IMU
+  Add:
+    # ARM 编译器自带的标准库头（math.h、stdlib.h、string.h 等）。
+    # 编译数据库里没有这项，缺了会直接报 "'math.h' file not found"。
+    # 该路径与 Chassis/.clangd、SlaveArm/.clangd 中的写法保持一致。
+    - -isystemD:/Software/DevTools/Keil/ARM/ARMCLANG/include
+    - -isystemD:/Software/DevTools/Keil/ARM/ARMCLANG/include/libcxx
+
+    # 以下为 Chassis 工程未编译的 Shared 模块，补齐后才能解析互引用的头文件。
+    # 相对路径以编译数据库的 directory（code_framework v1.1/Chassis）为基准。
+    - -I../Shared/Algorithm/EKF
+    - -I../Shared/Algorithm/FIFO
+    - -I../Shared/Algorithm/kalman
+    - -I../Shared/Devices/Button
+    - -I../Shared/Devices/HWT6033
+    - -I../Shared/Devices/PS2_Device
+    - -I../Shared/Devices/RS05_Motor
+    - -I../Shared/Devices/Stepper_Motor
+    - -I../Shared/Devices/Unitree_Motor
+    - -I../Shared/Protocol/ArmUsb
+    - -I../Shared/Protocol/CustomController
+    - -I../Shared/Protocol/DbgDisp
+    - -I../Shared/Protocol/DebugLink
