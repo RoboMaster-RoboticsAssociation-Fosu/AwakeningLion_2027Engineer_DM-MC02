@@ -1,0 +1,171 @@
+{
+  "plugin_api": 3,
+  "id": "user.arm.roll_gravity_tuning",
+  "name": "Roll 轴重补调试",
+  "version": "2.2.21",
+  "description": "通过 ROS 规划 Roll1、Roll2、Roll3 的双向停稳采样并拟合重补参数",
+  "code_file": "gravity_client.py",
+  "resource_files": [
+    "GravityArm.qml",
+    "GravityIdentification.qml",
+    "gravity_identification.py",
+    "gravity_sampling.py",
+    "ros_adapter/start_h7_control.sh",
+    "ros_adapter/run_owned_ros.py",
+    "ros_adapter/h7_bringup.launch.py",
+    "ros_adapter/h7_control.py",
+    "ros_adapter/h7_feedback_health.py",
+    "ros_adapter/h7_observer.py"
+  ],
+  "source_interval_ms": 50,
+  "ports": [
+    {
+      "id": "status",
+      "direction": "out",
+      "data_type": "object"
+    },
+    {
+      "id": "samples",
+      "direction": "out",
+      "data_type": "samples"
+    }
+  ],
+  "properties": {
+    "allow_axis_targets": {
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "views": {
+    "control": {
+      "qml": "GravityArm.qml"
+    },
+    "identification": {
+      "qml": "GravityIdentification.qml"
+    }
+  },
+  "actions": {
+    "connect": {
+      "description": "连接实际泰山派IPv4；先运行工程",
+      "requires_running": true,
+      "args": {
+        "host": {
+          "type": "string",
+          "required": true
+        },
+        "port": {
+          "type": "integer",
+          "required": true
+        }
+      }
+    },
+    "disconnect": {
+      "description": "断开连接并撤销通信租约",
+      "args": {}
+    },
+    "command": {
+      "description": "显式控制动作；提交不代表电机已完成",
+      "requires_running": true,
+      "args": {
+        "action": {
+          "type": "string",
+          "required": true
+        },
+        "opening": {
+          "type": "number"
+        },
+        "value": {
+          "type": "number"
+        },
+        "joint": {
+          "type": "integer"
+        }
+      }
+    },
+    "read_status": {
+      "description": "只读状态，不连接或发送",
+      "args": {}
+    },
+    "launch_ros": {
+      "description": "启动 ROS 实机规划和 RViz",
+      "requires_running": true,
+      "args": {
+        "host": {
+          "type": "string",
+          "required": true
+        },
+        "port": {
+          "type": "integer"
+        }
+      }
+    },
+    "fit_gravity": {
+      "description": "识别右臂重力参数并计算独立验证误差",
+      "args": {
+        "path": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    "prepare_sampling": {
+      "description": "移动到固定准备姿态，停稳后检查双向采样路线",
+      "requires_running": true,
+      "args": {
+        "confirmed": {
+          "type": "boolean",
+          "required": true
+        },
+        "radius": {
+          "type": "number"
+        },
+        "poses": {
+          "type": "integer"
+        }
+      }
+    },
+    "arm_home": {
+      "description": "检查并执行机械臂回模型零位",
+      "requires_running": true,
+      "args": {
+        "confirmed": {
+          "type": "boolean",
+          "required": true
+        }
+      }
+    },
+    "start_sampling": {
+      "description": "执行已准备的路线并自动拟合",
+      "requires_running": true,
+      "args": {
+        "confirmed": {
+          "type": "boolean",
+          "required": true
+        }
+      }
+    },
+    "resume_sampling": {
+      "description": "从实测姿态重新规划并续采未完成的样本对",
+      "requires_running": true,
+      "args": {
+        "confirmed": {
+          "type": "boolean",
+          "required": true
+        }
+      }
+    },
+    "cancel_sampling": {
+      "description": "取消计划或停止正在执行的自动动作",
+      "args": {}
+    },
+    "export_fit": {
+      "description": "导出本次辨识参数",
+      "args": {
+        "path": {
+          "type": "string",
+          "required": true
+        }
+      }
+    }
+  }
+}
