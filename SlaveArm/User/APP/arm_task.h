@@ -1,20 +1,32 @@
 /**
  * @file arm_task.h
  * @brief 新机械臂：六台 DM 与两台 RS05 的 MIT 运控 owner。
- * @note 输出轴角度 rad，正方向沿用电机；当前装配调试阶段各轴独立运行/报错。
+ * @note 七轴使用控制层累计角 rad；joint_feedback/target 的 grip 为统一驱动角。
+ *       归一化开度和归零状态单列在 gripper 快照，正式USB第8项使用此开度。
+ *       原始电机坐标保留在 motor_feedback 中；当前装配阶段各轴独立运行/报错。
  */
 #ifndef ARM_TASK_H
 #define ARM_TASK_H
 
 #include "DM_Motor.h"
 #include "RS05_Motor.h"
+#include "arm_gripper.h"
 #include <stdbool.h>
 #include <stdint.h>
+
+/* H7 编译期选择调试反馈坐标：0=传动换算后，1=原始电机；目标始终为控制层坐标。
+ * 仅用于 UART7；正式 USB 始终上传控制侧坐标。 */
+#ifndef ARM_DEBUG_RAW_MOTOR_VIEW
+#define ARM_DEBUG_RAW_MOTOR_VIEW 0
+#endif
+#if (ARM_DEBUG_RAW_MOTOR_VIEW != 0) && (ARM_DEBUG_RAW_MOTOR_VIEW != 1)
+#error "Unsupported ARM_DEBUG_RAW_MOTOR_VIEW"
+#endif
 
 #define ARM_DAMIAO_MOTOR_COUNT 6U
 #define ARM_RS05_MOTOR_COUNT 2U
 
-/** @brief 固定机构顺序供控制、Keil 调参与 DebugLink 命名观测使用。 */
+/** @brief 控制输入与反馈契约共用的固定机构顺序。 */
 typedef enum
 {
     ARM_JOINT_YAW = 0,
@@ -28,28 +40,74 @@ typedef enum
     ARM_JOINT_COUNT
 } ArmJoint_e;
 
-/** @brief 输入任务只负责输出许可与 RC 掉线的目标冻结。 */
+/**
+ * @brief 编译烧录生效的固定传动配置，不包含电机内部已计入反馈的减速比。
+ * @note ratio = 电机输出轴转角 / 机构轴转角，须为正数；reversed 只表达方向。
+ *       此表不处理夹爪开度和 Roll3 耦合，不能把 grip 驱动角当作 0~1。
+ */
 typedef struct
 {
-    bool enabled;
-    bool freeze_targets;
-} ArmTaskCommand_t;
+    float ratio;
+    bool reversed;
+    /* 传动比/方向换算后的控制侧角度，单位 rad；RS05使用累计角，不随原始反馈回绕。
+     * grip为换算后的驱动轴角，非0~1开度；开度软限位另由夹爪状态机管理。
+     * -INFINITY/+INFINITY 表示该端不设限，不代表已完成机械限位标定。
+     * 设置驱动器零点会改变控制角基准，必须重新核对这里的两端数值。 */
+    float control_min_rad;
+    float control_max_rad;
+} ArmTransmission_t;
 
-/** @brief DebugLink 允许逐轴设置的调试参数；不包含电机使能。 */
-typedef enum
-{
-    ARM_DEBUG_TARGET_RAD = 0,
-    ARM_DEBUG_KP,
-    ARM_DEBUG_KD,
-    ARM_DEBUG_PARAMETER_COUNT
-} ArmDebugParameter_e;
+extern const ArmTransmission_t g_arm_transmission[ARM_JOINT_COUNT];
 
-/** @brief 电机内部运控增益，在 arm_task.c 设置初值，可通过 DebugLink/Keil 调整。 */
+/** @brief 电机侧 MIT 增益；DM内部使用，RS05由H7连续位置外环使用。 */
 typedef struct
 {
     float kp; /* N.m/rad */
     float kd; /* N.m.s/rad */
 } ArmMitGain_t;
+
+/** @brief H7 本地姿态动作表索引。 */
+typedef enum
+{
+    ARM_LOCAL_POSE_NONE = 0,
+    ARM_LOCAL_POSE_INITIAL,
+    ARM_LOCAL_POSE_COUNT
+} ArmLocalPose_e;
+
+/**
+ * @brief 与输入来源无关的控制命令；每个掩码的 bit n 对应第 n 轴。
+ * @note 目标、Kp、Kd 只更新置位项，数值须有限；量程统一由电机驱动处理。
+ *       zero_request_mask 为一次性标零动作，不检查失能、不暂停运控或修改目标。
+ */
+typedef struct ArmTaskCommand
+{
+    bool enabled;
+    bool freeze_targets;
+    bool hand_guiding; /* 遥控器选中的手扶模式，由 InputTask 持续发布。 */
+    ArmLocalPose_e local_pose;
+    bool local_pose_start; /* 新拨动允许重试同一姿态，续帧仅保留选择。 */
+    bool gripper_home_start; /* 本地夹爪 HOME 触发，与手臂姿态选择分开消费。 */
+    float gripper_stick; /* 归一化 CH1：-1 闭合，0 保持，+1 张开。 */
+    uint8_t target_update_mask;
+    uint8_t kp_update_mask;
+    uint8_t kd_update_mask;
+    uint8_t zero_request_mask;
+    float joint_target_rad[ARM_JOINT_COUNT];
+    ArmMitGain_t mit_gain[ARM_JOINT_COUNT];
+    bool gripper_request_update;
+    bool gripper_lease_valid;
+    ArmGripperRequest_t gripper_request;
+    bool application_control;
+    bool application_lease_valid;
+    bool application_request_update;
+    bool application_stop;
+    bool application_timed_reference; /* 七轴轨迹采样点，完整一帧才可应用。 */
+    uint32_t application_trajectory_time_ms;
+    float application_velocity_rad_s[7];
+    bool application_motor_debug; /* 本次新请求为单电机驱动角；不运行夹爪联动。 */
+    uint32_t application_request_id;
+    uint32_t application_session;
+} ArmTaskCommand_t;
 
 /** @brief owner 在临界区提取的运动反馈，不把厂商不同状态码混为一谈。 */
 typedef struct
@@ -74,24 +132,44 @@ typedef enum
     ARM_MOTOR_LINK_ERROR
 } ArmMotorLinkState_e;
 
-/** @brief 单轴诊断结果；仅用于观测，不锁存或阻断其他轴。 */
-typedef enum
+/** @brief 对外发布的观测快照；消费者不依赖电机实例或控制状态机的内部布局。 */
+typedef struct
 {
-    ARM_TASK_ERROR_NONE = 0,
-    ARM_TASK_ERROR_MOTOR_LOST,
-    ARM_TASK_ERROR_MOTOR_FAULT,
-    ARM_TASK_ERROR_NOT_READY,
-    ARM_TASK_ERROR_COMMAND_INVALID,
-    ARM_TASK_ERROR_SEND_FAILED,
-    ARM_TASK_ERROR_ENABLE_TIMEOUT
-} ArmTaskError_e;
+    ArmJointFeedback_t joint_feedback[ARM_JOINT_COUNT];
+    ArmJointFeedback_t motor_feedback[ARM_JOINT_COUNT]; /* 原始执行层 rad/rad.s^-1/N.m。 */
+    ArmMotorLinkState_e motor_link_state[ARM_JOINT_COUNT];
+    float applied_target_rad[ARM_JOINT_COUNT];
+    ArmGripperSnapshot_t gripper;
+    uint32_t application_request_id;
+    FaultCode_t application_fault;
+    uint32_t application_fault_request_id;
+    FaultCode_t motor_error[ARM_JOINT_COUNT];
+    bool enabled;
+    bool application_lease_valid;
+    bool application_accepted;
+    bool application_completed;
+    uint32_t sample_time_ms; /**< 控制周期原始反馈快照时间，单位 ms。 */
+} ArmTaskSnapshot_t;
 
-/** @brief owner 应用调试目标/增益；发送成功后回写驱动限幅结果供观测及冻结。 */
+/** @brief H7逐轴目标插值参数；控制侧rad，与传动比/方向换算后的角度同坐标。 */
+typedef struct
+{
+    float speed_rad_s;
+    float acceleration_rad_s2;
+} ArmMotionLimit_t;
+
+/** @brief owner 应用控制目标/增益；发送成功后回写驱动限幅结果供观测及冻结。 */
 typedef struct
 {
     volatile float joint_target_rad[ARM_JOINT_COUNT];
     volatile ArmMitGain_t mit_gain[ARM_JOINT_COUNT];
     float applied_target_rad[ARM_JOINT_COUNT];
+    /* 运控计算/发帧周期，单位ms，可在Keil逐轴修改；0按1ms处理。
+     * 只节流正常运控，不延迟故障检测、失能、使能管理或标零。
+     * Roll3/grip联动时使用两者较大值同周期更新；默认全部1ms。 */
+    volatile uint32_t period_ms[ARM_JOINT_COUNT];
+    volatile bool motion_limit_enabled; /* 是否对普通运动启用速度/加速度插值。 */
+    volatile ArmMotionLimit_t motion_limit[ARM_JOINT_COUNT]; /* 速度/加速度只在H7配置，不由USB改写。 */
 } ArmTaskControl_t;
 
 /** @brief 固定装配；只有 ArmTask 发送电机命令，CAN ISR 只发布厂商反馈。 */
@@ -100,9 +178,11 @@ typedef struct
     DM_Motor_Info_t damiao_motor[ARM_DAMIAO_MOTOR_COUNT];
     RS05_Motor_Info_t rs05_motor[ARM_RS05_MOTOR_COUNT];
     ArmJointFeedback_t joint_feedback[ARM_JOINT_COUNT];
+    ArmJointFeedback_t motor_feedback[ARM_JOINT_COUNT]; /* 与控制层反馈使用同一接收证据。 */
     ArmMotorLinkState_e motor_link_state[ARM_JOINT_COUNT];
     ArmTaskControl_t control;
-    ArmTaskError_e motor_error[ARM_JOINT_COUNT];
+    ArmGripper_t gripper;
+    FaultCode_t motor_error[ARM_JOINT_COUNT];
 } ArmTask_t;
 
 extern ArmTask_t g_arm_task;
@@ -111,16 +191,18 @@ extern ArmTask_t g_arm_task;
 extern "C" {
 #endif
 
-/** @brief InputTask 发布许可快照；任务上下文调用，内部保护跨任务复制。 */
+/**
+ * @brief InputTask 发布许可及控制更新；同轴同参数取最新值，标零请求按位合并。
+ * @note 内部保护跨任务交接；忽略非有限数值，冻结时丢弃待应用及本次目标更新。
+ *       ArmTask 单次消费更新；标零失败不自动重试；失能期间可存目标，
+ *       重新使能仍对齐反馈角。NULL 不修改状态，提交不表示电机已执行。
+ */
 void ArmTask_Notify(const ArmTaskCommand_t *command);
 /**
- * @brief 任务上下文提交有限调试数值，ArmTask 下一周期应用；同轴同参数取最新值。
- * @return 请求被接纳时为 true；非法参数、非有限值或冻结期间的目标请求返回 false。
- *         true 仅表示已排队，不表示电机已执行。
- * @note 量程由驱动限幅；遥控掉线冻结时丢弃目标修改，Kp/Kd 仍可更新。
- *       失能期间可存目标，但重新使能仍将目标对齐反馈角；不提供使能入口。
+ * @brief 任务上下文原子复制反馈、链路状态及实际下发目标，NULL 不操作。
+ * @note 只复制对外契约，内部电机实例和状态机可独立调整；允许调用方已持有临界区。
  */
-bool ArmTask_SetDebugValue(ArmJoint_e joint, ArmDebugParameter_e parameter, float value);
+void ArmTask_ReadSnapshot(ArmTaskSnapshot_t *snapshot);
 /** @brief CAN1/2/3 的统一接收边界；完整 HAL 帧头用于区分厂商与帧类型。 */
 void ArmTask_OnCanRx(FDCAN_HandleTypeDef *hcan,
                       const FDCAN_RxHeaderTypeDef *header,

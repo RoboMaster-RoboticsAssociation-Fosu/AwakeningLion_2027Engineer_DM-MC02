@@ -17,21 +17,23 @@ def main():
     output = board / "build/feedback_time"
     output.mkdir(parents=True, exist_ok=True)
     source = (board / "User/APP/rc_system.c").read_text(encoding="utf-8")
-    bodies = []
-    for name in ("RC_UpdateOfflineState", "RC_ResetEdgeState"):
-        definition = re.search(r"^static (?:void|uint32_t) " + name +
-                               r"\([^\n]*\)\n\{", source, re.MULTILINE)
+    names = ("RC_IsDbusFrameValid", "RC_ProcessDmaFrame", "RC_UpdateOfflineState", "RC_ResetEdgeState",
+             "RC_UpdateInputEdges", "RC_GetSwitchEdge", "RC_GetIwEdges", "RcSystem_OnWebRemote",
+             "RcSystem_ClearWebRemote", "RcSystem_ReadSourceStatus")
+    bodies, prototypes = [], []
+    for name in names:
+        definition = re.search(r"^(?:static )?(?:void|uint32_t|uint8_t|bool) " + name +
+                               r"\([^;]*?\)\n\{", source, re.MULTILINE)
         if definition is None:
             raise RuntimeError("Production function not found: " + name)
         end = source.index("\n}\n", definition.start()) + 3
-        bodies.append(source[definition.start():end])
-    timeout = re.search(r"^#define RC_OFFLINE_TIMEOUT_MS\s+\d+U", source, re.MULTILINE)
-    if timeout is None:
-        raise RuntimeError("Production timeout not found")
+        body = source[definition.start():end]
+        prototypes.append(body[:body.index("\n{")] + ";")
+        bodies.append(body)
+    constants = re.findall(r"^#define RC_(?:OFFLINE_TIMEOUT_MS|DBUS_CHANNEL_MIN|DBUS_CHANNEL_MAX|IW_UP_THRESHOLD|IW_DOWN_THRESHOLD)[^\n]+", source, re.MULTILINE)
     (output / "rc_time_production.inc").write_text(
         "/* Generated verbatim from rc_system.c; never included by firmware. */\n" +
-        timeout.group() + "\n\n" + "\n".join(bodies), encoding="utf-8"
-    )
+        "\n".join(constants + prototypes + bodies), encoding="utf-8")
     options = ET.parse(board / "MDK-ARM/CtrlBoard-H7_IMU.uvprojx").find(
         ".//TargetArmAds/Cads/VariousControls"
     )
@@ -69,6 +71,7 @@ def main():
                         "-o", str(driver_object)], check=True)
         executable = output / ("test_rc_feedback_time_" + label + ".exe")
         subprocess.run([compiler, *target, str(test_object), str(driver_object),
+                        *flags, str(board / "User/APP/arm_fault_system.c"),
                         "-Wl,--gc-sections", "-o", str(executable)], check=True)
         subprocess.run([str(executable)], check=True)
 

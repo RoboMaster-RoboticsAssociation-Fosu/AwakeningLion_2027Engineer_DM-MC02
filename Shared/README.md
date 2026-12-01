@@ -11,7 +11,7 @@ SlaveArm、Chassis 和后续 MasterArm 的公共源码只在本目录维护。
 | Algorithm | CRC、PID、EKF、Kalman、Mahony、FIFO 等可复用算法 |
 | Controller、Lib | 恢复的控制工具和通用工具库 |
 | Devices | 电机、传感器、遥控、按钮和 PC 通信驱动 |
-| Protocol | VOFA、调试显示、自定义控制器协议、板间协议及姿态数据定义 |
+| Protocol | VOFA、调试显示、自定义控制器协议、ArmUsb业务报文、板间协议及姿态数据定义 |
 | Bsp | 共用 DWT 时间工具、恢复的句柄式 PWM 工具 |
 | ThirdParty | ARM Compiler 6 的 FreeRTOS Cortex-M 端口 |
 | Drivers | 共用 STM32 HAL 和 CMSIS 源码、头文件及 DSP 库 |
@@ -27,13 +27,14 @@ SlaveArm、Chassis 和后续 MasterArm 的公共源码只在本目录维护。
 
 | 工程 | 当前主要公共库 |
 | --- | --- |
-| SlaveArm | DM、RS05、Remote_Control、PC_Comm、CRC、DbgDisp、VOFA、BoardLink、DWT、HAL/CMSIS、FreeRTOS、USB |
+| SlaveArm | DM、RS05、Remote_Control、CRC、DbgDisp、VOFA、BoardLink、DWT、HAL/CMSIS、FreeRTOS、USB |
 | Chassis | DJI、BMI088、PC_Comm、PID、Mahony、CRC、VOFA、BoardLink、DWT、HAL/CMSIS、FreeRTOS、USB |
 | MasterArm | 当前仅保留目录说明；完成业务设计后引用需要的公共库 |
 
+ArmUsb/arm_usb_messages.[ch] 保存派与从臂的USB业务报文定义和编解码；收发队列、会话和任务交接由从臂APP/arm_usb_system.[ch]管理。
 BoardLink 的帧格式和两种负载编解码各保存一份。Remote_Info_t 和 INS_t 也使用共同定义。
 接收/发送哪种消息、如何更新快照和如何通知控制任务，仍由各板的 board_link_system.c 和 input_task.c 决定。
-从臂机械臂专用算法恢复在 SlaveArm/User/Algorithm/Arm，底盘腿部 VMC 算法恢复在 Chassis/User/Algorithm/VMC；当前均未加入固件编译。
+从臂机械臂专用算法在 SlaveArm/User/Algorithm/Arm，其中夹爪控制已加入固件编译。底盘腿部 VMC 算法保存在 Chassis/User/Algorithm/VMC。
 
 ## 工程保留项
 

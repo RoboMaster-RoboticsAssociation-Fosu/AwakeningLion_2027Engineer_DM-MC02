@@ -4,6 +4,7 @@
  * @note 保留快照中的 rc_lost；本轮不加入底盘的板间超时/重连策略。
  */
 #include "board_link_system.h"
+#include "arm_fault_system.h"
 
 #include "board_link_payload.h"
 #include "board_link_protocol.h"
@@ -14,6 +15,7 @@
 
 #define BOARD_LINK_SYSTEM_DMA_RX_BYTES 256U
 #define BOARD_LINK_SYSTEM_RX_RING_BYTES 1024U
+#define BOARD_LINK_SYSTEM_RX_BUDGET_BYTES 256U
 #define BOARD_LINK_SYSTEM_TX_PERIOD_MS 5U
 #define BOARD_LINK_SYSTEM_DMA_ALIGN __attribute__((aligned(32)))
 
@@ -126,6 +128,8 @@ void BoardLinkSystem_Process(uint32_t now_ms)
     uint8_t byte;
     bool encoded;
     uint16_t receive_end;
+    unsigned int received = 0U;
+    Remote_Info_t remote_snapshot;
 
     if (g_board_link_io.rx_restart)
     {
@@ -134,6 +138,7 @@ void BoardLinkSystem_Process(uint32_t now_ms)
         g_board_link_io.rx_read = g_board_link_io.rx_write;
         g_board_link_io.parser.used = 0U;
         taskEXIT_CRITICAL();
+        ArmFaultSystem_Report(0U, 0U, FaultCode_Make(FAULT_MODULE_BOARD_LINK, FAULT_PHASE_RECEIVE, FAULT_OBJECT_ALL, FAULT_CHECK_FRAME, FAULT_CONDITION_FAILED));
         BoardLinkSystem_Start();
     }
     if (g_board_link_system.rx_overrun_count != g_board_link_io.rx_overrun)
@@ -143,11 +148,13 @@ void BoardLinkSystem_Process(uint32_t now_ms)
         g_board_link_io.rx_read = g_board_link_io.rx_write;
         g_board_link_io.parser.used = 0U;
         taskEXIT_CRITICAL();
+        ArmFaultSystem_Report(0U, 0U, FaultCode_Make(FAULT_MODULE_BOARD_LINK, FAULT_PHASE_RECEIVE, FAULT_OBJECT_ALL, FAULT_CHECK_QUEUE, FAULT_CONDITION_FULL));
     }
     /* 固定本次消费终点，ISR 新入队的数据留下一周期，避免持续流拖长 owner。 */
     receive_end = g_board_link_io.rx_write;
-    while (g_board_link_io.rx_read != receive_end)
+    while (g_board_link_io.rx_read != receive_end && received < BOARD_LINK_SYSTEM_RX_BUDGET_BYTES)
     {
+        ++received;
         __DMB();
         byte = g_board_link_io.rx_ring[g_board_link_io.rx_read];
         g_board_link_io.rx_read =
@@ -167,6 +174,12 @@ void BoardLinkSystem_Process(uint32_t now_ms)
             g_board_link_system.ins_sequence = frame.sequence;
             g_board_link_system.last_ins_rx_ms = now_ms;
         }
+        else if (frame.type == BOARD_LINK_MESSAGE_INS)
+        {
+            ArmFaultSystem_Report(0U, 0U,
+                FaultCode_Make(FAULT_MODULE_BOARD_LINK, FAULT_PHASE_RECEIVE,
+                               FAULT_OBJECT_ALL, FAULT_CHECK_FRAME, FAULT_CONDITION_INVALID));
+        }
     }
     if ((uint32_t)(now_ms - g_board_link_io.last_tx_ms) < BOARD_LINK_SYSTEM_TX_PERIOD_MS)
     {
@@ -184,10 +197,11 @@ void BoardLinkSystem_Process(uint32_t now_ms)
         g_board_link_io.tx_busy = false;
     }
     taskENTER_CRITICAL();
-    encoded = BoardLinkPayload_EncodeRemote(&remote_ctrl, payload, sizeof(payload));
+    remote_snapshot = remote_ctrl;
+    taskEXIT_CRITICAL();
+    encoded = BoardLinkPayload_EncodeRemote(&remote_snapshot, payload, sizeof(payload));
     payload_bytes = BOARD_LINK_REMOTE_BYTES;
     type = BOARD_LINK_MESSAGE_REMOTE;
-    taskEXIT_CRITICAL();
     if (!encoded)
     {
         g_board_link_system.tx_failure_count++;

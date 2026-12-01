@@ -8,143 +8,87 @@
 #include "arm_gravity_compensation.h"
 
 #include <math.h>
-#include <stddef.h>
 
-#define ARM_GRAVITY_ACCELERATION_M_S2       9.8f
-#define ARM_GRAVITY_PITCH2_GEAR_RATIO       6.33f
-#define ARM_GRAVITY_M2_KG                   1.333f
-#define ARM_GRAVITY_M4_KG                   0.59967f
-#define ARM_GRAVITY_PITCH1_Q2_OFFSET_RAD    0.261799f
-#define ARM_GRAVITY_PITCH1_LEVER_M          1.1728f
-#define ARM_GRAVITY_PITCH1_RY2_M           (-0.000476f)
-#define ARM_GRAVITY_CHAIN_Q2_OFFSET_RAD     0.366519f
-#define ARM_GRAVITY_CHAIN_Q3_OFFSET_RAD     (-0.353786f)
-#define ARM_GRAVITY_CHAIN_Q6_OFFSET_RAD     0.25f
-#define ARM_GRAVITY_CHAIN_LM34_M            0.30228f
-#define ARM_GRAVITY_CHAIN_LM56_M            0.13f
-#define ARM_GRAVITY_CHAIN_D45_M             0.3f
-#define ARM_GRAVITY_CHAIN_M67_KG            1.4327f
-#define ARM_GRAVITY_CHAIN_RY4_M             0.003381f
-#define ARM_GRAVITY_PITCH3_Q2_OFFSET_RAD    0.20944f
-#define ARM_GRAVITY_PITCH3_Q3_OFFSET_RAD    (-0.079799f)
-#define ARM_GRAVITY_PITCH3_Q6_OFFSET_RAD    (-0.05f)
-#define ARM_GRAVITY_PITCH3_LEVER_M          0.1525f
-
-typedef struct
+/** @brief Fixed URDF transforms and cleaned 8-pose minimum-norm coefficients. */
+static const struct
 {
-    float q2;
-    float q3;
-    float q4;
-    float q6;
-    float sin_q23;
-    float cos_q23;
-    float sin_q4;
-    float cos_q4;
-    float sin_q6;
-    float cos_q6;
-} ArmGravityChainState_t;
+    float offset_m[3];
+    float mount[9];              /* Row-major rotation from link zero to parent. */
+    float first_moment_kg_m[3];
+    float mass_kg;
+} g_arm_fitted_model[ARM_GRAVITY_FITTED_AXES] = {
+    {{0.0f, 0.0f, 0.005f},
+     {1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f},
+     {0.0f, 0.0f, 0.0f}, 0.0f}, /* Yaw */
+    {{0.0f, -0.04565f, 0.078f},
+     {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, -1.0f, 0.0f},
+     {-0.539417618f, -0.031724491f, 0.0f}, 0.0f}, /* Pitch1 */
+    {{-0.25267225f, -0.025412494f, 0.045f},
+     {0.0f, -0.139173101f, -0.990268069f, 0.0f, 0.990268069f, -0.139173101f, 1.0f, 0.0f, 0.0f},
+     {0.0009171f, 0.247950912f, 0.538583239f}, 0.137102062f}, /* Roll1 */
+    {{0.038025f, 0.0f, 0.116f},
+     {0.0f, 0.0f, -1.0f, -0.139173088f, -0.990268071f, 0.0f, -0.990268071f, 0.139173088f, 0.0f},
+     {0.164385447f, -0.030153962f, -0.000917112f}, 0.19961259f}, /* Pitch2 */
+    {{-0.003469142f, 0.08f, 0.0366f},
+     {0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, -1.0f, 0.0f, 0.0f},
+     {-0.000566487f, 0.023773028f, 0.164385447f}, 0.19659643f}, /* Roll2 */
+    {{0.022367241f, 0.0f, 0.32675f},
+     {0.0f, 0.0f, -1.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f},
+     {-0.009874054f, -0.052628955f, 0.000566492f}, 0.250296704f}, /* Pitch3 */
+    {{0.0455f, 0.0f, 0.0335f},
+     {0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, -1.0f, 0.0f, 0.0f},
+     {-0.004710363f, 0.028698528f, -0.009874054f}, 0.249866412f}, /* Roll3 */
+};
 
-static bool arm_gravity_input_is_finite(const ArmGravityInput_t *input)
+bool ArmGravityCompensation_CalculateFitted(const float angle_rad[ARM_GRAVITY_FITTED_AXES],
+                                           float torque_nm[ARM_GRAVITY_FITTED_AXES])
 {
-    return (input != NULL) && isfinite(input->pitch1_rad) &&
-           isfinite(input->pitch2_rad) && isfinite(input->roll2_rad) &&
-           isfinite(input->pitch3_rad);
-}
+    float gravity[ARM_GRAVITY_FITTED_AXES][3];
+    float cosine[ARM_GRAVITY_FITTED_AXES], sine[ARM_GRAVITY_FITTED_AXES];
+    float parent_g[3] = {0.0f, 0.0f, -9.80665f};
+    float moment[3] = {0.0f, 0.0f, 0.0f};
+    float result[ARM_GRAVITY_FITTED_AXES];
+    float mass = 0.0f;
+    unsigned i, k;
 
-static void arm_gravity_build_chain(const ArmGravityInput_t *input,
-                                    ArmGravityChainState_t *state)
-{
-    float q23;
-
-    state->q2 = ARM_GRAVITY_CHAIN_Q2_OFFSET_RAD - input->pitch1_rad;
-    state->q3 = -input->pitch2_rad + ARM_GRAVITY_CHAIN_Q3_OFFSET_RAD;
-    state->q4 = -input->roll2_rad;
-    state->q6 = input->pitch3_rad + ARM_GRAVITY_CHAIN_Q6_OFFSET_RAD;
-    q23 = state->q2 + state->q3;
-    state->sin_q23 = sinf(q23);
-    state->cos_q23 = cosf(q23);
-    state->sin_q4 = sinf(state->q4);
-    state->cos_q4 = cosf(state->q4);
-    state->sin_q6 = sinf(state->q6);
-    state->cos_q6 = cosf(state->q6);
-}
-
-static float arm_gravity_pitch2_torque(
-    const ArmGravityChainState_t *state)
-{
-    return ARM_GRAVITY_ACCELERATION_M_S2 /
-           -ARM_GRAVITY_PITCH2_GEAR_RATIO *
-           (state->cos_q23 *
-                (ARM_GRAVITY_CHAIN_LM34_M +
-                 ARM_GRAVITY_CHAIN_LM56_M * state->cos_q6 +
-                 ARM_GRAVITY_CHAIN_M67_KG * ARM_GRAVITY_CHAIN_D45_M) +
-            state->sin_q23 *
-                (ARM_GRAVITY_M4_KG * ARM_GRAVITY_CHAIN_RY4_M *
-                     state->sin_q4 +
-                 ARM_GRAVITY_CHAIN_LM56_M * state->cos_q4 *
-                     state->sin_q6));
-}
-
-static float arm_gravity_roll2_torque(
-    const ArmGravityChainState_t *state)
-{
-    return ARM_GRAVITY_ACCELERATION_M_S2 * state->cos_q23 *
-           state->sin_q4 * ARM_GRAVITY_CHAIN_LM56_M * state->sin_q6;
-}
-
-static float arm_gravity_pitch3_torque(const ArmGravityInput_t *input)
-{
-    float q2 = ARM_GRAVITY_PITCH3_Q2_OFFSET_RAD + input->pitch1_rad;
-    float q3 = input->pitch2_rad + ARM_GRAVITY_PITCH3_Q3_OFFSET_RAD;
-    float q4 = -input->roll2_rad;
-    float q6 = input->pitch3_rad + ARM_GRAVITY_PITCH3_Q6_OFFSET_RAD;
-    float q23 = q2 + q3;
-
-    return ARM_GRAVITY_ACCELERATION_M_S2 * ARM_GRAVITY_PITCH3_LEVER_M *
-           (cosf(q6) * cosf(q23) * cosf(q4) - sinf(q6) * sinf(q23));
-}
-
-static float arm_gravity_pitch1_torque(
-    const ArmGravityInput_t *input,
-    float pitch2_torque_nm)
-{
-    float q2 = ARM_GRAVITY_PITCH1_Q2_OFFSET_RAD - input->pitch1_rad;
-    float local_torque_nm =
-        (ARM_GRAVITY_PITCH1_LEVER_M * cosf(q2) -
-         ARM_GRAVITY_M2_KG * ARM_GRAVITY_PITCH1_RY2_M * sinf(q2)) *
-        ARM_GRAVITY_ACCELERATION_M_S2;
-
-    return -(pitch2_torque_nm * ARM_GRAVITY_PITCH2_GEAR_RATIO +
-             local_torque_nm);
-}
-
-bool ArmGravityCompensation_Calculate(const ArmGravityInput_t *input,
-                                      ArmGravityOutput_t *output)
-{
-    ArmGravityChainState_t state = {0};
-    ArmGravityOutput_t result;
-
-    if (!arm_gravity_input_is_finite(input) || (output == NULL))
+    if (angle_rad == 0 || torque_nm == 0) { return false; }
+    /* All seven URDF joint axes are local +Z. Propagate gravity into each link. */
+    for (i = 0U; i < ARM_GRAVITY_FITTED_AXES; ++i)
     {
-        return false;
+        float local[3];
+        const float *mount = g_arm_fitted_model[i].mount;
+        if (!isfinite(angle_rad[i])) { return false; }
+        cosine[i] = cosf(angle_rad[i]);
+        sine[i] = sinf(angle_rad[i]);
+        for (k = 0U; k < 3U; ++k)
+        {
+            local[k] = mount[k] * parent_g[0] + mount[3U + k] * parent_g[1] + mount[6U + k] * parent_g[2];
+        }
+        parent_g[0] = gravity[i][0] = cosine[i] * local[0] + sine[i] * local[1];
+        parent_g[1] = gravity[i][1] = -sine[i] * local[0] + cosine[i] * local[1];
+        parent_g[2] = gravity[i][2] = local[2];
     }
-
-    arm_gravity_build_chain(input, &state);
-    result.pitch2_torque_nm = arm_gravity_pitch2_torque(&state);
-    result.roll2_torque_nm = arm_gravity_roll2_torque(&state);
-    result.pitch3_torque_nm = arm_gravity_pitch3_torque(input);
-    result.pitch1_torque_nm = arm_gravity_pitch1_torque(
-        input,
-        result.pitch2_torque_nm);
-
-    if (!isfinite(result.pitch1_torque_nm) ||
-        !isfinite(result.pitch2_torque_nm) ||
-        !isfinite(result.roll2_torque_nm) ||
-        !isfinite(result.pitch3_torque_nm))
+    /* Accumulate mass and first moment from wrist to base, shifting each
+     * subtree to the next joint before accumulating its holding torque. */
+    for (i = ARM_GRAVITY_FITTED_AXES; i > 0U; )
     {
-        return false;
+        float rotated[3];
+        --i;
+        const float *mount = g_arm_fitted_model[i].mount;
+        mass += g_arm_fitted_model[i].mass_kg;
+        for (k = 0U; k < 3U; ++k) { moment[k] += g_arm_fitted_model[i].first_moment_kg_m[k]; }
+        result[i] = gravity[i][0] * moment[1] - gravity[i][1] * moment[0];
+        if (!isfinite(result[i])) { return false; }
+        rotated[0] = cosine[i] * moment[0] - sine[i] * moment[1];
+        rotated[1] = sine[i] * moment[0] + cosine[i] * moment[1];
+        rotated[2] = moment[2];
+        for (k = 0U; k < 3U; ++k)
+        {
+            const unsigned row = 3U * k;
+            moment[k] = mount[row] * rotated[0] + mount[row + 1U] * rotated[1] +
+                mount[row + 2U] * rotated[2] + mass * g_arm_fitted_model[i].offset_m[k];
+        }
     }
-
-    *output = result;
+    for (i = 0U; i < ARM_GRAVITY_FITTED_AXES; ++i) { torque_nm[i] = result[i]; }
     return true;
 }

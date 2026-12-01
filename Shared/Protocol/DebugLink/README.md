@@ -21,7 +21,9 @@
 保持持久发送缓冲区不变。后台任务栈与 CubeMX 配置同步为 2 KB，以容纳浮点格式化。
 UART7 同时支持下发：DMA2 Stream0 使用 256 字节循环接收缓冲，
 IDLE、半满及全满通知将新数据搬入 512 字节私有环形缓冲，
-ServiceTask 逐行解码并将白名单参数交给 ArmTask，UART 发送忙时仍处理接收。
+ServiceTask 逐行解码并在 DebugLink 模块暂存白名单更新，UART 发送忙时仍处理接收。
+InputTask 根据 `ARM_INPUT_SOURCE` 选择来源，再通过 `ArmTask_Notify()` 提交统一控制命令。
+ArmTask 不包含 DebugLink 专用队列或枚举；观测通过 `ArmTask_ReadSnapshot()` 读取固定快照。
 接收溢出或串口错误后清除残留数据，丢弃至下一 LF 再恢复命令解码；
 上位机在这类错误后可先发送一个 LF 重新同步，然后重新发送需要的设置。
 首次 ServiceTask 调用启动接收；不改变 UART7 的 115200、8N1 和 PE7 RX / PE8 TX 配置。
@@ -33,8 +35,11 @@ ServiceTask 逐行解码并将白名单参数交给 ArmTask，UART 发送忙时�
 | `arm.<joint>.target_rad` | 输出轴目标角，rad |
 | `arm.<joint>.kp` | 电机内部 MIT Kp，N·m/rad |
 | `arm.<joint>.kd` | 电机内部 MIT Kd，N·m·s/rad |
+| `arm.<joint>.set_zero` | 数值 `1` 单次请求将当前位置设为电机零点 |
 
-上述三种参数对全部八轴开放，区分大小写；其他名称（包括使能、反馈和实际下发目标）不可写。
+上述四种请求对全部八轴开放，区分大小写；其他名称（包括使能、反馈和实际下发目标）不可写。
+当前默认输入来源为 `ARM_INPUT_SOURCE_DEBUG_LINK`；应用来源不消费这些上位机控制请求。
+标零不检查失能、不暂停运控或修改目标，失败不自动重试，也没有执行应答。
 例如向 yaw 轴依次发送以下三行，每行末尾追加真实 LF：
 
 ```json

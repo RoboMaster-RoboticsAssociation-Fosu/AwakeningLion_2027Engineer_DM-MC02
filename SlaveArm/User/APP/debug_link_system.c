@@ -1,5 +1,6 @@
 /** @file debug_link_system.c @brief UART7：COMTool 命名曲线上传与 JSON 调参请求分发。 */
 #include "debug_link_system.h"
+#include "arm_fault_system.h"
 
 #include "Remote_Control.h"
 #include "ins_types.h"
@@ -8,6 +9,7 @@
 #include "usart.h"
 #include "debug_link_protocol.h"
 #include "arm_task.h"
+#include <math.h>
 #include <string.h>
 
 #ifndef DEBUG_LINK_ACTIVE_VIEW
@@ -15,6 +17,7 @@
 #endif
 
 #define DEBUG_LINK_RX_RING_BYTES 512U
+#define DEBUG_LINK_RX_CHUNK_BYTES 64U
 #define DEBUG_LINK_DMA_RX_BYTES 256U
 #define DEBUG_LINK_DMA_ALIGN __attribute__((aligned(32)))
 
@@ -28,6 +31,13 @@ static struct
     DebugLinkValue_t values[DEBUG_LINK_MAX_VALUES];
     char tx_frame[DEBUG_LINK_DATA_CAPACITY];
     DebugLinkParser_t parser;
+    ArmTaskCommand_t arm_command; /* ServiceTask 写入，InputTask 单次取走。 */
+    ArmGripperRequest_t gripper_parameters; /* 点动参数暂存；只有显式动作才发布。 */
+    uint32_t gripper_request_id;
+    uint32_t gripper_lease_time_ms;
+    bool gripper_lease_seen;
+    bool freeze_arm_targets;
+    ArmTaskSnapshot_t arm_snapshot; /* 仅供本次上传使用，不依赖 ArmTask 内部布局。 */
     /* DMA2 可访问的 AXI SRAM，独立 32 字节对齐；本工程未开启 DCache。 */
     uint8_t dma_rx[DEBUG_LINK_DMA_RX_BYTES] DEBUG_LINK_DMA_ALIGN;
     uint16_t dma_position;
@@ -42,7 +52,7 @@ static struct
     volatile uint32_t rx_restart_failure_count;
 } g_debug_link_io;
 
-/* 下发只绑定这八轴的 target_rad/kp/kd，不按任意名称写入内存。 */
+/* 下发只绑定这八轴的 target_rad/kp/kd 和一次性 set_zero 请求。 */
 static const char *const g_debug_link_joint_names[ARM_JOINT_COUNT] = {
     [ARM_JOINT_YAW] = "yaw", [ARM_JOINT_PITCH1] = "pitch1",
     [ARM_JOINT_ROLL1] = "roll1", [ARM_JOINT_PITCH2] = "pitch2",
@@ -50,45 +60,170 @@ static const char *const g_debug_link_joint_names[ARM_JOINT_COUNT] = {
     [ARM_JOINT_ROLL3] = "roll3", [ARM_JOINT_GRIP] = "grip"
 };
 
-/** @brief 完整名称白名单映射；仅向 ArmTask 提交数值，不在串口任务执行运控。 */
-static void debug_link_apply_command(const DebugLinkCommand_t *command)
+/** @brief 仅供本模块解析逐项参数，控制模块不暴露调试枚举。 */
+typedef enum
 {
-    static const char *const suffixes[ARM_DEBUG_PARAMETER_COUNT] = {
-        [ARM_DEBUG_TARGET_RAD] = "target_rad", [ARM_DEBUG_KP] = "kp", [ARM_DEBUG_KD] = "kd"
+    DEBUG_LINK_ARM_TARGET_RAD = 0,
+    DEBUG_LINK_ARM_KP,
+    DEBUG_LINK_ARM_KD,
+    DEBUG_LINK_ARM_PARAMETER_COUNT
+} DebugLinkArmParameter_e;
+
+/** @brief 完整名称白名单映射；只暂存调试输入，不调用控制任务或电机驱动。 */
+static bool debug_link_apply_command(const DebugLinkCommand_t *command)
+{
+    static const char *const suffixes[DEBUG_LINK_ARM_PARAMETER_COUNT] = {
+        [DEBUG_LINK_ARM_TARGET_RAD] = "target_rad", [DEBUG_LINK_ARM_KP] = "kp",
+        [DEBUG_LINK_ARM_KD] = "kd"
     };
     const char *separator;
     size_t joint_length;
     uint32_t joint;
     uint32_t parameter;
 
-    if (strncmp(command->name, "arm.", 4U) != 0)
+    if (!isfinite(command->value) || (strncmp(command->name, "arm.", 4U) != 0))
     {
-        return;
+        return false;
+    }
+    if (strncmp(command->name, "arm.grip.", 9U) == 0)
+    {
+        const char *key = command->name + 9U;
+        ArmGripperRequest_t request = g_debug_link_io.gripper_parameters;
+        bool action = true;
+
+        /* 参数写入只暂存，不能因滑块变化隐式启动电机。 */
+        if (strcmp(key, "jog_step_rad") == 0) {
+            if (command->value <= 0.0f) { return false; }
+            g_debug_link_io.gripper_parameters.value = command->value; return true;
+        }
+        if (strcmp(key, "jog_speed_rad_s") == 0) {
+            if (command->value <= 0.0f) { return false; }
+            g_debug_link_io.gripper_parameters.speed_rad_s = command->value; return true;
+        }
+        if (strcmp(key, "jog_acceleration_rad_s2") == 0) {
+            if (command->value <= 0.0f) { return false; }
+            g_debug_link_io.gripper_parameters.acceleration_rad_s2 = command->value; return true;
+        }
+        if (strcmp(key, "jog_open") == 0) { request.action = ARM_GRIPPER_JOG; }
+        else if (strcmp(key, "jog_close") == 0) { request.action = ARM_GRIPPER_JOG; request.value = -request.value; }
+        else if (strcmp(key, "stop") == 0) { request.action = ARM_GRIPPER_STOP; }
+        else if (strcmp(key, "capture_closed") == 0) { request.action = ARM_GRIPPER_CAPTURE_CLOSED; }
+        else if (strcmp(key, "home") == 0) { request.action = ARM_GRIPPER_HOME; }
+        else if (strcmp(key, "opening") == 0) { request.action = ARM_GRIPPER_OPENING; request.value = command->value; }
+        else if (strcmp(key, "keepalive") == 0)
+        {
+            if (command->value != 1.0f) { return false; }
+            taskENTER_CRITICAL();
+            g_debug_link_io.gripper_lease_time_ms = HAL_GetTick();
+            g_debug_link_io.gripper_lease_seen = true;
+            taskEXIT_CRITICAL();
+            return true;
+        }
+        else { action = false; }
+        if (action)
+        {
+            if (request.action != ARM_GRIPPER_OPENING && command->value != 1.0f) { return false; }
+            if (request.action == ARM_GRIPPER_OPENING && (command->value < 0.0f || command->value > 1.0f)) { return false; }
+            taskENTER_CRITICAL();
+            ++g_debug_link_io.gripper_request_id;
+            if (g_debug_link_io.gripper_request_id == 0U) { ++g_debug_link_io.gripper_request_id; }
+            request.id = g_debug_link_io.gripper_request_id;
+            g_debug_link_io.arm_command.gripper_request = request;
+            g_debug_link_io.arm_command.gripper_request_update = true;
+            g_debug_link_io.gripper_lease_time_ms = HAL_GetTick();
+            g_debug_link_io.gripper_lease_seen = true;
+            taskEXIT_CRITICAL();
+            return true;
+        }
     }
     separator = strchr(command->name + 4U, '.');
     if (separator == NULL)
     {
-        return;
+        return false;
     }
     joint_length = (size_t)(separator - (command->name + 4U));
     for (joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
     {
+        uint8_t bit = (uint8_t)(1U << joint);
         if ((strlen(g_debug_link_joint_names[joint]) != joint_length) ||
             (memcmp(command->name + 4U, g_debug_link_joint_names[joint], joint_length) != 0))
         {
             continue;
         }
-        for (parameter = 0U; parameter < ARM_DEBUG_PARAMETER_COUNT; ++parameter)
+        if (strcmp(separator + 1U, "set_zero") == 0)
         {
-            if (strcmp(separator + 1U, suffixes[parameter]) == 0)
+            if (command->value != 1.0f)
             {
-                (void)ArmTask_SetDebugValue((ArmJoint_e)joint,
-                    (ArmDebugParameter_e)parameter, command->value);
-                return;
+                return false;
             }
+            taskENTER_CRITICAL();
+            g_debug_link_io.arm_command.zero_request_mask |= bit;
+            taskEXIT_CRITICAL();
+            return true;
         }
+        for (parameter = 0U; parameter < DEBUG_LINK_ARM_PARAMETER_COUNT; ++parameter)
+        {
+            if (strcmp(separator + 1U, suffixes[parameter]) != 0)
+            {
+                continue;
+            }
+            taskENTER_CRITICAL();
+            if (parameter == DEBUG_LINK_ARM_TARGET_RAD)
+            {
+                if (g_debug_link_io.freeze_arm_targets)
+                {
+                    taskEXIT_CRITICAL();
+                    return false;
+                }
+                g_debug_link_io.arm_command.joint_target_rad[joint] = command->value;
+                g_debug_link_io.arm_command.target_update_mask |= bit;
+            }
+            else if (parameter == DEBUG_LINK_ARM_KP)
+            {
+                g_debug_link_io.arm_command.mit_gain[joint].kp = command->value;
+                g_debug_link_io.arm_command.kp_update_mask |= bit;
+            }
+            else
+            {
+                g_debug_link_io.arm_command.mit_gain[joint].kd = command->value;
+                g_debug_link_io.arm_command.kd_update_mask |= bit;
+            }
+            taskEXIT_CRITICAL();
+            return true;
+        }
+        return false;
+    }
+    return false;
+}
+
+void DebugLinkSystem_TakeArmCommand(ArmTaskCommand_t *command)
+{
+    bool enabled;
+    bool freeze_targets;
+
+    if (command == NULL)
+    {
         return;
     }
+    enabled = command->enabled;
+    freeze_targets = command->freeze_targets;
+    taskENTER_CRITICAL();
+    g_debug_link_io.freeze_arm_targets = freeze_targets;
+    *command = g_debug_link_io.arm_command;
+    command->enabled = enabled;
+    command->freeze_targets = freeze_targets;
+    command->gripper_lease_valid = g_debug_link_io.gripper_lease_seen &&
+        (uint32_t)(HAL_GetTick() - g_debug_link_io.gripper_lease_time_ms) <= 150U;
+    if (freeze_targets)
+    {
+        command->target_update_mask = 0U;
+    }
+    g_debug_link_io.arm_command.target_update_mask = 0U;
+    g_debug_link_io.arm_command.kp_update_mask = 0U;
+    g_debug_link_io.arm_command.kd_update_mask = 0U;
+    g_debug_link_io.arm_command.zero_request_mask = 0U;
+    g_debug_link_io.arm_command.gripper_request_update = false;
+    taskEXIT_CRITICAL();
 }
 
 void DebugLinkSystem_OnRxEvent(void)
@@ -166,6 +301,7 @@ static void debug_link_process_rx(void)
         g_debug_link_io.dma_position = 0U;
         g_debug_link_io.rx_fault = false;
         taskEXIT_CRITICAL();
+        ArmFaultSystem_Report(0U, 0U, FaultCode_Make(FAULT_MODULE_DEBUG_LINK, FAULT_PHASE_RECEIVE, FAULT_OBJECT_ALL, FAULT_CHECK_FRAME, FAULT_CONDITION_FAILED));
     }
     if (!g_debug_link_io.rx_fault && (huart7.RxState == HAL_UART_STATE_READY))
     {
@@ -179,22 +315,42 @@ static void debug_link_process_rx(void)
         }
     }
 
-    for (budget = 0U; budget < DEBUG_LINK_RX_RING_BYTES; ++budget)
+    for (budget = 0U; budget < DEBUG_LINK_RX_RING_BYTES;)
     {
-        uint8_t byte;
+        uint8_t bytes[DEBUG_LINK_RX_CHUNK_BYTES];
+        uint16_t read;
+        uint16_t write;
+        uint16_t count = 0U;
+        uint16_t index;
         taskENTER_CRITICAL();
-        if (g_debug_link_io.rx_fault || (g_debug_link_io.rx_read == g_debug_link_io.rx_write))
+        if (!g_debug_link_io.rx_fault)
         {
-            taskEXIT_CRITICAL();
-            break;
+            read = g_debug_link_io.rx_read;
+            write = g_debug_link_io.rx_write;
+            count = (uint16_t)((write >= read ? write : DEBUG_LINK_RX_RING_BYTES) - read);
+            if (count > sizeof(bytes)) { count = sizeof(bytes); }
+            if (count > DEBUG_LINK_RX_RING_BYTES - budget) { count = (uint16_t)(DEBUG_LINK_RX_RING_BYTES - budget); }
+            if (count != 0U)
+            {
+                memcpy(bytes, &g_debug_link_io.rx_ring[read], count);
+                g_debug_link_io.rx_read = (uint16_t)((read + count) % DEBUG_LINK_RX_RING_BYTES);
+            }
         }
-        byte = g_debug_link_io.rx_ring[g_debug_link_io.rx_read];
-        g_debug_link_io.rx_read =
-            (uint16_t)((g_debug_link_io.rx_read + 1U) % DEBUG_LINK_RX_RING_BYTES);
         taskEXIT_CRITICAL();
-        if (DebugLinkProtocol_PushByte(&g_debug_link_io.parser, byte, &command))
+        if (count == 0U) { break; }
+        budget += count;
+        for (index = 0U; index < count && !g_debug_link_io.rx_fault; ++index)
         {
-            debug_link_apply_command(&command);
+            if (DebugLinkProtocol_PushByte(&g_debug_link_io.parser, bytes[index], &command))
+            {
+                if (g_debug_link_io.rx_fault) { return; }
+                if (!debug_link_apply_command(&command))
+                {
+                    ArmFaultSystem_Report(0U, 0U,
+                        FaultCode_Make(FAULT_MODULE_DEBUG_LINK, FAULT_PHASE_RECEIVE,
+                                       FAULT_OBJECT_ALL, FAULT_CHECK_CONTROL, FAULT_CONDITION_INVALID));
+                }
+            }
         }
     }
 }
@@ -243,7 +399,8 @@ static size_t debug_link_build_arm_joint_angles(void)
     for (index = 0U; index < ARM_JOINT_COUNT; ++index)
     {
         g_debug_link_io.values[index].name = g_debug_link_feedback_names[index];
-        g_debug_link_io.values[index].value = g_arm_task.joint_feedback[index].angle_rad;
+        g_debug_link_io.values[index].value = (ARM_DEBUG_RAW_MOTOR_VIEW ? g_debug_link_io.arm_snapshot.motor_feedback[index].angle_rad
+                                        : g_debug_link_io.arm_snapshot.joint_feedback[index].angle_rad);
     }
     return ARM_JOINT_COUNT;
 }
@@ -256,7 +413,7 @@ static size_t debug_link_build_arm_motor_link_state(void)
     for (index = 0U; index < ARM_JOINT_COUNT; ++index)
     {
         g_debug_link_io.values[index].name = g_debug_link_state_names[index];
-        g_debug_link_io.values[index].value = (float)g_arm_task.motor_link_state[index];
+        g_debug_link_io.values[index].value = (float)g_debug_link_io.arm_snapshot.motor_link_state[index];
     }
     return ARM_JOINT_COUNT;
 }
@@ -269,10 +426,11 @@ static size_t debug_link_build_arm_control_angles(void)
     for (index = 0U; index < ARM_JOINT_COUNT; ++index)
     {
         g_debug_link_io.values[index * 2U].name = g_debug_link_feedback_names[index];
-        g_debug_link_io.values[index * 2U].value = g_arm_task.joint_feedback[index].angle_rad;
+        g_debug_link_io.values[index * 2U].value = (ARM_DEBUG_RAW_MOTOR_VIEW ? g_debug_link_io.arm_snapshot.motor_feedback[index].angle_rad
+                                        : g_debug_link_io.arm_snapshot.joint_feedback[index].angle_rad);
         g_debug_link_io.values[index * 2U + 1U].name = g_debug_link_target_names[index];
         g_debug_link_io.values[index * 2U + 1U].value =
-            g_arm_task.control.applied_target_rad[index];
+            g_debug_link_io.arm_snapshot.applied_target_rad[index];
     }
     return ARM_JOINT_COUNT * 2U;
 }
@@ -335,6 +493,14 @@ void DebugLinkSystem_Step(void)
 
     taskENTER_CRITICAL();
     sample_time_ms = HAL_GetTick();
+    if (((DebugLinkView_e)DEBUG_LINK_ACTIVE_VIEW == DEBUG_LINK_VIEW_ARM_JOINT_ANGLES) ||
+        ((DebugLinkView_e)DEBUG_LINK_ACTIVE_VIEW == DEBUG_LINK_VIEW_ARM_MOTOR_LINK_STATE) ||
+        ((DebugLinkView_e)DEBUG_LINK_ACTIVE_VIEW == DEBUG_LINK_VIEW_ARM_CONTROL_ANGLES))
+    {
+        ArmTask_ReadSnapshot(&g_debug_link_io.arm_snapshot);
+    }
+    taskEXIT_CRITICAL();
+
     switch ((DebugLinkView_e)DEBUG_LINK_ACTIVE_VIEW)
     {
         case DEBUG_LINK_VIEW_ARM_JOINT_ANGLES:
@@ -347,16 +513,19 @@ void DebugLinkSystem_Step(void)
             count = debug_link_build_arm_control_angles();
             break;
         case DEBUG_LINK_VIEW_REMOTE_INPUT:
+            taskENTER_CRITICAL();
             count = debug_link_build_remote_input();
+            taskEXIT_CRITICAL();
             break;
         case DEBUG_LINK_VIEW_INS_ATTITUDE:
+            taskENTER_CRITICAL();
             count = debug_link_build_ins_attitude();
+            taskEXIT_CRITICAL();
             break;
         default:
             /* 无有效视图就不编码/发送，避免将残留快照当作本帧数据。 */
             break;
     }
-    taskEXIT_CRITICAL();
     if (count == 0U)
     {
         return;

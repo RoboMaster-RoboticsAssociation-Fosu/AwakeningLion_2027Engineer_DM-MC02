@@ -37,7 +37,7 @@ KeyBoard_Info_t KeyBoard_Info;
 /* Private variables ------------------------------------------------------- */
 /**
  * @brief 全局发布序号及每种边沿最后一次出现的序号。
- * @note UART5 DMA ISR 是唯一写入者；任务通过临界区读取，避免 64 位撕裂。
+ * @note 所选遥控来源是唯一发布者，ISR或已持有临界区的任务串行写入；任务通过临界区读取，避免 64 位撕裂。
  */
 static volatile uint64_t g_remote_edge_sequence = 0U;
 static volatile uint64_t
@@ -47,7 +47,6 @@ static volatile uint64_t
     g_remote_iw_edge_sequence[RC_IW_EDGE_BIT_COUNT] = {0U};
 
 /* Static Fun -------------------------------------------------------------- */
-static void Key_Status_Update(KeyBoard_Info_t *KeyInfo,bool KeyBoard_Status);
 
 /* Functions --------------------------------------------------------------- */
 /**
@@ -120,11 +119,17 @@ void Remote_Offline_Detect( Remote_Info_t  *remote_ctrl)
  */
 void Remote_Active_Detect( Remote_Info_t  *remote_ctrl)
 {
+    Remote_Active_DetectAt(remote_ctrl, DWT_GetTimeMs());
+}
+
+/** @brief Update channel activity using the owner cycle time. */
+void Remote_Active_DetectAt(Remote_Info_t *remote_ctrl, uint32_t now_ms)
+{
     for(uint8_t i = 0; i < RC_CHANNEL_COUNT; i++)
     {
-        if(abs(remote_ctrl->rc.ch[i]) >= RC_CH_DEADZONE) {
+        if((unsigned int)abs(remote_ctrl->rc.ch[i]) >= RC_CH_DEADZONE) {
             remote_ctrl->rc_active[i] = true;
-            remote_ctrl->Last_Remote_Active_Time[i] = DWT_GetTimeMs();
+            remote_ctrl->Last_Remote_Active_Time[i] = now_ms;
         }
         else remote_ctrl->rc_active[i] = false;
     }
@@ -198,7 +203,7 @@ void Remote_EdgeCursor_Poll(RC_EdgeCursor_t *cursor)
     taskEXIT_CRITICAL();
 }
 
-void Remote_Edge_PublishFromISR(uint32_t sw1_edges,
+void Remote_Edge_PublishLocked(uint32_t sw1_edges,
                                 uint32_t sw2_edges,
                                 uint32_t iw_edges)
 {

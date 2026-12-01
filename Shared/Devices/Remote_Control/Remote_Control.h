@@ -237,6 +237,8 @@ extern Remote_Info_t remote_ctrl;
 /* Functions ---------------------------------------------------------------- */
 void SBUS_TO_RC(volatile const uint8_t *sbus_buf, Remote_Info_t *remote_ctrl);
 void Remote_Active_Detect( Remote_Info_t  *remote_ctrl);
+/** @brief Evaluate each channel at the same timestamp, in milliseconds. */
+void Remote_Active_DetectAt(Remote_Info_t *remote_ctrl, uint32_t now_ms);
 void Remote_Offline_Detect( Remote_Info_t  *remote_ctrl);
 
 /**
@@ -259,9 +261,9 @@ void Remote_EdgeCursor_Poll(RC_EdgeCursor_t *cursor);
  * @param sw1_edges 本帧 SW1 边沿。
  * @param sw2_edges 本帧 SW2 边沿。
  * @param iw_edges 本帧 iw 边沿。
- * @note 仅供 rc_task UART5 DMA 中断路径调用；不得从任务或其他中断调用。
+ * @note RcSystem实体ISR/网页任务共用；调用者必须持有临界区或等效中断保护，不能无保护并发写入。
  */
-void Remote_Edge_PublishFromISR(uint32_t sw1_edges,
+void Remote_Edge_PublishLocked(uint32_t sw1_edges,
                                 uint32_t sw2_edges,
                                 uint32_t iw_edges);
 

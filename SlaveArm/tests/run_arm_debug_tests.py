@@ -3,6 +3,7 @@ from pathlib import Path
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
@@ -30,24 +31,33 @@ def main():
         target = ['--target=x86_64-w64-windows-gnu', '--sysroot=' + str(gnu_root),
                   '-B' + str(gnu_root / 'bin'), '-L' + str(libgcc.parent)]
     sources = [board / 'tests/test_arm_debug_configuration.c',
-               shared / 'Devices/DM_Motor/DM_Motor.c', shared / 'Devices/RS05_Motor/RS05_Motor.c']
+               shared / 'Devices/DM_Motor/DM_Motor.c', shared / 'Devices/RS05_Motor/RS05_Motor.c',
+               board / 'User/Algorithm/Arm/arm_gripper.c',
+               board / 'User/Algorithm/Arm/arm_gravity_compensation.c',
+               board / 'User/APP/arm_fault_system.c',
+               shared / 'Protocol/ArmUsb/arm_usb_messages.c',
+               shared / 'Protocol/BoardLink/board_link_protocol.c',
+               shared / 'Algorithm/CRC/CRC.c',
+               shared / 'Protocol/DebugLink/debug_link_protocol.c']
     with tempfile.TemporaryDirectory(prefix='arm_debug_configuration_') as directory:
         output = Path(directory)
         for name, compiler, platform in [('gcc', gcc, []), ('clang', clang, target)]:
-            objects = []
-            for index, source in enumerate(sources):
-                obj = output / f'{name}_{index}.o'
-                objects.append(str(obj))
-                # Preserve the unchanged DM driver's legacy warning baseline.
-                warnings = ['-Wall', '-Wextra'] if index == 1 else strict
-                compile_platform = [item for item in platform if not item.startswith('-L')]
-                subprocess.run([compiler, *compile_platform, *flags, *warnings,
-                                '-c', str(source), '-o', str(obj)], check=True)
-            binary = output / (name + ('.exe' if os.name == 'nt' else ''))
-            subprocess.run([compiler, *platform, *objects, '-Wl,--gc-sections', '-lm',
-                            '-o', str(binary)], check=True)
-            print(name + ':', flush=True)
-            subprocess.run([str(binary)], check=True)
+            for mode in ('ARM_INPUT_SOURCE_DEBUG_LINK', 'ARM_INPUT_SOURCE_APPLICATION'):
+                objects = []
+                for index, source in enumerate(sources):
+                    obj = output / f'{name}_{mode}_{index}.o'
+                    objects.append(str(obj))
+                    # Preserve the unchanged DM driver's legacy warning baseline.
+                    warnings = ['-Wall', '-Wextra'] if index == 1 else strict
+                    compile_platform = [item for item in platform if not item.startswith('-L')]
+                    subprocess.run([compiler, *compile_platform, *flags, *warnings,
+                                    '-DARM_INPUT_SOURCE=' + mode,
+                                    '-c', str(source), '-o', str(obj)], check=True)
+                binary = output / (name + mode + ('.exe' if os.name == 'nt' else ''))
+                subprocess.run([compiler, *platform, *objects, '-Wl,--gc-sections', '-lm',
+                                '-o', str(binary)], check=True)
+                print(name + ': ' + mode, flush=True)
+                subprocess.run([str(binary), *sys.argv[1:]], check=True)
 
 
 if __name__ == '__main__':

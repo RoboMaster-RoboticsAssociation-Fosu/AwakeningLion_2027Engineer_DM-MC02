@@ -15,6 +15,7 @@
 
 /* Includes ----------------------------------------------------------------- */
 #include "rc_system.h"
+#include "arm_fault_system.h"
 
 #include "DbgDisp.h"
 #include "FreeRTOS.h"
@@ -94,8 +95,9 @@ void RcSystem_Process(void)
 
     now_ms = RC_UpdateOfflineState();
 
-    if ((g_rc_system.receive.ready != 0U) &&
-        (remote_ctrl.rc_lost == false))
+    if (((g_rc_system.sources.active == RC_SOURCE_PHYSICAL && g_rc_system.receive.ready != 0U) ||
+         (g_rc_system.sources.active == RC_SOURCE_WEB && g_rc_system.sources.web_live)) &&
+        !remote_ctrl.rc_lost)
     {
         g_rc_control_ready = 1U;
         g_rc_not_ready_since_ms = 0U;
@@ -268,8 +270,13 @@ static void RC_ProcessDmaFrame(const uint8_t frame[SBUS_RX_BUF_LEN])
         return;
     }
 
-    SBUS_TO_RC(frame, &remote_ctrl);
-    RC_UpdateInputEdges(&remote_ctrl);
+    SBUS_TO_RC(frame, &g_rc_system.sources.physical);
+    /* 稳态实体来源保留ISR边沿实时性；新来源由InputTask先执行接管/重新使能。 */
+    if (g_rc_system.sources.active == RC_SOURCE_PHYSICAL && !g_rc_system.sources.rearm_required)
+    {
+        remote_ctrl = g_rc_system.sources.physical;
+        RC_UpdateInputEdges(&remote_ctrl);
+    }
     g_rc_system.receive.last_valid_time_ms = DWT_GetTimeMs();
     g_rc_system.receive.has_valid_frame = 1U;
     g_rc_system.receive.ready = 1U;
@@ -289,22 +296,12 @@ static uint8_t RC_IsDbusFrameValid(
         return 0U;
     }
 
-    channel[0] = ((uint16_t)frame[0] |
-                  ((uint16_t)frame[1] << 8U)) &
-                 0x07FFU;
-    channel[1] = (((uint16_t)frame[1] >> 3U) |
-                  ((uint16_t)frame[2] << 5U)) &
-                 0x07FFU;
-    channel[2] = (((uint16_t)frame[2] >> 6U) |
-                  ((uint16_t)frame[3] << 2U) |
-                  ((uint16_t)frame[4] << 10U)) &
-                 0x07FFU;
-    channel[3] = (((uint16_t)frame[4] >> 1U) |
-                  ((uint16_t)frame[5] << 7U)) &
-                 0x07FFU;
-    channel[4] = ((uint16_t)frame[16] |
-                  ((uint16_t)frame[17] << 8U)) &
-                 0x07FFU;
+    channel[0] = (uint16_t)(((uint32_t)frame[0] | ((uint32_t)frame[1] << 8U)) & 0x07FFU);
+    channel[1] = (uint16_t)((((uint32_t)frame[1] >> 3U) | ((uint32_t)frame[2] << 5U)) & 0x07FFU);
+    channel[2] = (uint16_t)((((uint32_t)frame[2] >> 6U) | ((uint32_t)frame[3] << 2U) |
+                            ((uint32_t)frame[4] << 10U)) & 0x07FFU);
+    channel[3] = (uint16_t)((((uint32_t)frame[4] >> 1U) | ((uint32_t)frame[5] << 7U)) & 0x07FFU);
+    channel[4] = (uint16_t)(((uint32_t)frame[16] | ((uint32_t)frame[17] << 8U)) & 0x07FFU);
     switch_left = (frame[5] >> 6U) & 0x03U;
     switch_right = (frame[5] >> 4U) & 0x03U;
 
@@ -378,30 +375,129 @@ static void RC_StopAndRequestRestart(UART_HandleTypeDef *huart)
  */
 static uint32_t RC_UpdateOfflineState(void)
 {
-    uint8_t timed_out = 0U;
     uint32_t now_ms;
-
+    RcSource_e selected;
+    bool source_lost = false;
+    RcSystemSources_t *sources = &g_rc_system.sources;
     taskENTER_CRITICAL();
     now_ms = DWT_GetTimeMs();
-    timed_out =
-        ((g_rc_system.receive.has_valid_frame == 0U) ||
-         ((uint32_t)(now_ms - g_rc_system.receive.last_valid_time_ms) >
-          RC_OFFLINE_TIMEOUT_MS))
-            ? 1U
-            : 0U;
-    if (timed_out != 0U)
+    sources->physical_live = g_rc_system.receive.has_valid_frame != 0U &&
+        (uint32_t)(now_ms - g_rc_system.receive.last_valid_time_ms) <= RC_OFFLINE_TIMEOUT_MS;
+    sources->web_live = sources->web_has_frame &&
+        (uint32_t)(now_ms - sources->web_time_ms) <= RC_OFFLINE_TIMEOUT_MS;
+    if (!sources->physical_live) { g_rc_system.receive.ready = 0U; }
+    selected = sources->physical_live ? RC_SOURCE_PHYSICAL
+        : (sources->web_live ? RC_SOURCE_WEB : RC_SOURCE_NONE);
+    if (selected == RC_SOURCE_NONE)
     {
-        memset(&remote_ctrl, 0, sizeof(remote_ctrl));
-        remote_ctrl.rc_lost = true;
-        RC_ResetEdgeState();
-        g_rc_system.receive.ready = 0U;
+        /* Clear once on entry to the disconnected state, preserving the re-arm gate. */
+        if (!remote_ctrl.rc_lost || sources->active != RC_SOURCE_NONE)
+        {
+            memset(&remote_ctrl, 0, sizeof(remote_ctrl));
+            remote_ctrl.rc_lost = true;
+            RC_ResetEdgeState();
+        }
+        source_lost = sources->active != RC_SOURCE_NONE;
+        sources->active = RC_SOURCE_NONE;
+        sources->rearm_required = true;
     }
     else
     {
-        Remote_Active_Detect(&remote_ctrl);
+        const Remote_Info_t *input = selected == RC_SOURCE_PHYSICAL ? &sources->physical : &sources->web;
+        if (selected != sources->active || (selected == RC_SOURCE_WEB &&
+            sources->selected_web_controller != sources->web_controller))
+        {
+            sources->active = selected;
+            sources->selected_web_controller = sources->web_controller;
+            sources->generation++;
+            sources->rearm_required = true;
+            RC_ResetEdgeState();
+        }
+        if (sources->rearm_required && input->rc.s[REMOTE_SWITCH_SW2] == RC_SW_DOWN)
+        {
+            sources->rearm_required = false;
+            RC_ResetEdgeState();
+        }
+        remote_ctrl = *input;
+        /* 新来源必须先实际给出SW2下位；等待期间向原控制/板间链路发布失能位置。
+         * 来源失联则走上面的rc_lost路径，保留机械臂原有停止/保持语义。
+         */
+        if (sources->rearm_required) { remote_ctrl.rc.s[REMOTE_SWITCH_SW2] = RC_SW_DOWN; }
+        RC_UpdateInputEdges(&remote_ctrl);
+        Remote_Active_DetectAt(&remote_ctrl, now_ms);
     }
     taskEXIT_CRITICAL();
+    if (source_lost)
+    {
+        ArmFaultSystem_Report(0U, 0U, FaultCode_Make(FAULT_MODULE_REMOTE, FAULT_PHASE_RUN, FAULT_OBJECT_ALL, FAULT_CHECK_FEEDBACK, FAULT_CONDITION_TIMEOUT));
+    }
     return now_ms;
+}
+
+bool RcSystem_OnWebRemote(const uint8_t frame[SBUS_RX_BUF_LEN], uint32_t controller,
+                          uint32_t sequence, bool active)
+{
+    RcSystemSources_t *sources = &g_rc_system.sources;
+    uint32_t advance;
+    bool same;
+    Remote_Info_t decoded = {.online_cnt = 0U};
+    if (controller == 0U || sequence == 0U || (active && RC_IsDbusFrameValid(frame) == 0U))
+    {
+        return false;
+    }
+    if (active) { SBUS_TO_RC(frame, &decoded); }
+    taskENTER_CRITICAL();
+    same = controller == sources->web_controller;
+    advance = sequence - sources->web_sequence;
+    if ((same && (advance == 0U || advance >= 0x80000000U)) || (!active && !same))
+    {
+        taskEXIT_CRITICAL();
+        return false;
+    }
+    /* 迟到的旧会话只在同一USB流内按新浏览器会话处理；接管仍必须重新SW2下→上。 */
+    if (!same || !sources->web_has_frame ||
+        (uint32_t)(DWT_GetTimeMs() - sources->web_time_ms) > RC_OFFLINE_TIMEOUT_MS)
+    {
+        if (sources->active == RC_SOURCE_WEB) { sources->rearm_required = true; }
+    }
+    sources->web_controller = controller;
+    sources->web_sequence = sequence;
+    sources->web_has_frame = active;
+    if (active)
+    {
+        sources->web = decoded;
+        sources->web_time_ms = DWT_GetTimeMs();
+        if (sources->active == RC_SOURCE_WEB && !sources->rearm_required &&
+            sources->selected_web_controller == controller)
+        {
+            remote_ctrl = sources->web;
+            RC_UpdateInputEdges(&remote_ctrl);
+        }
+    }
+    taskEXIT_CRITICAL();
+    return true;
+}
+
+void RcSystem_ClearWebRemote(void)
+{
+    taskENTER_CRITICAL();
+    g_rc_system.sources.web_has_frame = false;
+    g_rc_system.sources.web_live = false;
+    g_rc_system.sources.web_controller = 0U;
+    g_rc_system.sources.web_sequence = 0U;
+    taskEXIT_CRITICAL();
+}
+
+void RcSystem_ReadSourceStatus(RcSystemSourceStatus_t *status)
+{
+    if (status == NULL) { return; }
+    taskENTER_CRITICAL();
+    status->generation = g_rc_system.sources.generation;
+    status->source = g_rc_system.sources.active;
+    status->physical_live = g_rc_system.sources.physical_live;
+    status->web_live = g_rc_system.sources.web_live;
+    status->rearm_required = g_rc_system.sources.rearm_required;
+    taskEXIT_CRITICAL();
 }
 
 /**
@@ -425,7 +521,7 @@ static void RC_ResetEdgeState(void)
 
 /**
  * @brief 对每个有效 DBUS 帧解析 SW 和 iw 边沿并发布一个原子批次。
- * @note 在 DMA 完成中断路径调用，避免 50 ms rcTask 周期漏掉快速切换。
+ * @note 实体稳态在DMA中断调用，网页稳态及接管在持锁任务调用，保留完整边沿。
  */
 static void RC_UpdateInputEdges(const Remote_Info_t *remote)
 {
@@ -472,7 +568,7 @@ static void RC_UpdateInputEdges(const Remote_Info_t *remote)
     iw_edges = RC_GetIwEdges(g_rc_system.edge.previous_iw,
                              remote->rc.iw);
     g_rc_system.edge.previous_iw = remote->rc.iw;
-    Remote_Edge_PublishFromISR(
+    Remote_Edge_PublishLocked(
         switch_edges[REMOTE_SWITCH_SW1],
         switch_edges[REMOTE_SWITCH_SW2],
         iw_edges);

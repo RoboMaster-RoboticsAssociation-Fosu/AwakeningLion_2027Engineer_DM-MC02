@@ -196,6 +196,39 @@ typedef struct
     uint32_t last_update_ms;                    /* 最近一次原始故障帧的接收时间，单位 ms。 */
 } RS05_Motor_FaultState_t;
 
+/** @brief 单电机使能握手状态；周期与许可由所属任务提供。 */
+typedef enum
+{
+    RS05_ENABLE_DISABLED = 0,
+    RS05_ENABLE_WAITING,
+    RS05_ENABLE_ACTIVE
+} RS05_EnableState_e;
+
+typedef enum
+{
+    RS05_MANAGE_OK = 0,
+    RS05_MANAGE_NOT_READY,
+    RS05_MANAGE_TIMEOUT,
+    RS05_MANAGE_SEND_FAILED
+} RS05_ManageResult_e;
+
+typedef struct
+{
+    RS05_EnableState_e state;
+    uint32_t feedback_sequence;
+    uint32_t start_time_ms;
+} RS05_Motor_EnableState_t;
+
+/** @brief 显式启用的 0.5.0.14 回绕展开历史；原始反馈保持独立。 */
+typedef struct
+{
+    bool initialized;
+    float last_wrapped_rad;
+    float continuous_rad;
+    uint32_t sequence;
+    uint32_t time_ms;
+} RS05_Motor_ContinuousPosition_t;
+
 /* 电机实例 ---------------------------------------------------------------- */
 
 /**
@@ -204,6 +237,8 @@ typedef struct
  */
 typedef struct
 {
+    RS05_Motor_EnableState_t enable;
+    RS05_Motor_ContinuousPosition_t continuous;
     RS05_Motor_Config_t config;                 /* 固定通信配置：协议、电机 ID、主机 ID。 */
     RS05_Motor_FeedbackState_t feedback;        /* 运动反馈及新鲜度证据。 */
     RS05_Motor_ParameterState_t parameter;      /* 参数回复及接收证据。 */
@@ -228,6 +263,22 @@ typedef struct
             .host_id = (host_id_value), \
         }, \
     }
+
+/** @brief 在任务上下文执行单电机使能握手；反馈由调用方提供一致快照。 */
+RS05_ManageResult_e RS05_Motor_Manage(RS05_Motor_Info_t *motor, FDCAN_HandleTypeDef *hcan,
+                                      bool enabled, bool due, uint8_t feedback_state,
+                                      uint32_t feedback_sequence, uint32_t now_ms, uint32_t timeout_ms);
+/** @brief 按已确认的 0.5.0.14 回绕周期展开新反馈；返回 true 表示历史圈数不可判定。
+ * @note 调用者须保护 feedback 与 continuous，并处理双电机共同恢复。 */
+bool RS05_Motor_UpdateContinuous(RS05_Motor_Info_t *motor);
+/** @brief 以当前反馈和机构层确定的累计角建立新分支；调用者须持有反馈保护。 */
+void RS05_Motor_RebaseContinuous(RS05_Motor_Info_t *motor, float position_rad);
+/** @brief Owner-side continuous tracking from an ISR-safe copy of the feedback. */
+bool RS05_Motor_UpdateContinuousFromFeedback(RS05_Motor_ContinuousPosition_t *position,
+                                             const RS05_Motor_FeedbackState_t *feedback);
+/** @brief Rebase the continuous angle using the same raw frame as the caller. */
+void RS05_Motor_RebaseContinuousFromFeedback(RS05_Motor_ContinuousPosition_t *position,
+                                             const RS05_Motor_FeedbackState_t *feedback, float position_rad);
 
 /* 常用管理接口：私有协议和 MIT 均支持 ------------------------------------ */
 
@@ -260,7 +311,7 @@ RS05_Motor_Status_e RS05_Motor_ClearFault(FDCAN_HandleTypeDef *hcan,
 
 /**
  * @brief 将当前位置设为机械零位，发送私有类型 6 或 MIT 的 FF...FE。
- * @note 由任务在停止后调用；私有 PP 模式不支持标零，MIT 位置模式不支持标零。
+ * @note 本接口不检查启停状态；私有 PP 模式不支持标零，MIT 位置模式不支持标零。
  *       本地未缓存运行模式，不根据发送成功推断硬件模式或自动切换。
  */
 RS05_Motor_Status_e RS05_Motor_SetZero(FDCAN_HandleTypeDef *hcan,

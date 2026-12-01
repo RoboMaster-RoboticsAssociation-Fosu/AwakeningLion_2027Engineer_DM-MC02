@@ -16,8 +16,7 @@
 #define __DM_MOTOR_H
 
 /* Includes ----------------------------------------------------------------- */
-#include "main.h"
-#include "bsp_can.h"
+#include "stm32h7xx_hal.h"
 #include <stdbool.h>
 
 /* Defines ------------------------------------------------------------------ */
@@ -62,6 +61,18 @@
 #define J8520P_2EC_T_MIN    -300.0f
 #define J8520P_2EC_T_MAX    300.0f
 
+/* DM-J6248P-2EC 使用说明书 V1.4 第 27、29、30 页上位机 MIT 面板的三处预设编码范围，
+ * 须与电机驱动器的 PMAX/VMAX/TMAX 一致。同版第 11 页正文的“±12.5、±45、±18”是系列
+ * 通用模板，与 6248P 截图矛盾，不采用。位置、速度、转矩均为减速后的输出轴值；
+ * TMAX 是 MIT 协议编码满量程，不是机械峰值扭矩 97 N·m，也不代表持续负载能力。
+ */
+#define J6248P_2EC_P_MIN    -12.5f
+#define J6248P_2EC_P_MAX    12.5f
+#define J6248P_2EC_V_MIN    -20.0f
+#define J6248P_2EC_V_MAX    20.0f
+#define J6248P_2EC_T_MIN    -150.0f
+#define J6248P_2EC_T_MAX    150.0f
+
 /* Enums -------------------------------------------------------------------- */
 /**
  * @brief DM电机类型枚举
@@ -72,6 +83,7 @@ typedef enum{
     DM_J8006,
     DM_J10010L,
     DM_J8520P_2EC,                  /* 追加型号，保留已有型号的枚举值。 */
+    DM_J6248P_2EC,                  /* J6248P-2EC 编码范围为 12.5 / 20 / 150。 */
     DM_MOTOR_TYPE_NUM,
 }DM_Motor_Type_e;
 
@@ -149,21 +161,28 @@ typedef struct
 	float Tcoil;			/* 线圈温度 */
 }DM_Motor_Data_t;
 
-/**
- * @brief 单台 DM 电机的使能/失能请求状态。
- * @note 仅保存实例自身的跨周期状态；发送顺序仍由电机所属任务调度。
- */
+/** @brief 单电机使能握手状态；周期与许可由所属任务提供。 */
+typedef enum
+{
+    DM_ENABLE_DISABLED = 0,
+    DM_ENABLE_WAITING,
+    DM_ENABLE_ACTIVE
+} DM_EnableState_e;
+
+typedef enum
+{
+    DM_MANAGE_OK = 0,
+    DM_MANAGE_NOT_READY,
+    DM_MANAGE_TIMEOUT,
+    DM_MANAGE_SEND_FAILED
+} DM_ManageResult_e;
+
 typedef struct
 {
-	bool requested_enabled;	/* 当前请求的使能状态 */
-	bool pending;				/* 该状态等待首次发送或下一次重试 */
-	bool awaiting_response;	/* 已发送请求，正在等待对应的新反馈 */
-	bool failed;				/* 达到最大次数仍未确认请求状态 */
-	uint8_t attempt_count;	/* 本次状态切换已经执行的发送次数 */
-	uint32_t request_time_ms;	/* 最近一次成功发送请求的时间 */
-	uint32_t next_retry_time_ms;	/* 允许执行下一次发送的最早时间 */
-	uint32_t request_feedback_sequence;	/* 当前请求已消费到的反馈序号 */
-}DM_Motor_CommandState_t;
+    DM_EnableState_e state;
+    uint32_t feedback_sequence;
+    uint32_t start_time_ms;
+} DM_Motor_CommandState_t;
 
 /**
  * @brief DM电机实例，包含固定装配配置和最近一次反馈。
@@ -183,7 +202,8 @@ typedef struct
 /**
  * @brief 使用固定模式、型号和收发 ID 静态创建一个 DM 电机实例。
  * @note 反馈数据和在线状态由 C 的静态零初始化完成，不需要额外 Init。
- *       新型号可使用 DM_MOTOR_CREATE(Mit_mode, DM_J8520P_2EC, tx_id, rx_id)。
+ *       新型号可使用 DM_MOTOR_CREATE(Mit_mode, DM_J8520P_2EC, tx_id, rx_id)
+ *       或 DM_MOTOR_CREATE(Mit_mode, DM_J6248P_2EC, tx_id, rx_id)。
  *       固定模式和编码范围须与电机已配置的值一致，创建宏不配置硬件。
  */
 #define DM_MOTOR_CREATE(mode_value, type_value, tx_id_value, rx_id_value) \
@@ -194,18 +214,18 @@ typedef struct
 			.TxIdentifier = (tx_id_value), \
 			.RxIdentifier = (rx_id_value), \
 		}, \
-		.Command = { \
-			.requested_enabled = false, \
-			.pending = true, \
-		}, \
 	}
 
 /* Externs ------------------------------------------------------------------ */
 
 /* Functions ---------------------------------------------------------------- */
-uint8_t DM_Enable_Motor(hcan_t* hcan, uint16_t motor_id, uint16_t mode_id, uint8_t delay_time);
-uint8_t DM_Disable_Motor(hcan_t* hcan, uint16_t motor_id, uint16_t mode_id, uint8_t delay_time);
-uint8_t DM_Save_Motor_Zero(hcan_t* hcan, uint16_t motor_id, uint16_t mode_id, uint8_t delay_time);
+/** @brief 在任务上下文执行单电机使能握手；反馈由调用方提供一致快照。 */
+DM_ManageResult_e DM_Motor_Manage(DM_Motor_Info_t *motor, FDCAN_HandleTypeDef *hcan, bool enabled,
+                                  bool due, uint8_t feedback_state, uint32_t feedback_sequence,
+                                  uint32_t now_ms, uint32_t timeout_ms);
+uint8_t DM_Enable_Motor(FDCAN_HandleTypeDef* hcan, uint16_t motor_id, uint16_t mode_id, uint8_t delay_time);
+uint8_t DM_Disable_Motor(FDCAN_HandleTypeDef* hcan, uint16_t motor_id, uint16_t mode_id, uint8_t delay_time);
+uint8_t DM_Save_Motor_Zero(FDCAN_HandleTypeDef* hcan, uint16_t motor_id, uint16_t mode_id, uint8_t delay_time);
 void DM_Motor_Info_Update(DM_Motor_Info_t *motor, const uint8_t *rx_data,uint32_t data_len);
 /**
  * @brief 按现有模式发送控制指令，MIT 五参数的协议限幅统一在驱动完成。
@@ -214,7 +234,7 @@ void DM_Motor_Info_Update(DM_Motor_Info_t *motor, const uint8_t *rx_data,uint32_
  * @note MIT 拒绝 NaN/Inf；位置/速度浮点模式保持原始发送语义，不更新 applied。
  *       结果为限幅后、整数编码前的值；失败保持输出不变，不表示电机已执行。
  */
-uint8_t DM_Motor_Ctrl(hcan_t *hcan, volatile DM_Motor_Info_t *motor,
+uint8_t DM_Motor_Ctrl(FDCAN_HandleTypeDef *hcan, volatile DM_Motor_Info_t *motor,
                       float pos, float vel, float kp, float kd, float torq,
                       uint8_t delay_time, DM_Motor_MitCommand_t *applied);
 

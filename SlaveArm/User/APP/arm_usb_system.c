@@ -1,159 +1,514 @@
 /**
  * @file arm_usb_system.c
- * @brief USB ISR 入队 → ServiceTask 流解析 → 接收快照/实际反馈上传。
- * @note 通信接收与 ArmTask 目标分离；本模块不调用电机驱动，不写运动目标。
+ * @brief 接收字节队列 → 通用拆帧 → 业务解码/交接；周期采样 → FIFO → 异步发送。
+ * @note ServiceTask独占协议和FIFO；USB回调只入队/标记/通知。ArmTask仍独占电机输出。
  */
 #include "arm_usb_system.h"
-
+#include "arm_fault_system.h"
 #include "FreeRTOS.h"
 #include "task.h"
-#include "arm_task.h"
 #include "bsp_usb.h"
+#include "rc_system.h"
+#include "service_task.h"
+#include "stm32h7xx_hal.h"
 #include <math.h>
-
-#define ARM_USB_RX_RING_BYTES 1024U
+#include <string.h>
 
 typedef char ArmUsbJointCountCheck[(ARM_USB_JOINT_COUNT == ARM_JOINT_COUNT) ? 1 : -1];
+typedef char ArmUsbGroupCapacityCheck[(ARM_USB_DIAGNOSTICS_FRAME_BYTES <= ARM_USB_TX_GROUP_BYTES &&
+    ARM_USB_FEEDBACK_FRAME_BYTES <= ARM_USB_TX_GROUP_BYTES) ? 1 : -1];
 
 ArmUsbSystem_t g_arm_usb;
 
-/** @brief ISR 只修改队列与重置证据；解析器和发送帧仅由 ServiceTask 使用。 */
-static struct
+/** @brief 丢弃尚未发送的旧历史；只有物理USB复位才可复用已中止的在途缓冲。 */
+static void arm_usb_discard_history(bool transfer_aborted)
 {
-    uint8_t rx_ring[ARM_USB_RX_RING_BYTES];
-    volatile uint16_t read;
-    volatile uint16_t write;
-    volatile bool reset_pending;
-    volatile uint32_t overflow_count;
-    BoardLinkParser_t parser;
-    BoardLinkFrame_t frame;
-    uint8_t tx_frame[ARM_USB_FEEDBACK_FRAME_BYTES];
-} g_arm_usb_io;
+    ArmUsbTxQueue_t *queue = &g_arm_usb.tx_queue;
+    g_arm_usb.stats.tx_reset_dropped_count += queue->count;
+    queue->read = 0U;
+    queue->write = 0U;
+    queue->count = 0U;
+    if (transfer_aborted)
+    {
+        if (queue->busy) { g_arm_usb.stats.tx_reset_dropped_count++; }
+        queue->busy = false;
+        queue->complete_pending = false;
+        queue->in_flight_length = 0U;
+    }
+    g_arm_usb.tx_data.sample_started = false;
+}
+
+void ArmUsbSystem_TakeArmCommand(ArmTaskCommand_t *command, uint32_t now_ms)
+{
+    bool enabled;
+    bool freeze;
+    uint32_t joint;
+    ArmUsbControl_t control;
+    if (command == NULL) { return; }
+    enabled = command->enabled;
+    freeze = command->freeze_targets;
+    *command = (ArmTaskCommand_t){.enabled=enabled,.freeze_targets=freeze,.application_control=true};
+    taskENTER_CRITICAL();
+    control = g_arm_usb.rx_data.control;
+    command->zero_request_mask = g_arm_usb.rx_queue.reset_pending ? 0U : g_arm_usb.handoff.zero_pending_mask;
+    g_arm_usb.handoff.zero_pending_mask = 0U;
+    command->application_session = g_arm_usb.session.id;
+    command->application_lease_valid = g_arm_usb.session.id != 0U && !g_arm_usb.rx_queue.reset_pending &&
+        (uint32_t)(now_ms - g_arm_usb.session.control_time_ms) <= 150U;
+    command->gripper_lease_valid = command->application_lease_valid;
+    if (!g_arm_usb.handoff.control_pending || control.request_id == g_arm_usb.handoff.consumed_request_id)
+    {
+        g_arm_usb.handoff.control_pending = false;
+        taskEXIT_CRITICAL();
+        return;
+    }
+    g_arm_usb.handoff.control_pending = false;
+    g_arm_usb.handoff.consumed_request_id = control.request_id;
+    taskEXIT_CRITICAL();
+    command->application_request_update = true;
+    command->application_request_id = control.request_id;
+    command->application_stop = control.action != ARM_USB_CONTROL_TARGET &&
+        control.action != ARM_USB_CONTROL_DRIVE_TARGET && control.action != ARM_USB_CONTROL_MOTOR_TARGET &&
+        control.action != ARM_USB_CONTROL_TIMED_REFERENCE;
+    command->application_timed_reference = control.action == ARM_USB_CONTROL_TIMED_REFERENCE;
+    if (command->application_timed_reference)
+    {
+        command->application_trajectory_time_ms = control.trajectory_time_ms;
+        memcpy(command->application_velocity_rad_s, control.joint_velocity_rad_s,
+               sizeof(control.joint_velocity_rad_s));
+    }
+    command->application_motor_debug = control.action == ARM_USB_CONTROL_MOTOR_TARGET;
+    command->gripper_request.id = control.request_id;
+    command->gripper_request.value = control.value;
+    if (control.action == ARM_USB_CONTROL_HOME && control.home_parameters_present)
+    {
+        command->gripper_request.home_parameters_present = true;
+        memcpy(command->gripper_request.home_parameters, control.home_parameters,
+               sizeof(control.home_parameters));
+        command->gripper_request.home_contact_duration_ms = control.home_contact_duration_ms;
+        command->gripper_request.home_timeout_ms = control.home_timeout_ms;
+    }
+    /* 插值参数与驱动范围由ArmTask owner从本地配置填充，USB只承载动作/目标。 */
+    if (control.action == ARM_USB_CONTROL_MOTOR_TARGET)
+    {
+        /* 左侧电机测试只更新一台的驱动角，不创建夹爪动作或解释开度。 */
+        command->target_update_mask = control.target_mask;
+        for (joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
+        {
+            if ((control.target_mask & (uint8_t)(1U << joint)) != 0U)
+            { command->joint_target_rad[joint] = control.value; }
+        }
+    }
+    else if (control.action == ARM_USB_CONTROL_TARGET || control.action == ARM_USB_CONTROL_DRIVE_TARGET ||
+        command->application_timed_reference)
+    {
+        command->target_update_mask = control.target_mask;
+        for (joint = 0U; joint < 7U; ++joint) { command->joint_target_rad[joint] = control.joint_rad[joint]; }
+        if ((control.target_mask & 0xC0U) != 0U)
+        {
+            command->gripper_request_update = true;
+            command->gripper_request.action = control.action == ARM_USB_CONTROL_DRIVE_TARGET ? ARM_GRIPPER_DRIVE_TARGET
+                : ((control.target_mask & 0x80U) != 0U ? ARM_GRIPPER_OPENING : ARM_GRIPPER_ROLL);
+            command->gripper_request.timed_roll = command->application_timed_reference;
+            command->gripper_request.roll_velocity_rad_s = control.joint_velocity_rad_s[6];
+            command->gripper_request.roll_update = (control.target_mask & 0x40U) != 0U;
+            command->gripper_request.roll_target_rad = control.joint_rad[6];
+        }
+    }
+    else
+    {
+        static const ArmGripperAction_e actions[] = {
+            ARM_GRIPPER_NONE, ARM_GRIPPER_STOP, ARM_GRIPPER_JOG,
+            ARM_GRIPPER_CAPTURE_CLOSED, ARM_GRIPPER_CAPTURE_OPEN, ARM_GRIPPER_HOME
+        };
+        command->gripper_request_update = true;
+        command->gripper_request.action = actions[control.action];
+    }
+}
 
 void ArmUsbSystem_OnUsbReset(void)
 {
     const UBaseType_t mask = taskENTER_CRITICAL_FROM_ISR();
-
-    g_arm_usb_io.read = 0U;
-    g_arm_usb_io.write = 0U;
-    g_arm_usb_io.reset_pending = true;
+    g_arm_usb.rx_queue.read = 0U;
+    g_arm_usb.rx_queue.write = 0U;
+    g_arm_usb.rx_queue.reset_pending = true;
+    g_arm_usb.rx_queue.link_reset_pending = true;
     taskEXIT_CRITICAL_FROM_ISR(mask);
+    ServiceTask_WakeFromISR();
 }
 
 void ArmUsbSystem_OnUsbRx(const uint8_t *data, uint32_t length)
 {
-    uint32_t index;
     uint32_t free_bytes;
     UBaseType_t mask;
-
-    if ((data == NULL) || (length == 0U))
-    {
-        return;
-    }
+    if (data == NULL || length == 0U) { return; }
     mask = taskENTER_CRITICAL_FROM_ISR();
-    free_bytes = (uint32_t)((g_arm_usb_io.read + ARM_USB_RX_RING_BYTES -
-                             g_arm_usb_io.write - 1U) % ARM_USB_RX_RING_BYTES);
+    free_bytes = (uint32_t)((g_arm_usb.rx_queue.read + ARM_USB_RX_RING_BYTES -
+        g_arm_usb.rx_queue.write - 1U) % ARM_USB_RX_RING_BYTES);
     if (length > free_bytes)
     {
-        /* 整包丢弃并清理旧半帧；不能把丢字节前后的数据拼成一个命令。 */
-        g_arm_usb_io.read = 0U;
-        g_arm_usb_io.write = 0U;
-        g_arm_usb_io.reset_pending = true;
-        g_arm_usb_io.overflow_count++;
-        taskEXIT_CRITICAL_FROM_ISR(mask);
-        return;
+        /* 丢弃整块并清理半帧，不能把丢字节前后的内容拼成一次控制请求。 */
+        g_arm_usb.rx_queue.read = 0U;
+        g_arm_usb.rx_queue.write = 0U;
+        g_arm_usb.rx_queue.reset_pending = true;
+        g_arm_usb.stats.rx_overflow_count++;
     }
-    for (index = 0U; index < length; ++index)
+    else
     {
-        g_arm_usb_io.rx_ring[g_arm_usb_io.write] = data[index];
-        g_arm_usb_io.write =
-            (uint16_t)((g_arm_usb_io.write + 1U) % ARM_USB_RX_RING_BYTES);
+        uint32_t write = g_arm_usb.rx_queue.write;
+        uint32_t first = ARM_USB_RX_RING_BYTES - write;
+        if (first > length) { first = length; }
+        memcpy(&g_arm_usb.rx_queue.bytes[write], data, first);
+        if (length > first) { memcpy(g_arm_usb.rx_queue.bytes, data + first, length - first); }
+        g_arm_usb.rx_queue.write = (uint16_t)((write + length) % ARM_USB_RX_RING_BYTES);
     }
     taskEXIT_CRITICAL_FROM_ISR(mask);
+    ServiceTask_WakeFromISR();
 }
 
-void ArmUsbSystem_Step(void)
+void ArmUsbSystem_OnUsbTxComplete(void)
 {
-    ArmUsbFeedback_t feedback;
-    ArmUsbCommand_t command;
-    uint32_t received;
-    uint32_t joint;
-    size_t frame_bytes;
-    uint8_t byte;
-    bool available;
+    const UBaseType_t mask = taskENTER_CRITICAL_FROM_ISR();
+    if (g_arm_usb.tx_queue.busy) { g_arm_usb.tx_queue.complete_pending = true; }
+    taskEXIT_CRITICAL_FROM_ISR(mask);
+    ServiceTask_WakeFromISR();
+}
 
-    /* 每次最多消费一个队列容量，持续到达的数据不会使后台任务无限滞留。 */
-    for (received = 0U; received < ARM_USB_RX_RING_BYTES; ++received)
+/** @brief Dispatch a complete RX frame, committing only if its USB session is still current. */
+static void arm_usb_dispatch_frame(const BoardLinkFrame_t *frame)
+{
+    if (frame->type == ARM_USB_MESSAGE_REMOTE)
     {
-        taskENTER_CRITICAL();
-        if (g_arm_usb_io.reset_pending)
+        ArmUsbRemote_t remote;
+        bool accepted = false;
+        if (!ArmUsbMessages_DecodeRemote(frame, &remote))
         {
-            g_arm_usb_io.parser.used = 0U;
-            g_arm_usb_io.reset_pending = false;
-            g_arm_usb.command_sequence = 0U;
+            g_arm_usb.stats.rx_rejected_count++;
+            ArmFaultSystem_Report(0U, 0U, FaultCode_Make(FAULT_MODULE_USB, FAULT_PHASE_RECEIVE, FAULT_OBJECT_ALL, FAULT_CHECK_FRAME, FAULT_CONDITION_INVALID));
+            return;
         }
-        g_arm_usb.rx_overflow_count = g_arm_usb_io.overflow_count;
-        available = g_arm_usb_io.read != g_arm_usb_io.write;
-        byte = available ? g_arm_usb_io.rx_ring[g_arm_usb_io.read] : 0U;
-        if (available)
+        taskENTER_CRITICAL();
         {
-            g_arm_usb_io.read =
-                (uint16_t)((g_arm_usb_io.read + 1U) % ARM_USB_RX_RING_BYTES);
+            uint16_t advance = (uint16_t)(frame->sequence - g_arm_usb.session.rx_sequence);
+            if (!g_arm_usb.rx_queue.reset_pending && g_arm_usb.session.id != 0U &&
+                remote.session == g_arm_usb.session.id && advance != 0U && advance < 0x8000U)
+            {
+                accepted = RcSystem_OnWebRemote(remote.dbus, remote.controller, remote.sequence, remote.active);
+                if (accepted)
+                {
+                    g_arm_usb.rx_data.remote = remote;
+                    g_arm_usb.session.rx_sequence = frame->sequence;
+                    g_arm_usb.stats.rx_remote_count++;
+                }
+            }
         }
         taskEXIT_CRITICAL();
-        if (!available)
+        if (!accepted) { g_arm_usb.stats.rx_rejected_count++; }
+        return;
+    }
+    if (frame->type == ARM_USB_MESSAGE_CONTROL)
+    {
+        ArmUsbControl_t control;
+        if (!ArmUsbMessages_DecodeControl(frame, &control))
         {
-            break;
+            g_arm_usb.stats.rx_rejected_count++;
+            ArmFaultSystem_Report(0U, 0U, FaultCode_Make(FAULT_MODULE_USB, FAULT_PHASE_RECEIVE, FAULT_OBJECT_ALL, FAULT_CHECK_FRAME, FAULT_CONDITION_INVALID));
+            return;
         }
-        if (BoardLinkProtocol_PushByte(&g_arm_usb_io.parser, byte, &g_arm_usb_io.frame))
+        taskENTER_CRITICAL();
         {
-            if (!ArmUsbProtocol_DecodeCommand(&g_arm_usb_io.frame, &command))
+            uint16_t advance = (uint16_t)(frame->sequence - g_arm_usb.session.rx_sequence);
+            bool new_session = control.session != g_arm_usb.session.id;
+            if (!g_arm_usb.rx_queue.reset_pending &&
+                ((new_session && control.action == ARM_USB_CONTROL_STOP) ||
+                 (!new_session && advance != 0U && advance < 0x8000U)))
             {
-                g_arm_usb.rx_rejected_count++;
-                continue;
+                if (new_session)
+                {
+                    arm_usb_discard_history(false);
+                    g_arm_usb.handoff = (ArmUsbHandoff_t){0};
+                    RcSystem_ClearWebRemote();
+                }
+                g_arm_usb.session.id = control.session;
+                g_arm_usb.session.rx_sequence = frame->sequence;
+                g_arm_usb.stats.rx_control_count++;
+                if (control.action == ARM_USB_CONTROL_SET_ZERO)
+                {
+                    if (control.request_id != g_arm_usb.handoff.zero_request_id)
+                    {
+                        g_arm_usb.handoff.zero_pending_mask |= control.target_mask;
+                        g_arm_usb.handoff.zero_request_id = control.request_id;
+                    }
+                }
+                else
+                {
+                    g_arm_usb.rx_data.control = control;
+                    g_arm_usb.session.control_time_ms = HAL_GetTick();
+                    g_arm_usb.handoff.control_pending = true;
+                }
             }
-            taskENTER_CRITICAL();
-            /* USB 重配置或溢出发生在解析期间时，不发布来自旧流的完整帧。 */
-            if (!g_arm_usb_io.reset_pending)
+            else { g_arm_usb.stats.rx_rejected_count++; }
+        }
+        taskEXIT_CRITICAL();
+        return;
+    }
+    {
+        ArmUsbCommand_t command;
+        if (!ArmUsbMessages_DecodeCommand(frame, &command))
+        {
+            g_arm_usb.stats.rx_rejected_count++;
+            ArmFaultSystem_Report(0U, 0U, FaultCode_Make(FAULT_MODULE_USB, FAULT_PHASE_RECEIVE, FAULT_OBJECT_ALL, FAULT_CHECK_FRAME, FAULT_CONDITION_INVALID));
+            return;
+        }
+        taskENTER_CRITICAL();
+        if (!g_arm_usb.rx_queue.reset_pending)
+        {
+            g_arm_usb.rx_data.legacy = command;
+            g_arm_usb.session.legacy_sequence = frame->sequence;
+            g_arm_usb.stats.rx_command_count++;
+        }
+        taskEXIT_CRITICAL();
+    }
+}
+
+#define ARM_USB_RX_CHUNK_BYTES 64U
+
+/** @brief Drain a bounded batch. Reset the parser before consuming the next USB stream. */
+static void arm_usb_process_rx(void)
+{
+    uint8_t bytes[ARM_USB_RX_CHUNK_BYTES];
+    uint32_t received = 0U;
+    while (received < ARM_USB_RX_RING_BYTES)
+    {
+        uint16_t read;
+        uint16_t write;
+        uint16_t count;
+        uint16_t index;
+        taskENTER_CRITICAL();
+        if (g_arm_usb.rx_queue.reset_pending)
+        {
+            arm_usb_discard_history(g_arm_usb.rx_queue.link_reset_pending);
+            g_arm_usb.rx_queue.reset_pending = false;
+            g_arm_usb.rx_queue.link_reset_pending = false;
+            g_arm_usb.framing.parser.used = 0U;
+            g_arm_usb.session = (ArmUsbSession_t){0};
+            g_arm_usb.handoff = (ArmUsbHandoff_t){0};
+            RcSystem_ClearWebRemote();
+        }
+        read = g_arm_usb.rx_queue.read;
+        write = g_arm_usb.rx_queue.write;
+        count = (uint16_t)((write >= read ? write : ARM_USB_RX_RING_BYTES) - read);
+        if (count > sizeof(bytes)) { count = sizeof(bytes); }
+        if (count > ARM_USB_RX_RING_BYTES - received) { count = (uint16_t)(ARM_USB_RX_RING_BYTES - received); }
+        if (count != 0U)
+        {
+            memcpy(bytes, &g_arm_usb.rx_queue.bytes[read], count);
+            g_arm_usb.rx_queue.read = (uint16_t)((read + count) % ARM_USB_RX_RING_BYTES);
+        }
+        taskEXIT_CRITICAL();
+        if (count == 0U) { break; }
+        received += count;
+        for (index = 0U; index < count; ++index)
+        {
+            if (g_arm_usb.rx_queue.reset_pending) { break; }
+            if (BoardLinkProtocol_PushByte(&g_arm_usb.framing.parser, bytes[index], &g_arm_usb.framing.frame))
             {
-                g_arm_usb.received_command = command;
-                g_arm_usb.command_sequence = g_arm_usb_io.frame.sequence;
-                g_arm_usb.rx_command_count++;
+                arm_usb_dispatch_frame(&g_arm_usb.framing.frame);
             }
-            taskEXIT_CRITICAL();
         }
     }
+}
 
+/** @brief 到期才生成一组反馈；满时整组拒绝，保留先前的历史与在途数据。 */
+static void arm_usb_sample(uint32_t now_ms)
+{
+    ArmUsbTxQueue_t *queue = &g_arm_usb.tx_queue;
+    ArmUsbTxGroup_t *group;
+    ArmUsbFeedback_t *feedback = &g_arm_usb.tx_data.legacy;
+    ArmUsbDiagnostics_t *diagnostics = &g_arm_usb.tx_data.diagnostics;
+    ArmTaskSnapshot_t *arm_snapshot = &g_arm_usb.tx_data.arm;
+    uint32_t joint;
+    size_t frame_bytes;
+    if (g_arm_usb.tx_data.sample_started &&
+        (uint32_t)(now_ms - g_arm_usb.tx_data.last_sample_ms) < ARM_USB_SAMPLE_PERIOD_MS) { return; }
+    g_arm_usb.tx_data.sample_started = true;
+    g_arm_usb.tx_data.last_sample_ms = now_ms;
+    if (queue->count == ARM_USB_TX_GROUP_COUNT)
+    {
+        g_arm_usb.stats.tx_overflow_count++;
+        return;
+    }
+    group = &queue->groups[queue->write];
     /* 只读取 ArmTask 发布的真实反馈，离线轴使用 NaN，避免伪造零角度。 */
-    taskENTER_CRITICAL();
+    ArmTask_ReadSnapshot(arm_snapshot);
     for (joint = 0U; joint < ARM_USB_JOINT_COUNT; ++joint)
     {
-        feedback.angle_rad[joint] = g_arm_task.joint_feedback[joint].valid
-                                       ? g_arm_task.joint_feedback[joint].angle_rad : NAN;
-        feedback.velocity_rad_s[joint] = g_arm_task.joint_feedback[joint].valid
-                                            ? g_arm_task.joint_feedback[joint].velocity_rad_s : NAN;
+        feedback->angle_rad[joint] = arm_snapshot->joint_feedback[joint].valid
+                                       ? arm_snapshot->joint_feedback[joint].angle_rad : NAN;
+        feedback->velocity_rad_s[joint] = arm_snapshot->joint_feedback[joint].valid
+                                            ? arm_snapshot->joint_feedback[joint].velocity_rad_s : NAN;
     }
-    taskEXIT_CRITICAL();
 
     /* BEGIN 通信搭建阶段：重力模型/负载估算尚未接入，不能上传原始电机力矩冒充负载。
      * 范围仅负载字段；真实负载估算发布路径接入后，替换本段并按轴设置有效位。
      */
-    feedback.load_valid_mask = 0U;
+    feedback->load_valid_mask = 0U;
     for (joint = 0U; joint < ARM_USB_JOINT_COUNT; ++joint)
     {
-        feedback.load_torque_nm[joint] = NAN;
+        feedback->load_torque_nm[joint] = NAN;
     }
     /* END 通信搭建阶段的负载不可用表示。 */
 
-    frame_bytes = ArmUsbProtocol_EncodeFeedback(&feedback, g_arm_usb.command_sequence,
-                                                g_arm_usb_io.tx_frame,
-                                                sizeof(g_arm_usb_io.tx_frame));
-    if ((frame_bytes != 0U) && USB_Transmit_Data(g_arm_usb_io.tx_frame, (uint16_t)frame_bytes))
+    if (g_arm_usb.session.id != 0U)
     {
-        g_arm_usb.tx_frame_count++;
+        *diagnostics = (ArmUsbDiagnostics_t){0};
+        diagnostics->time_ms = arm_snapshot->sample_time_ms;
+        diagnostics->session = g_arm_usb.session.id;
+        diagnostics->applied_request_id = arm_snapshot->application_request_id;
+        diagnostics->phase = (uint8_t)arm_snapshot->gripper.phase;
+        diagnostics->flags = (uint8_t)((arm_snapshot->enabled ? 1U : 0U) |
+            (arm_snapshot->application_lease_valid ? 2U : 0U) | (arm_snapshot->gripper.homed ? 4U : 0U) |
+            (arm_snapshot->gripper.active ? 8U : 0U) | (arm_snapshot->joint_feedback[ARM_JOINT_GRIP].valid ? 16U : 0U) |
+            (arm_snapshot->application_accepted ? 32U : 0U) | (arm_snapshot->application_completed ? 64U : 0U) |
+            (arm_snapshot->gripper.home_configured ? 128U : 0U));
+        for (joint = 0U; joint < ARM_USB_JOINT_COUNT; ++joint)
+        {
+            const ArmJointFeedback_t *measured = &arm_snapshot->joint_feedback[joint];
+            ArmMotorLinkState_e link = arm_snapshot->motor_link_state[joint];
+            bool valid = measured->valid;
+            diagnostics->position[joint] = valid ? measured->angle_rad : NAN;
+            /* 使用 ArmTask 的在线/故障判定，避免将过时 CAN 力矩作为有效样本。 */
+            if (valid && (link == ARM_MOTOR_LINK_ONLINE || link == ARM_MOTOR_LINK_DISABLED ||
+                          link == ARM_MOTOR_LINK_ENABLED) && isfinite(measured->angle_rad) &&
+                isfinite(measured->velocity_rad_s) && isfinite(measured->torque_nm))
+            {
+                diagnostics->motion_feedback_mask |= (uint8_t)(1U << joint);
+                diagnostics->velocity_rad_s[joint] = measured->velocity_rad_s;
+                diagnostics->feedback_torque_nm[joint] = measured->torque_nm;
+            }
+            diagnostics->applied_target[joint] = arm_snapshot->applied_target_rad[joint];
+            diagnostics->motor_link[joint] = (uint8_t)arm_snapshot->motor_link_state[joint];
+            if (arm_snapshot->motor_error[joint] != FAULT_NONE)
+            { diagnostics->motor_fault_mask |= (uint8_t)(1U << joint); }
+            if (valid) { diagnostics->valid_mask |= (uint8_t)(1U << joint); }
+        }
+        diagnostics->grip_drive_rad = diagnostics->position[ARM_JOINT_GRIP];
+        diagnostics->position[ARM_JOINT_GRIP] = arm_snapshot->gripper.opening;
+        diagnostics->closed_coordinate_rad = arm_snapshot->gripper.homed ? arm_snapshot->gripper.closed_coordinate_rad : NAN;
+        diagnostics->grip_drive_target_rad = arm_snapshot->applied_target_rad[ARM_JOINT_GRIP];
+        if (arm_snapshot->gripper.homed && isfinite(arm_snapshot->gripper.opening) &&
+            arm_snapshot->gripper.configured_travel_rad != 0.0f)
+        {
+            float travel = arm_snapshot->gripper.configured_travel_rad;
+            diagnostics->applied_target[ARM_JOINT_GRIP] = (arm_snapshot->applied_target_rad[ARM_JOINT_GRIP] -
+                arm_snapshot->applied_target_rad[ARM_JOINT_ROLL3] - arm_snapshot->gripper.closed_coordinate_rad) / travel;
+        }
+        else
+        {
+            diagnostics->applied_target[ARM_JOINT_GRIP] = NAN;
+            diagnostics->valid_mask &= 0x7FU;
+        }
+        /* 临时归零诊断；接触判断故障定位后移除。 */
+        diagnostics->home_closing_torque_nm = arm_snapshot->gripper.home_closing_torque_nm;
+        diagnostics->home_relative_speed_rad_s = arm_snapshot->gripper.home_relative_speed_rad_s;
+        diagnostics->home_contact_elapsed_ms = arm_snapshot->gripper.home_contact_elapsed_ms;
+        diagnostics->home_contact_flags = arm_snapshot->gripper.home_contact_flags;
+        {
+            RcSystemSourceStatus_t source;
+            RcSystem_ReadSourceStatus(&source);
+            diagnostics->remote_generation = source.generation;
+            diagnostics->remote_source = (uint8_t)source.source;
+            diagnostics->physical_live = source.physical_live;
+            diagnostics->web_live = source.web_live;
+            diagnostics->rearm_required = source.rearm_required;
+        }
+        ArmFaultEvent_t fault;
+        size_t event_bytes = 0U;
+        /* Pair the event with the next diagnostic frame, ahead of its state updates. */
+        if (ArmFaultSystem_Take(&fault) && (fault.session == 0U || fault.session == g_arm_usb.session.id))
+        {
+            event_bytes = ArmUsbMessages_EncodeFault(g_arm_usb.session.id, fault.request_id,
+                fault.event_id, fault.code, g_arm_usb.session.rx_sequence, group->bytes, sizeof(group->bytes));
+        }
+        frame_bytes = ArmUsbMessages_EncodeDiagnostics(diagnostics, g_arm_usb.session.rx_sequence,
+            group->bytes + event_bytes, sizeof(group->bytes) - event_bytes);
+        if (frame_bytes != 0U) { frame_bytes += event_bytes; }
     }
     else
     {
-        g_arm_usb.tx_not_sent_count++;
+        frame_bytes = ArmUsbMessages_EncodeFeedback(feedback, g_arm_usb.session.legacy_sequence,
+            group->bytes, sizeof(group->bytes));
     }
+    if (frame_bytes == 0U)
+    {
+        g_arm_usb.stats.tx_encode_error_count++;
+        return;
+    }
+    group->length = (uint16_t)frame_bytes;
+    queue->write = (uint16_t)((queue->write + 1U) % ARM_USB_TX_GROUP_COUNT);
+    queue->count++;
+    if (queue->count > g_arm_usb.stats.tx_high_watermark)
+    {
+        g_arm_usb.stats.tx_high_watermark = queue->count;
+    }
+}
+
+/** @brief 完成后释放在途副本，空闲时立即取下一组；不等下一个采样周期。 */
+static void arm_usb_pump_tx(void)
+{
+    ArmUsbTxQueue_t *queue = &g_arm_usb.tx_queue;
+    taskENTER_CRITICAL();
+    if (queue->complete_pending)
+    {
+        queue->complete_pending = false;
+        if (queue->busy)
+        {
+            queue->busy = false;
+            queue->in_flight_length = 0U;
+            g_arm_usb.stats.tx_completed_count++;
+        }
+    }
+    bool ready = !queue->busy && queue->count != 0U && !g_arm_usb.rx_queue.reset_pending;
+    taskEXIT_CRITICAL();
+    if (!ready) { return; }
+
+    const ArmUsbTxGroup_t *group = &queue->groups[queue->read];
+    memcpy(queue->in_flight, group->bytes, group->length);
+
+    taskENTER_CRITICAL();
+    if (!g_arm_usb.rx_queue.reset_pending)
+    {
+        queue->in_flight_length = group->length;
+        queue->busy = true;
+        if (USB_TransmitPersistent(queue->in_flight, queue->in_flight_length))
+        {
+            queue->read = (uint16_t)((queue->read + 1U) % ARM_USB_TX_GROUP_COUNT);
+            queue->count--;
+            g_arm_usb.stats.tx_submitted_count++;
+        }
+        else
+        {
+            queue->busy = false;
+            queue->in_flight_length = 0U;
+            g_arm_usb.stats.tx_busy_count++;
+        }
+    }
+    taskEXIT_CRITICAL();
+}
+
+void ArmUsbSystem_Step(void)
+{
+    uint32_t overflow = g_arm_usb.stats.rx_overflow_count;
+    static uint32_t reported_overflow;
+    uint32_t new_overflows = overflow - reported_overflow;
+    reported_overflow = overflow;
+    if (new_overflows != 0U && new_overflows < UINT32_C(0x80000000))
+    {
+        ArmFaultSystem_Report(0U, 0U, FaultCode_Make(FAULT_MODULE_USB, FAULT_PHASE_RECEIVE, FAULT_OBJECT_ALL, FAULT_CHECK_QUEUE, FAULT_CONDITION_FULL));
+    }
+    arm_usb_process_rx();
+    /* 先处理完成并腾出待发位置，再判断本次采样是否真的溢出。 */
+    arm_usb_pump_tx();
+    arm_usb_sample(HAL_GetTick());
+    arm_usb_pump_tx();
 }

@@ -67,6 +67,41 @@ typedef struct
     Dbg_t display;
 } RcSystemDebug_t;
 
+/** @brief H7选择的有效来源，网页不能覆盖在线实体遥控器。 */
+typedef enum
+{
+    RC_SOURCE_NONE = 0,
+    RC_SOURCE_PHYSICAL,
+    RC_SOURCE_WEB
+} RcSource_e;
+
+/** @brief 两种来源的原始证据与接管状态；有效输出仍只有remote_ctrl一份。 */
+typedef struct
+{
+    Remote_Info_t physical;
+    Remote_Info_t web;
+    uint32_t web_controller;
+    uint32_t web_sequence;
+    uint32_t web_time_ms;
+    uint32_t selected_web_controller;
+    uint32_t generation;
+    RcSource_e active;
+    bool web_has_frame;
+    bool physical_live;
+    bool web_live;
+    bool rearm_required;
+} RcSystemSources_t;
+
+/** @brief 供输入任务和USB反馈读取的一致来源快照。 */
+typedef struct
+{
+    uint32_t generation;
+    RcSource_e source;
+    bool physical_live;
+    bool web_live;
+    bool rearm_required;
+} RcSystemSourceStatus_t;
+
 /**
  * @brief RcSystem 单例运行状态。
  * @note rc_system.c 是唯一 owner。debug 必须保持为首成员，使其中 TX DMA
@@ -78,6 +113,7 @@ typedef struct
     volatile RcSystemReceiveState_t receive;
     volatile RcSystemEdgeState_t edge;
     volatile RcSystemDiagnostics_t diagnostics;
+    RcSystemSources_t sources;
 } RcSystem_t;
 
 /* Functions ---------------------------------------------------------------- */
@@ -109,6 +145,15 @@ DbgRet RcSystem_DebugSendArgs(const char *name, double value, ...);
  * @return 当前帧有效，或处于短暂接收异常宽限期时返回非零
  */
 uint8_t RcSystem_IsReady(void);
+
+/** @brief 任务上下文提交网页DBUS输入；校验、去重后更新来源证据，不直接使能电机。 */
+bool RcSystem_OnWebRemote(const uint8_t frame[SBUS_RX_BUF_LEN], uint32_t controller,
+                          uint32_t sequence, bool active);
+/** @brief USB流/会话丢失时撤销网页来源，不伪造主动SW2失能。 */
+void RcSystem_ClearWebRemote(void);
+/** @brief 任务上下文复制来源状态，NULL不操作。 */
+void RcSystem_ReadSourceStatus(RcSystemSourceStatus_t *status);
+
 
 /**
  * @brief 获取累计有效 DBUS 帧数

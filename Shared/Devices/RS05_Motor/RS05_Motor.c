@@ -351,7 +351,7 @@ RS05_Motor_Status_e RS05_Motor_ClearFault(FDCAN_HandleTypeDef *hcan, const RS05_
     return HAL_FDCAN_AddMessageToTxFifoQ(hcan, &header, data) == HAL_OK ? RS05_MOTOR_OK : RS05_MOTOR_SEND_FAILED;
 }
 
-/** @brief 私有类型 6 Byte0=1/MIT FE 标零；停止与模式前提由所属任务保证。 */
+/** @brief 私有类型 6 Byte0=1/MIT FE 单帧标零；不检查启停或自动切换模式。 */
 RS05_Motor_Status_e RS05_Motor_SetZero(FDCAN_HandleTypeDef *hcan, const RS05_Motor_Info_t *motor)
 {
     FDCAN_TxHeaderTypeDef header;
@@ -746,4 +746,85 @@ RS05_Motor_Status_e RS05_Motor_OnRx(RS05_Motor_Info_t *motor, const FDCAN_RxHead
         motor->feedback.sequence++;
     }
     return RS05_MOTOR_OK;
+}
+
+/** @brief 非阻塞单电机使能握手，重试节奏和超时由所属任务决定。 */
+RS05_ManageResult_e RS05_Motor_Manage(RS05_Motor_Info_t *motor, FDCAN_HandleTypeDef *hcan,
+                                      bool enabled, bool due, uint8_t feedback_state,
+                                      uint32_t feedback_sequence, uint32_t now_ms, uint32_t timeout_ms)
+{
+    RS05_Motor_EnableState_t *command = &motor->enable;
+    if (!enabled)
+    {
+        command->state = RS05_ENABLE_DISABLED;
+        return due && RS05_Motor_Disable(hcan, motor) != RS05_MOTOR_OK ? RS05_MANAGE_SEND_FAILED : RS05_MANAGE_OK;
+    }
+    if (command->state == RS05_ENABLE_DISABLED)
+    {
+        if ((feedback_state != 0U && feedback_state != 2U) || !due) { return RS05_MANAGE_NOT_READY; }
+        command->feedback_sequence = feedback_sequence;
+        command->start_time_ms = now_ms;
+        if (RS05_Motor_Enable(hcan, motor) != RS05_MOTOR_OK) { return RS05_MANAGE_SEND_FAILED; }
+        command->state = RS05_ENABLE_WAITING;
+        return RS05_MANAGE_OK;
+    }
+    if (command->state == RS05_ENABLE_WAITING)
+    {
+        if (feedback_sequence != command->feedback_sequence && feedback_state == 2U)
+        { command->state = RS05_ENABLE_ACTIVE; }
+        else
+        {
+            if (due && RS05_Motor_Enable(hcan, motor) != RS05_MOTOR_OK) { return RS05_MANAGE_SEND_FAILED; }
+            return (uint32_t)(now_ms - command->start_time_ms) > timeout_ms ? RS05_MANAGE_TIMEOUT : RS05_MANAGE_OK;
+        }
+    }
+    if (feedback_state != 2U) { command->state = RS05_ENABLE_DISABLED; return RS05_MANAGE_NOT_READY; }
+    return RS05_MANAGE_OK;
+}
+
+bool RS05_Motor_UpdateContinuous(RS05_Motor_Info_t *motor)
+{
+    return RS05_Motor_UpdateContinuousFromFeedback(&motor->continuous, &motor->feedback);
+}
+
+/** @brief Update the owner-held continuous angle from a coherent raw feedback snapshot. */
+bool RS05_Motor_UpdateContinuousFromFeedback(RS05_Motor_ContinuousPosition_t *position,
+                                             const RS05_Motor_FeedbackState_t *feedback)
+{
+    const float period_rad = 25.1327412287f;
+    const float half_period_rad = 12.5663706144f;
+    float wrapped = feedback->data.position_rad;
+    bool lost = false;
+    if (!feedback->valid || (position->initialized && feedback->sequence == position->sequence)) { return false; }
+    if (!isfinite(wrapped)) { position->initialized = false; return true; }
+    if (!position->initialized) { position->continuous_rad = wrapped; position->initialized = true; }
+    else
+    {
+        float elapsed = (float)(uint32_t)(feedback->last_update_ms - position->time_ms) * 0.001f;
+        float delta = wrapped - position->last_wrapped_rad;
+        lost = elapsed * RS05_MOTOR_VELOCITY_MAX >= half_period_rad;
+        if (delta > half_period_rad) { delta -= period_rad; }
+        else if (delta < -half_period_rad) { delta += period_rad; }
+        position->continuous_rad += delta;
+    }
+    position->last_wrapped_rad = wrapped;
+    position->sequence = feedback->sequence;
+    position->time_ms = feedback->last_update_ms;
+    return lost;
+}
+
+void RS05_Motor_RebaseContinuous(RS05_Motor_Info_t *motor, float position_rad)
+{
+    RS05_Motor_RebaseContinuousFromFeedback(&motor->continuous, &motor->feedback, position_rad);
+}
+
+/** @brief Rebase using the same feedback sequence and timestamp used to choose the angle. */
+void RS05_Motor_RebaseContinuousFromFeedback(RS05_Motor_ContinuousPosition_t *position,
+                                             const RS05_Motor_FeedbackState_t *feedback, float position_rad)
+{
+    position->continuous_rad = position_rad;
+    position->last_wrapped_rad = feedback->data.position_rad;
+    position->sequence = feedback->sequence;
+    position->time_ms = feedback->last_update_ms;
+    position->initialized = true;
 }

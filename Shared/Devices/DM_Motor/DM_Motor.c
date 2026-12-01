@@ -14,7 +14,7 @@
 /* Includes ---------------------------------------------------------------- */
 #include "DM_Motor.h"
 #include "bsp_dwt.h"
-#include "fdcan.h"
+#include "bsp_can.h"
 #include "cmsis_os2.h"
 #include <math.h>
 
@@ -68,6 +68,15 @@ static const struct DM_Motor_MitLimits g_dm_motor_mit_limits[DM_MOTOR_TYPE_NUM] 
         .torque_min = J8520P_2EC_T_MIN,
         .torque_max = J8520P_2EC_T_MAX,
     },
+    /* J6248P-2EC 同样只替换映射范围，报文格式与其余型号一致。 */
+    [DM_J6248P_2EC] = {
+        .position_min = J6248P_2EC_P_MIN,
+        .position_max = J6248P_2EC_P_MAX,
+        .velocity_min = J6248P_2EC_V_MIN,
+        .velocity_max = J6248P_2EC_V_MAX,
+        .torque_min = J6248P_2EC_T_MIN,
+        .torque_max = J6248P_2EC_T_MAX,
+    },
 };
 
 static const struct DM_Motor_MitLimits *DM_GetMitLimits(DM_Motor_Type_e motor_type)
@@ -75,7 +84,8 @@ static const struct DM_Motor_MitLimits *DM_GetMitLimits(DM_Motor_Type_e motor_ty
 	if((motor_type == DM_J4310) ||
 	   (motor_type == DM_J4340) ||
 	   (motor_type == DM_J10010L) ||
-       (motor_type == DM_J8520P_2EC))
+       (motor_type == DM_J8520P_2EC) ||
+       (motor_type == DM_J6248P_2EC))
 	{
 		return &g_dm_motor_mit_limits[motor_type];
 	}
@@ -190,7 +200,7 @@ void DM_Motor_Info_Update(DM_Motor_Info_t *motor, const uint8_t *rx_data,uint32_
  * @return 0 表示CAN发送成功，非零表示发送失败
  * @note   delay_time为0时不阻塞当前任务
  */
-uint8_t DM_Enable_Motor(hcan_t* hcan, uint16_t motor_id, uint16_t mode_id, uint8_t delay_time)
+uint8_t DM_Enable_Motor(FDCAN_HandleTypeDef* hcan, uint16_t motor_id, uint16_t mode_id, uint8_t delay_time)
 {
 	uint8_t data[8];
 	uint8_t send_status;
@@ -222,7 +232,7 @@ uint8_t DM_Enable_Motor(hcan_t* hcan, uint16_t motor_id, uint16_t mode_id, uint8
  * @return 0 表示CAN发送成功，非零表示发送失败
  * @note   delay_time为0时不阻塞当前任务
  */
-uint8_t DM_Save_Motor_Zero(hcan_t* hcan, uint16_t motor_id, uint16_t mode_id, uint8_t delay_time)
+uint8_t DM_Save_Motor_Zero(FDCAN_HandleTypeDef* hcan, uint16_t motor_id, uint16_t mode_id, uint8_t delay_time)
 {
 	uint8_t data[8];
 	uint8_t send_status;
@@ -254,7 +264,7 @@ uint8_t DM_Save_Motor_Zero(hcan_t* hcan, uint16_t motor_id, uint16_t mode_id, ui
  * @return 0 表示CAN发送成功，非零表示发送失败
  * @note   delay_time为0时不阻塞当前任务
  */
-uint8_t DM_Disable_Motor(hcan_t* hcan, uint16_t motor_id, uint16_t mode_id, uint8_t delay_time)
+uint8_t DM_Disable_Motor(FDCAN_HandleTypeDef* hcan, uint16_t motor_id, uint16_t mode_id, uint8_t delay_time)
 {
 	uint8_t data[8];
 	uint8_t send_status;
@@ -291,7 +301,7 @@ uint8_t DM_Disable_Motor(hcan_t* hcan, uint16_t motor_id, uint16_t mode_id, uint
  * @return 0 表示CAN发送成功，非零表示参数、型号、模式无效或发送失败
  * @note   delay_time为0时不阻塞当前任务；MIT 拒绝 NaN/Inf，不自动使能或切模式
  */
-uint8_t DM_Motor_Ctrl(hcan_t *hcan, volatile DM_Motor_Info_t *motor,
+uint8_t DM_Motor_Ctrl(FDCAN_HandleTypeDef *hcan, volatile DM_Motor_Info_t *motor,
                       float pos, float vel, float kp, float kd, float torq,
                       uint8_t delay_time, DM_Motor_MitCommand_t *applied)
 {
@@ -401,3 +411,38 @@ uint8_t DM_Motor_Ctrl(hcan_t *hcan, volatile DM_Motor_Info_t *motor,
 /* Interrupt functions ----------------------------------------------------- */
 
 /* ------------------------------------------------------------------------- */
+
+/** @brief 非阻塞单电机使能握手，重试节奏和超时由所属任务决定。 */
+DM_ManageResult_e DM_Motor_Manage(DM_Motor_Info_t *motor, FDCAN_HandleTypeDef *hcan, bool enabled,
+                                  bool due, uint8_t feedback_state, uint32_t feedback_sequence,
+                                  uint32_t now_ms, uint32_t timeout_ms)
+{
+    DM_Motor_CommandState_t *command = &motor->Command;
+    uint16_t id = (uint16_t)motor->ID_Set.TxIdentifier;
+    if (!enabled)
+    {
+        command->state = DM_ENABLE_DISABLED;
+        return due && DM_Disable_Motor(hcan, id, Mit_mode, 0U) != 0U ? DM_MANAGE_SEND_FAILED : DM_MANAGE_OK;
+    }
+    if (command->state == DM_ENABLE_DISABLED)
+    {
+        if ((feedback_state != 0U && feedback_state != 1U) || !due) { return DM_MANAGE_NOT_READY; }
+        command->feedback_sequence = feedback_sequence;
+        command->start_time_ms = now_ms;
+        if (DM_Enable_Motor(hcan, id, Mit_mode, 0U) != 0U) { return DM_MANAGE_SEND_FAILED; }
+        command->state = DM_ENABLE_WAITING;
+        return DM_MANAGE_OK;
+    }
+    if (command->state == DM_ENABLE_WAITING)
+    {
+        if (feedback_sequence != command->feedback_sequence && feedback_state == 1U)
+        { command->state = DM_ENABLE_ACTIVE; }
+        else
+        {
+            if (due && DM_Enable_Motor(hcan, id, Mit_mode, 0U) != 0U) { return DM_MANAGE_SEND_FAILED; }
+            return (uint32_t)(now_ms - command->start_time_ms) > timeout_ms ? DM_MANAGE_TIMEOUT : DM_MANAGE_OK;
+        }
+    }
+    if (feedback_state != 1U) { command->state = DM_ENABLE_DISABLED; return DM_MANAGE_NOT_READY; }
+    return DM_MANAGE_OK;
+}

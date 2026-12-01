@@ -10,39 +10,20 @@
 
 #include <stdbool.h>
 
-/**
- * @brief Joint-space input used by the gravity model.
- * @note Every angle is after direction, gear-ratio and zero calibration, in rad.
- */
-typedef struct
-{
-    float pitch1_rad;
-    float pitch2_rad;
-    float roll2_rad;
-    float pitch3_rad;
-} ArmGravityInput_t;
-
-/** @brief Motor torque feedforward calculated by the gravity model, in N.m. */
-typedef struct
-{
-    float pitch1_torque_nm;
-    float pitch2_torque_nm;
-    float roll2_torque_nm;
-    float pitch3_torque_nm;
-} ArmGravityOutput_t;
+#define ARM_GRAVITY_FITTED_AXES 7U
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 /**
- * @brief Calculate gravity feedforward from calibrated mechanism angles.
- * @param input Current joint-space feedback, in rad.
- * @param output Calculated motor torque feedforward, in N.m.
- * @return true when all inputs and outputs are finite; false leaves output intact.
+ * @brief Evaluate the fitted horizontal-bench model in calibrated joint space.
+ * @param angle_rad Yaw, Pitch1, Roll1, Pitch2, Roll2, Pitch3, Roll3, in rad.
+ * @param torque_nm Joint-side holding torques in the same order, in N.m.
+ * @return false for invalid input and leaves the output intact.
  */
-bool ArmGravityCompensation_Calculate(const ArmGravityInput_t *input,
-                                      ArmGravityOutput_t *output);
+bool ArmGravityCompensation_CalculateFitted(const float angle_rad[ARM_GRAVITY_FITTED_AXES],
+                                           float torque_nm[ARM_GRAVITY_FITTED_AXES]);
 
 #ifdef __cplusplus
 }

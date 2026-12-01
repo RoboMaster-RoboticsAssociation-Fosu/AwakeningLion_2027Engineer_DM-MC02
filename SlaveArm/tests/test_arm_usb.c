@@ -1,3 +1,4 @@
+#include "arm_fault_system.h"
 /**
  * @file test_arm_usb.c
  * @brief Native tests of production USB codecs, queue owner and persistent TX buffer.
@@ -6,6 +7,7 @@
  */
 #include "arm_usb_system.h"
 #include "bsp_usb.h"
+#include "rc_system.h"
 #include "CRC.h"
 
 #include <assert.h>
@@ -23,16 +25,25 @@ typedef struct { uint32_t TxState; } USBD_CDC_HandleTypeDef;
 typedef struct { uint8_t dev_state; void *pClassData; } USBD_HandleTypeDef;
 
 static unsigned int critical_depth;
+/* Host test substitutes the RTOS port for the production fault queue. */
+void vPortEnterCritical(void) { ++critical_depth; }
+void vPortExitCritical(void) { assert(critical_depth > 0U); --critical_depth; }
+static uint32_t usb_time_ms;
+uint32_t HAL_GetTick(void) { return usb_time_ms; }
 #define taskENTER_CRITICAL() ((void)++critical_depth)
 #define taskEXIT_CRITICAL() ((void)--critical_depth)
 #define taskENTER_CRITICAL_FROM_ISR() (critical_depth++)
 #define taskEXIT_CRITICAL_FROM_ISR(saved) ((void)(critical_depth = (saved)))
 
-static struct
+static ArmTaskSnapshot_t published_snapshot;
+
+/** @brief Supply only the public ArmTask observation contract to the real USB publisher. */
+void ArmTask_ReadSnapshot(ArmTaskSnapshot_t *snapshot)
 {
-    struct { float angle_rad; float velocity_rad_s; bool valid; } joint_feedback[8];
-} g_arm_task;
-#define ARM_JOINT_COUNT 8U
+    taskENTER_CRITICAL();
+    *snapshot = published_snapshot;
+    taskEXIT_CRITICAL();
+}
 
 USBD_HandleTypeDef hUsbDeviceHS;
 uint8_t UserTxBufferHS[APP_TX_DATA_SIZE];
@@ -51,8 +62,24 @@ static uint8_t CDC_Transmit_HS(uint8_t *data, uint16_t length)
     return USBD_OK;
 }
 
+/* BEGIN native scheduler/remote publication boundary; arbitration is tested with real bodies separately. */
+void ServiceTask_WakeFromISR(void) { }
+void RcSystem_ClearWebRemote(void) { }
+bool RcSystem_OnWebRemote(const uint8_t frame[SBUS_RX_BUF_LEN], uint32_t controller, uint32_t sequence, bool active)
+{ (void)frame;(void)controller;(void)sequence;(void)active;return false; }
+void RcSystem_ReadSourceStatus(RcSystemSourceStatus_t *status)
+{ *status = (RcSystemSourceStatus_t){0}; }
+/* END native scheduler/remote publication boundary. */
+
 #include "bsp_usb_production.inc"
 #include "arm_usb_system_production.inc"
+
+/** @brief Keep independent transport scenarios from inheriting earlier diagnostic events. */
+static void discard_test_faults(void)
+{
+    ArmFaultEvent_t ignored;
+    while (ArmFaultSystem_Take(&ignored)) {}
+}
 
 static const float golden_angles[8] = {0.0F, 1.0F, -1.0F, 2.0F, -2.0F, 0.5F, -0.5F, 12.5F};
 static const uint8_t golden_command[] = {
@@ -94,7 +121,7 @@ static void test_codecs(void)
 
     assert(Get_CRC16_Check_Sum((uint8_t *)"123456789", 9U, 0xFFFFU) == 0x6F91U);
     assert(frame.sequence == 0xABCDU);
-    assert(ArmUsbProtocol_DecodeCommand(&frame, &command));
+    assert(ArmUsbMessages_DecodeCommand(&frame, &command));
     for (joint = 0U; joint < 8U; ++joint)
     {
         assert(command.target_angle_rad[joint] == golden_angles[joint]);
@@ -102,21 +129,21 @@ static void test_codecs(void)
         feedback.load_torque_nm[joint] = golden_angles[joint];
     }
     frame.type = ARM_USB_MESSAGE_FEEDBACK;
-    assert(!ArmUsbProtocol_DecodeCommand(&frame, &command));
+    assert(!ArmUsbMessages_DecodeCommand(&frame, &command));
     frame.type = ARM_USB_MESSAGE_COMMAND;
     frame.length--;
-    assert(!ArmUsbProtocol_DecodeCommand(&frame, &command));
+    assert(!ArmUsbMessages_DecodeCommand(&frame, &command));
     frame.length++;
     frame.payload[30] = 0xC0U;
     frame.payload[31] = 0x7FU; /* NaN at the last joint must not commit earlier fields. */
-    assert(!ArmUsbProtocol_DecodeCommand(&frame, &command));
+    assert(!ArmUsbMessages_DecodeCommand(&frame, &command));
     for (joint = 0U; joint < 8U; ++joint)
     {
         assert(command.target_angle_rad[joint] == golden_angles[joint]);
     }
-    assert(!ArmUsbProtocol_DecodeCommand(NULL, &command));
-    assert(!ArmUsbProtocol_DecodeCommand(&frame, NULL));
-    assert(ArmUsbProtocol_EncodeFeedback(&feedback, 0x1234U, output, sizeof(output)) == 107U);
+    assert(!ArmUsbMessages_DecodeCommand(NULL, &command));
+    assert(!ArmUsbMessages_DecodeCommand(&frame, NULL));
+    assert(ArmUsbMessages_EncodeFeedback(&feedback, 0x1234U, output, sizeof(output)) == 107U);
     assert(output[0] == 0xA5U && output[1] == 0x5AU && output[3] == 0x11U);
     assert(output[4] == 97U && output[6] == 0x34U && output[7] == 0x12U);
     assert(output[104] == 0xFFU && output[105] == 0x47U && output[106] == 0x58U);
@@ -126,13 +153,13 @@ static void test_codecs(void)
     memset(output, 0xCC, sizeof(output));
     memcpy(untouched, output, sizeof(output));
     feedback.load_torque_nm[7] = NAN;
-    assert(ArmUsbProtocol_EncodeFeedback(&feedback, 0U, output, sizeof(output)) == 0U);
+    assert(ArmUsbMessages_EncodeFeedback(&feedback, 0U, output, sizeof(output)) == 0U);
     assert(memcmp(output, untouched, sizeof(output)) == 0);
     feedback.load_valid_mask &= (uint8_t)~(1U << 7U);
-    assert(ArmUsbProtocol_EncodeFeedback(&feedback, 0U, output, sizeof(output)) == 107U);
-    assert(ArmUsbProtocol_EncodeFeedback(&feedback, 0U, output, sizeof(output) - 1U) == 0U);
-    assert(ArmUsbProtocol_EncodeFeedback(NULL, 0U, output, sizeof(output)) == 0U);
-    assert(ArmUsbProtocol_EncodeFeedback(&feedback, 0U, NULL, sizeof(output)) == 0U);
+    assert(ArmUsbMessages_EncodeFeedback(&feedback, 0U, output, sizeof(output)) == 107U);
+    assert(ArmUsbMessages_EncodeFeedback(&feedback, 0U, output, sizeof(output) - 1U) == 0U);
+    assert(ArmUsbMessages_EncodeFeedback(NULL, 0U, output, sizeof(output)) == 0U);
+    assert(ArmUsbMessages_EncodeFeedback(&feedback, 0U, NULL, sizeof(output)) == 0U);
 }
 
 /** @brief Verify busy/disconnected sends never corrupt the buffer still owned by USB. */
@@ -143,19 +170,18 @@ static void test_transport(void)
 
     hUsbDeviceHS.dev_state = 0U;
     hUsbDeviceHS.pClassData = NULL;
-    assert(!USB_Transmit_Data(first, sizeof(first)));
+    assert(!USB_TransmitPersistent(first, sizeof(first)));
     hUsbDeviceHS.dev_state = USBD_STATE_CONFIGURED;
-    assert(!USB_Transmit_Data(first, sizeof(first)));
+    assert(!USB_TransmitPersistent(first, sizeof(first)));
     hUsbDeviceHS.pClassData = &test_cdc;
-    assert(!USB_Transmit_Data(NULL, 1U));
-    assert(!USB_Transmit_Data(first, 0U));
-    assert(!USB_Transmit_Data(first, APP_TX_DATA_SIZE + 1U));
-    assert(USB_Transmit_Data(first, sizeof(first)));
-    assert(in_flight == UserTxBufferHS);
+    assert(!USB_TransmitPersistent(NULL, 1U));
+    assert(!USB_TransmitPersistent(first, 0U));
+    assert(!USB_TransmitPersistent(first, APP_TX_DATA_SIZE + 1U));
+    assert(USB_TransmitPersistent(first, sizeof(first)));
+    assert(in_flight == first);
     assert(in_flight_length == sizeof(first));
-    first[0] = 0U;
     assert(in_flight[0] == 0xA5U);
-    assert(!USB_Transmit_Data(second, sizeof(second)));
+    assert(!USB_TransmitPersistent(second, sizeof(second)));
     assert(in_flight[0] == 0xA5U);
     test_cdc.TxState = 0U;
 }
@@ -172,38 +198,42 @@ static void test_owner(void)
 
     for (joint = 0U; joint < 8U; ++joint)
     {
-        g_arm_task.joint_feedback[joint].valid = true;
-        g_arm_task.joint_feedback[joint].angle_rad = golden_angles[joint];
-        g_arm_task.joint_feedback[joint].velocity_rad_s = -golden_angles[joint];
+        published_snapshot.joint_feedback[joint].valid = true;
+        published_snapshot.joint_feedback[joint].angle_rad = golden_angles[joint];
+        published_snapshot.joint_feedback[joint].velocity_rad_s = -golden_angles[joint];
     }
     ArmUsbSystem_OnUsbReset();
     for (joint = 0U; joint < sizeof(golden_command); ++joint)
     {
+        usb_time_ms = joint;
         ArmUsbSystem_OnUsbRx(&golden_command[joint], 1U);
         test_cdc.TxState = 0U;
+        ArmUsbSystem_OnUsbTxComplete();
         ArmUsbSystem_Step();
     }
-    assert(g_arm_usb.rx_command_count == 1U);
-    assert(g_arm_usb.command_sequence == 0xABCDU);
+    assert(g_arm_usb.stats.rx_command_count == 1U);
+    assert(g_arm_usb.session.legacy_sequence == 0xABCDU);
     for (joint = 0U; joint < 8U; ++joint)
     {
-        assert(g_arm_usb.received_command.target_angle_rad[joint] == golden_angles[joint]);
+        assert(g_arm_usb.rx_data.legacy.target_angle_rad[joint] == golden_angles[joint]);
     }
+    usb_time_ms += 10U;
+    test_cdc.TxState = 0U;ArmUsbSystem_OnUsbTxComplete();ArmUsbSystem_Step();
     feedback = parse_frame(in_flight, in_flight_length);
     assert(feedback.sequence == 0xABCDU && feedback.length == 97U);
     assert(memcmp(feedback.payload, &golden_command[8], 32U) == 0);
     assert(feedback.payload[96] == 0U); /* No gravity model: load estimate is explicitly unavailable. */
     memcpy(&unavailable_load, &feedback.payload[64], sizeof(unavailable_load));
     assert(isnan(unavailable_load));
-    accepted = g_arm_usb.rx_command_count;
+    accepted = g_arm_usb.stats.rx_command_count;
     memcpy(corrupted, golden_command, sizeof(corrupted));
     corrupted[10] ^= 1U;
     ArmUsbSystem_OnUsbRx(corrupted, sizeof(corrupted));
     ArmUsbSystem_OnUsbRx(golden_command, sizeof(golden_command));
     test_cdc.TxState = 0U;
     ArmUsbSystem_Step();
-    assert(g_arm_usb.rx_command_count == accepted + 1U);
-    accepted = g_arm_usb.rx_command_count;
+    assert(g_arm_usb.stats.rx_command_count == accepted + 1U);
+    accepted = g_arm_usb.stats.rx_command_count;
     ArmUsbSystem_OnUsbRx(golden_command, 20U);
     test_cdc.TxState = 0U;
     ArmUsbSystem_Step();
@@ -211,22 +241,248 @@ static void test_owner(void)
     ArmUsbSystem_OnUsbRx(&golden_command[20], (uint32_t)sizeof(golden_command) - 20U);
     test_cdc.TxState = 0U;
     ArmUsbSystem_Step();
-    assert(g_arm_usb.rx_command_count == accepted);
-    assert(g_arm_usb.command_sequence == 0U);
+    assert(g_arm_usb.stats.rx_command_count == accepted);
+    assert(g_arm_usb.session.legacy_sequence == 0U);
     ArmUsbSystem_OnUsbRx(overflow, sizeof(overflow));
     ArmUsbSystem_OnUsbRx(golden_command, sizeof(golden_command));
     test_cdc.TxState = 0U;
     ArmUsbSystem_Step();
-    assert(g_arm_usb.rx_overflow_count == 1U);
-    assert(g_arm_usb.rx_command_count == accepted + 1U);
+    assert(g_arm_usb.stats.rx_overflow_count == 1U);
+    assert(g_arm_usb.stats.rx_command_count == accepted + 1U);
     assert(critical_depth == 0U);
+}
+
+/** @brief Cross-language golden STOP plus formal diagnostics offsets and immutable failures. */
+static void test_formal_control(void)
+{
+    uint8_t stop[52]={0xA5,0x5A,0x01,0x20,0x2A,0x00,0x45,0x23,
+                      0x78,0x56,0x34,0x12,0x01,0,0,0,0x01};
+    ArmUsbControl_t control={0};
+    ArmUsbDiagnostics_t diagnostics={0};
+    uint8_t encoded[ARM_USB_DIAGNOSTICS_FRAME_BYTES];
+    BoardLinkFrame_t frame;
+    float value;
+    stop[50]=0xCC;stop[51]=0x81;
+    frame=parse_frame(stop,sizeof(stop));
+    assert(ArmUsbMessages_DecodeControl(&frame,&control));
+    assert(control.session==0x12345678U && control.request_id==1U && control.action==ARM_USB_CONTROL_STOP);
+    frame.payload[8]=0xFFU;
+    assert(!ArmUsbMessages_DecodeControl(&frame,&control) && control.action==ARM_USB_CONTROL_STOP);
+    frame.payload[8]=ARM_USB_CONTROL_CAPTURE_OPEN;
+    assert(!ArmUsbMessages_DecodeControl(&frame,&control) && control.action==ARM_USB_CONTROL_STOP);
+    /* Independent drive-angle action: 3rad is valid, while the original opening action still rejects it. */
+    frame.payload[8]=ARM_USB_CONTROL_DRIVE_TARGET;frame.payload[9]=0x80U;
+    memcpy(&frame.payload[38],(uint8_t[]){0U,0U,0x40U,0x40U},4U);
+    assert(ArmUsbMessages_DecodeControl(&frame,&control) && control.value==3.0f);
+    assert(control.action==ARM_USB_CONTROL_DRIVE_TARGET && control.target_mask==0x80U);
+    frame.payload[8]=ARM_USB_CONTROL_TARGET;
+    assert(!ArmUsbMessages_DecodeControl(&frame,&control) && control.action==ARM_USB_CONTROL_DRIVE_TARGET);
+    frame.payload[8]=ARM_USB_CONTROL_DRIVE_TARGET;frame.payload[9]=0x40U;
+    assert(!ArmUsbMessages_DecodeControl(&frame,&control) && control.target_mask==0x80U);
+    /* Independent motor action uses one bit and value=rad, even for grip outside 0..1. */
+    frame.payload[8]=ARM_USB_CONTROL_MOTOR_TARGET;frame.payload[9]=0x80U;
+    assert(ArmUsbMessages_DecodeControl(&frame,&control) && control.value==3.0f);
+    assert(control.action==ARM_USB_CONTROL_MOTOR_TARGET);
+    frame.payload[9]=0xC0U;
+    assert(!ArmUsbMessages_DecodeControl(&frame,&control) && control.target_mask==0x80U);
+    frame.payload[9]=0U;
+    assert(!ArmUsbMessages_DecodeControl(&frame,&control));
+    frame.payload[9]=1U;
+    assert(ArmUsbMessages_DecodeControl(&frame,&control) && control.target_mask==1U);
+    frame.payload[8]=9U;
+    assert(!ArmUsbMessages_DecodeControl(&frame,&control) && control.action==ARM_USB_CONTROL_MOTOR_TARGET);
+    /* HOME 扩展帧保留原42字节控制帧，7个浮点和两个毫秒整数逐字段解析。 */
+    frame.length=ARM_USB_HOME_CONTROL_BYTES;frame.payload[8]=ARM_USB_CONTROL_HOME;frame.payload[9]=0U;
+    {
+        float home[7]={0.3f,0.6f,1.0f,0.4f,0.02f,2.0f,0.2f};
+        unsigned i;
+        for(i=0U;i<7U;++i){memcpy(&frame.payload[42U+i*4U],&home[i],4U);}
+        frame.payload[70]=100U;frame.payload[71]=frame.payload[72]=frame.payload[73]=0U;
+        frame.payload[74]=0x88U;frame.payload[75]=0x13U;frame.payload[76]=frame.payload[77]=0U;
+        assert(ArmUsbMessages_DecodeControl(&frame,&control));
+        assert(control.home_parameters_present && control.home_parameters[5]==2.0f);
+        assert(control.home_contact_duration_ms==100U && control.home_timeout_ms==5000U);
+        frame.payload[8]=ARM_USB_CONTROL_STOP;
+        assert(!ArmUsbMessages_DecodeControl(&frame,&control) && control.action==ARM_USB_CONTROL_HOME);
+    }
+    diagnostics.time_ms=0x12345678U;diagnostics.session=0x23456789U;diagnostics.applied_request_id=17U;
+    diagnostics.position[6]=9.0f;diagnostics.position[7]=NAN;
+    diagnostics.grip_drive_rad=-3.0f;diagnostics.valid_mask=0x7FU;
+    diagnostics.motor_link[7]=4U;diagnostics.motor_fault_mask=0x80U;
+    diagnostics.home_closing_torque_nm=1.25f;diagnostics.home_relative_speed_rad_s=-0.125f;
+    diagnostics.home_contact_elapsed_ms=123U;diagnostics.home_contact_flags=15U;
+    diagnostics.motion_feedback_mask = 0x80U;
+    diagnostics.velocity_rad_s[7] = -1.5f;
+    diagnostics.feedback_torque_nm[7] = 2.25f;
+    assert(ArmUsbMessages_EncodeDiagnostics(&diagnostics,1U,encoded,sizeof(encoded))==sizeof(encoded));
+    frame=parse_frame(encoded,sizeof(encoded));
+    assert(frame.type==ARM_USB_MESSAGE_DIAGNOSTICS && frame.length==ARM_USB_DIAGNOSTICS_BYTES);
+    memcpy(&value,&frame.payload[15U+7U*4U],sizeof(value));assert(isnan(value));
+    memcpy(&value,&frame.payload[79],sizeof(value));assert(value==-3.0f);
+    memcpy(&value,&frame.payload[108],sizeof(value));assert(value==1.25f);
+    memcpy(&value,&frame.payload[112],sizeof(value));assert(value==-0.125f);
+    assert(frame.payload[116]==123U && frame.payload[120]==15U && frame.payload[124]==3U);
+    assert(frame.payload[192] == 0x80U);
+    memcpy(&value, &frame.payload[128], sizeof(value)); assert(isnan(value));
+    memcpy(&value, &frame.payload[156], sizeof(value)); assert(value == -1.5f);
+    memcpy(&value, &frame.payload[188], sizeof(value)); assert(value == 2.25f);
+    assert(frame.payload[14]==0x7FU && frame.payload[98]==4U && frame.payload[99]==0x80U);
+    memset(encoded,0xCC,sizeof(encoded));
+    assert(ArmUsbMessages_EncodeDiagnostics(&diagnostics,1U,encoded,sizeof(encoded)-1U)==0U);
+    assert(encoded[0]==0xCCU && encoded[sizeof(encoded)-1U]==0xCCU);
+    diagnostics.remote_source=3U;
+    assert(ArmUsbMessages_EncodeDiagnostics(&diagnostics,1U,encoded,sizeof(encoded))==0U);
+    assert(encoded[0]==0xCCU && encoded[sizeof(encoded)-1U]==0xCCU);
+}
+
+/** @brief Formal USB always emits one canonical frame, independent of UART7 view mode. */
+static void test_minimal_feedback(void)
+{
+    uint32_t joint;
+    BoardLinkFrame_t frame;
+    float value;
+    for (joint = 0U; joint < 8U; ++joint)
+    {
+        published_snapshot.joint_feedback[joint].angle_rad = (float)joint + 0.25f;
+        published_snapshot.joint_feedback[joint].velocity_rad_s = (float)joint + 0.5f;
+        published_snapshot.joint_feedback[joint].torque_nm = -(float)joint - 0.75f;
+        published_snapshot.joint_feedback[joint].valid = true;
+        published_snapshot.motor_link_state[joint] =
+            joint == 1U ? ARM_MOTOR_LINK_OFFLINE : ARM_MOTOR_LINK_ENABLED;
+        published_snapshot.motor_feedback[joint].angle_rad = (float)joint + 10.5f;
+        published_snapshot.motor_feedback[joint].valid = true;
+    }
+    published_snapshot.gripper.opening = 0.6f;
+    discard_test_faults();
+    memset(&g_arm_usb,0,sizeof(g_arm_usb));
+    g_arm_usb.session.id = 1U;
+    test_cdc.TxState = 0U;
+    ArmUsbSystem_Step();
+    assert(in_flight_length == ARM_USB_DIAGNOSTICS_FRAME_BYTES);
+    frame = parse_frame(in_flight, in_flight_length);
+    assert(frame.type == ARM_USB_MESSAGE_DIAGNOSTICS && frame.length == ARM_USB_DIAGNOSTICS_BYTES);
+    for (joint = 0U; joint < 8U; ++joint)
+    {
+        float expected = joint == 7U ? 0.6f : (float)joint + 0.25f;
+        memcpy(&value, &frame.payload[15U + joint * 4U], sizeof(value));
+        assert(value == expected);
+    }
+    memcpy(&value, &frame.payload[79], sizeof(value));
+    assert(value == 7.25f);
+    assert(frame.payload[192] == 0xFDU);
+    memcpy(&value, &frame.payload[132], sizeof(value)); assert(isnan(value));
+    memcpy(&value, &frame.payload[188], sizeof(value)); assert(value == -7.75f);
+}
+
+/** @brief An unresolved opening is invalid even when its motor angle and closure are known. */
+static void test_opening_validity_is_separate_from_raw_feedback(void)
+{
+    BoardLinkFrame_t diagnostics;
+    float raw_position;
+    discard_test_faults();
+    memset(&g_arm_usb,0,sizeof(g_arm_usb));
+    g_arm_usb.session.id=1U;test_cdc.TxState=0U;usb_time_ms+=10U;
+    published_snapshot.gripper.homed=true;
+    published_snapshot.gripper.configured_travel_rad=-8.6f;
+    published_snapshot.gripper.opening=NAN;
+    published_snapshot.joint_feedback[7].valid=true;
+    published_snapshot.motor_feedback[7].valid=true;
+    published_snapshot.motor_feedback[7].angle_rad=4.0f;
+    published_snapshot.joint_feedback[7].angle_rad=4.0f;
+    ArmUsbSystem_Step();
+    diagnostics=parse_frame(in_flight,ARM_USB_DIAGNOSTICS_FRAME_BYTES);
+    assert((diagnostics.payload[14]&0x80U)==0U);
+    memcpy(&raw_position,&diagnostics.payload[79],sizeof(raw_position));
+    assert(raw_position==4.0f); /* No opening estimate must never hide valid motor feedback. */
+    published_snapshot.gripper.opening=0.5f;
+    usb_time_ms+=10U;test_cdc.TxState=0U;ArmUsbSystem_OnUsbTxComplete();ArmUsbSystem_Step();
+    diagnostics=parse_frame(in_flight,ARM_USB_DIAGNOSTICS_FRAME_BYTES);
+    assert((diagnostics.payload[14]&0x80U)!=0U);
+}
+
+/** @brief A busy USB preserves every queued group; completion drains FIFO without another sample tick. */
+static void test_tx_fifo(void)
+{
+    uint8_t saved[ARM_USB_TX_GROUP_BYTES];
+    uint32_t index;
+    float position;
+    discard_test_faults();
+    memset(&g_arm_usb,0,sizeof(g_arm_usb));
+    test_cdc.TxState=0U;usb_time_ms=1000U;
+    published_snapshot.joint_feedback[0].valid=true;
+    published_snapshot.joint_feedback[0].angle_rad=0.0f;
+    ArmUsbSystem_Step();
+    assert(g_arm_usb.tx_queue.busy && in_flight==g_arm_usb.tx_queue.in_flight);
+    memcpy(saved,in_flight,in_flight_length);
+    for(index=1U;index<=ARM_USB_TX_GROUP_COUNT+1U;++index)
+    {
+        usb_time_ms=1000U+index*10U;
+        published_snapshot.joint_feedback[0].angle_rad=(float)index;
+        ArmUsbSystem_Step();
+        assert(memcmp(saved,in_flight,in_flight_length)==0);
+    }
+    assert(g_arm_usb.tx_queue.count==ARM_USB_TX_GROUP_COUNT);
+    assert(g_arm_usb.stats.tx_overflow_count==1U);
+    for(index=1U;index<=ARM_USB_TX_GROUP_COUNT;++index)
+    {
+        test_cdc.TxState=0U;ArmUsbSystem_OnUsbTxComplete();ArmUsbSystem_Step();
+        memcpy(&position,&in_flight[8],sizeof(position));
+        assert(position==(float)index);
+    }
+    assert(g_arm_usb.tx_queue.count==0U && g_arm_usb.stats.tx_completed_count==ARM_USB_TX_GROUP_COUNT);
+    /* RX overflow clears old queued history but must not overwrite a transfer still in progress. */
+    memcpy(saved,in_flight,in_flight_length);
+    {
+        uint8_t overflow[ARM_USB_RX_RING_BYTES]={0};
+        ArmUsbSystem_OnUsbRx(overflow,sizeof(overflow));ArmUsbSystem_Step();
+        assert(g_arm_usb.tx_queue.busy && memcmp(saved,in_flight,in_flight_length)==0);
+    }
+    test_cdc.TxState=0U;ArmUsbSystem_OnUsbReset();ArmUsbSystem_Step();
+    assert(g_arm_usb.session.id==0U && g_arm_usb.tx_queue.count==0U);
+    assert(critical_depth==0U);
+}
+
+/** @brief A real USB sample delivers one fault before diagnostics, without repetition. */
+static void test_structured_fault_frame(void)
+{
+    const FaultCode_t code = UINT32_C(0x01203031);
+    BoardLinkFrame_t frame;
+    ArmFaultEvent_t ignored;
+    while (ArmFaultSystem_Take(&ignored)) {}
+    memset(&g_arm_usb, 0, sizeof(g_arm_usb));
+    g_arm_usb.session.id = 7U;
+    hUsbDeviceHS.dev_state = USBD_STATE_CONFIGURED;
+    hUsbDeviceHS.pClassData = &test_cdc;
+    test_cdc.TxState = 0U;
+    ArmFaultSystem_Report(7U, 9U, code);
+    ArmUsbSystem_Step();
+    assert(in_flight_length == ARM_USB_FAULT_FRAME_BYTES + ARM_USB_DIAGNOSTICS_FRAME_BYTES);
+    frame = parse_frame(in_flight, ARM_USB_FAULT_FRAME_BYTES);
+    assert(frame.type == ARM_USB_MESSAGE_FAULT && frame.length == ARM_USB_FAULT_BYTES);
+    assert(frame.payload[0] == 7U && frame.payload[4] == 9U && frame.payload[8] != 0U);
+    assert(frame.payload[12] == 0x31U && frame.payload[13] == 0x30U &&
+           frame.payload[14] == 0x20U && frame.payload[15] == 0x01U);
+    frame = parse_frame(in_flight + ARM_USB_FAULT_FRAME_BYTES, ARM_USB_DIAGNOSTICS_FRAME_BYTES);
+    assert(frame.type == ARM_USB_MESSAGE_DIAGNOSTICS);
+    test_cdc.TxState = 0U;
+    ArmUsbSystem_OnUsbTxComplete();
+    usb_time_ms += 10U;
+    ArmUsbSystem_Step();
+    assert(in_flight_length == ARM_USB_DIAGNOSTICS_FRAME_BYTES);
 }
 
 int main(void)
 {
     test_codecs();
+    test_structured_fault_frame();
+    memset(&g_arm_usb, 0, sizeof(g_arm_usb));
+    test_cdc.TxState = 0U;
     test_transport();
     test_owner();
+    test_formal_control();
+    test_minimal_feedback();
+    test_tx_fifo();
+    test_opening_validity_is_separate_from_raw_feedback();
     puts("USB: golden vectors, bad commands, persistent TX, fragmentation, CRC recovery, reset and overflow passed");
     return 0;
 }

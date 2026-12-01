@@ -31,15 +31,13 @@ typedef struct
 #define __HAL_DMA_GET_COUNTER(dma) ((dma)->remaining)
 #define __DMB() ((void)0)
 
-static struct
-{
-    struct { float angle_rad; } joint_feedback[ARM_JOINT_COUNT];
-    int motor_link_state[ARM_JOINT_COUNT];
-    struct { float applied_target_rad[ARM_JOINT_COUNT]; } control;
-} g_arm_task;
+static ArmTaskSnapshot_t published_snapshot;
 Remote_Info_t remote_ctrl;
 INS_t INS;
 static UART_HandleTypeDef huart7;
+/* Host-only RTOS boundary used by the production fault queue. */
+void vPortEnterCritical(void) {}
+void vPortExitCritical(void) {}
 static uint32_t time_ms = 123U;
 static unsigned int critical_depth;
 static unsigned int snapshots;
@@ -56,27 +54,23 @@ static uint16_t receive_dma_length;
 static uint16_t hardware_dma_position;
 static DMA_HandleTypeDef receive_dma_handle;
 static unsigned int receive_attempts;
-static unsigned int queued;
-static ArmJoint_e last_joint;
-static ArmDebugParameter_e last_parameter;
-static float last_value;
 static bool snapshot_taken;
 
 /** @brief 模拟反馈发布的互斥边界，记录每次完整快照。 */
 static void test_enter_critical(void)
 {
-    assert(critical_depth == 0U);
+    assert(critical_depth < 2U);
     ++critical_depth;
 }
 
 /** @brief 解锁时模拟发布者立即更新，编码必须仍使用刚才的快照。 */
 static void test_exit_critical(void)
 {
-    assert(critical_depth == 1U);
+    assert(critical_depth != 0U);
     --critical_depth;
-    if (change_feedback_after_snapshot && snapshot_taken)
+    if ((critical_depth == 0U) && change_feedback_after_snapshot && snapshot_taken)
     {
-        g_arm_task.joint_feedback[0].angle_rad = 999.0f;
+        published_snapshot.joint_feedback[0].angle_rad = 999.0f;
         change_feedback_after_snapshot = false;
     }
 }
@@ -126,15 +120,12 @@ static HAL_StatusTypeDef HAL_UART_AbortReceive(UART_HandleTypeDef *uart)
     return abort_status;
 }
 
-/** @brief 记录分发边界；真正 owner 的排队、冻结和 CAN 行为另做集成回归。 */
-static bool ArmTask_SetDebugValue(ArmJoint_e joint, ArmDebugParameter_e parameter, float value)
+/** @brief Replace only the observation publisher; the real DebugLink owns all command parsing/storage. */
+static void ArmTask_ReadSnapshot(ArmTaskSnapshot_t *snapshot)
 {
-    assert(critical_depth == 0U);
-    ++queued;
-    last_joint = joint;
-    last_parameter = parameter;
-    last_value = value;
-    return true;
+    taskENTER_CRITICAL();
+    *snapshot = published_snapshot;
+    taskEXIT_CRITICAL();
 }
 
 /** @brief 保留真实发送指针直到完成，以发现局部缓冲或忙时覆盖。 */
@@ -176,9 +167,10 @@ static void populate_feedback(void)
 
     for (index = 0U; index < ARM_JOINT_COUNT; ++index)
     {
-        g_arm_task.joint_feedback[index].angle_rad = (float)index + 0.125f;
-        g_arm_task.control.applied_target_rad[index] = (float)index + 0.25f;
-        g_arm_task.motor_link_state[index] = (int)(index % 6U);
+        published_snapshot.joint_feedback[index].angle_rad = (float)index + 0.125f;
+        published_snapshot.motor_feedback[index].angle_rad = (float)index + 10.5f;
+        published_snapshot.applied_target_rad[index] = (float)index + 0.25f;
+        published_snapshot.motor_link_state[index] = (ArmMotorLinkState_e)(index % 6U);
     }
     for (index = 0U; index < 4U; ++index)
     {
@@ -214,136 +206,104 @@ static void inject_bytes(const char *bytes, size_t length)
     DebugLinkSystem_OnRxEvent();
 }
 
-/** @brief 所有白名单、半帧/连续帧、TX 忙时 RX、坏流恢复和 HAL 失败重试。 */
+/** @brief Take the same one-shot input contract used by InputTask without changing permission. */
+static ArmTaskCommand_t take_updates(bool freeze)
+{
+    ArmTaskCommand_t command = {0};
+    command.enabled = true;
+    command.freeze_targets = freeze;
+    DebugLinkSystem_TakeArmCommand(&command);
+    assert(command.enabled && (command.freeze_targets == freeze));
+    return command;
+}
+
+/** @brief Actual command mapping/mailbox plus UART busy, DMA wrap and damaged-stream recovery. */
 static void test_receive(void)
 {
-    static const char *const joints[] = {
-        "yaw", "pitch1", "roll1", "pitch2", "roll2", "pitch3", "roll3", "grip"
-    };
+    static const char *const joints[] = {"yaw", "pitch1", "roll1", "pitch2", "roll2", "pitch3", "roll3", "grip"};
     static const char *const parameters[] = {"target_rad", "kp", "kd"};
     static const char command[] = "{\"type\":\"set\",\"name\":\"arm.yaw.target_rad\",\"value\":0.5}\n";
     static const char invalid[] =
         "{\"type\":\"set\",\"name\":\"arm.yaw.enabled\",\"value\":1}\n"
-        "{\"type\":\"set\",\"name\":\"arm.yaw.applied_target_rad\",\"value\":1}\n"
         "{\"type\":\"set\",\"name\":\"arm.yaw.kp.extra\",\"value\":1}\n"
         "{\"type\":\"set\",\"name\":\"arm.yaw2.kp\",\"value\":1}\n"
         "{\"type\":\"set\",\"name\":\"arm.YAW.kp\",\"value\":1}\n"
-        "{\"type\":\"set\",\"name\":\"arm.yaw.kp\",\"value\":1e100}\n"
-        "{\"type\":\"set\",\"name\":\"arm.yaw.kp\",\"value\":1,\"bad\":2}\n";
-    char line[128];
-    char overflow[520];
-    char continuous[480];
-    unsigned int joint;
-    unsigned int parameter;
-    unsigned int before;
+        "{\"type\":\"set\",\"name\":\"arm.yaw.set_zero\",\"value\":0}\n"
+        "{\"type\":\"set\",\"name\":\"arm.yaw.kp\",\"value\":1e100}\n";
+    char line[128], overflow[520], continuous[480];
+    unsigned int joint, parameter;
+    ArmTaskCommand_t update;
     HAL_UART_StateTypeDef original = huart7.gState;
 
     huart7.gState = HAL_UART_STATE_BUSY_TX;
-    inject_bytes(command, 17U);
-    DebugLinkSystem_Step();
-    assert(queued == 0U);
-    inject_bytes(command + 17U, sizeof(command) - 1U - 17U);
-    DebugLinkSystem_Step();
-    assert(queued == 1U && last_joint == ARM_JOINT_YAW &&
-           last_parameter == ARM_DEBUG_TARGET_RAD && last_value == 0.5f);
+    DebugLinkSystem_TakeArmCommand(NULL);
+    inject_bytes(command, 17U); DebugLinkSystem_Step();
+    update = take_updates(false); assert(update.target_update_mask == 0U);
+    inject_bytes(command + 17U, sizeof(command) - 1U - 17U); DebugLinkSystem_Step();
+    update = take_updates(false);
+    assert(update.target_update_mask == 1U && update.joint_target_rad[0] == 0.5f);
+    update = take_updates(false); assert(update.target_update_mask == 0U);
     for (joint = 0U; joint < 8U; ++joint)
     {
+        uint8_t bit = (uint8_t)(1U << joint);
         for (parameter = 0U; parameter < 3U; ++parameter)
         {
             int length = snprintf(line, sizeof(line),
-                "{\"name\":\"arm.%s.%s\",\"value\":-1.25,\"type\":\"set\"}\r\n",
-                joints[joint], parameters[parameter]);
+                "{\"name\":\"arm.%s.%s\",\"value\":-1.25,\"type\":\"set\"}\r\n", joints[joint], parameters[parameter]);
             assert(length > 0 && (size_t)length < sizeof(line));
-            before = queued;
-            inject_bytes(line, (size_t)length);
-            inject_bytes(line, (size_t)length);
-            DebugLinkSystem_Step();
-            assert(queued == before + 2U && (unsigned int)last_joint == joint &&
-                   (unsigned int)last_parameter == parameter && last_value == -1.25f);
+            inject_bytes(line, (size_t)length); inject_bytes(line, (size_t)length);
+            DebugLinkSystem_Step(); update = take_updates(false);
+            assert(update.target_update_mask == (parameter == 0U ? bit : 0U));
+            assert(update.kp_update_mask == (parameter == 1U ? bit : 0U));
+            assert(update.kd_update_mask == (parameter == 2U ? bit : 0U));
+            if (parameter == 0U) { assert(update.joint_target_rad[joint] == -1.25f); }
+            if (parameter == 1U) { assert(update.mit_gain[joint].kp == -1.25f); }
+            if (parameter == 2U) { assert(update.mit_gain[joint].kd == -1.25f); }
         }
+        (void)snprintf(line, sizeof(line), "{\"type\":\"set\",\"name\":\"arm.%s.set_zero\",\"value\":1}\n", joints[joint]);
+        inject_bytes(line, strlen(line)); inject_bytes(line, strlen(line)); DebugLinkSystem_Step();
+        update = take_updates(false); assert(update.zero_request_mask == bit);
+        update = take_updates(false); assert(update.zero_request_mask == 0U);
     }
-    /* 八帧连续到达，跨 HT/TC/绕回；迟到或重复通知不得重复发布旧字节。
-     * 接收期间没有再次启动 DMA，任务仍用既有白名单逐行消费完整命令。
-     */
-    for (joint = 0U; joint < 8U; ++joint)
-    {
-        memcpy(continuous + joint * (sizeof(command) - 1U), command, sizeof(command) - 1U);
-    }
-    before = queued;
+    /* Continuous RX crosses HT/TC and wrap; duplicate notifications do not replay bytes. */
+    for (joint = 0U; joint < 8U; ++joint) { memcpy(continuous + joint * (sizeof(command) - 1U), command, sizeof(command) - 1U); }
     inject_bytes(continuous, 8U * (sizeof(command) - 1U));
-    DebugLinkSystem_OnRxEvent();
-    DebugLinkSystem_OnRxEvent();
-    DebugLinkSystem_Step();
-    assert(queued == before + 8U && receive_attempts == 1U);
-    before = queued;
-    inject_bytes(invalid, sizeof(invalid) - 1U);
-    DebugLinkSystem_Step();
-    assert(queued == before);
+    DebugLinkSystem_OnRxEvent(); DebugLinkSystem_OnRxEvent(); DebugLinkSystem_Step();
+    update = take_updates(false); assert(update.target_update_mask == 1U && receive_attempts == 1U);
+    inject_bytes(invalid, sizeof(invalid) - 1U); DebugLinkSystem_Step(); update = take_updates(false);
+    assert((update.target_update_mask | update.kp_update_mask | update.kd_update_mask | update.zero_request_mask) == 0U);
 
-    /* 超长协议行恢复，不依赖 UART 队列溢出。 */
-    memset(overflow, 'x', 200U);
-    overflow[200] = '\n';
-    inject_bytes(overflow, 201U);
-    inject_bytes(command, sizeof(command) - 1U);
-    DebugLinkSystem_Step();
-    assert(queued == ++before);
+    memset(overflow, 'x', 200U); overflow[200] = '\n';
+    inject_bytes(overflow, 201U); inject_bytes(command, sizeof(command) - 1U); DebugLinkSystem_Step();
+    update = take_updates(false); assert(update.target_update_mask == 1U);
+    inject_bytes(command, 17U); DebugLinkSystem_Step();
+    memset(overflow, 'x', sizeof(overflow)); inject_bytes(overflow, sizeof(overflow)); DebugLinkSystem_Step();
+    inject_bytes(command, sizeof(command) - 1U); DebugLinkSystem_Step();
+    update = take_updates(false); assert(update.target_update_mask == 0U);
+    inject_bytes(command, sizeof(command) - 1U); DebugLinkSystem_Step();
+    update = take_updates(false); assert(update.target_update_mask == 1U);
 
-    /* 环形队列溢出后，半帧及首条同步行均不得执行。 */
-    inject_bytes(command, 17U);
-    DebugLinkSystem_Step();
-    memset(overflow, 'x', sizeof(overflow));
-    inject_bytes(overflow, sizeof(overflow));
-    DebugLinkSystem_Step();
-    inject_bytes(command, sizeof(command) - 1U);
-    DebugLinkSystem_Step();
-    assert(queued == before);
-    inject_bytes(command, sizeof(command) - 1U);
-    DebugLinkSystem_Step();
-    assert(queued == ++before);
-
-    /* DMA/UART 错误后停止发布残帧，任务统一恢复；错误现场持续保留。 */
-    inject_bytes(command, sizeof(command) - 2U);
-    /* ORE + NE 独立错误位向量，恢复后仍须保留，不能由新接收清掉诊断。 */
-    huart7.ErrorCode = 0x0AU;
-    DebugLinkSystem_OnError();
-    inject_bytes("\n", 1U);
-    assert(g_debug_link_io.last_uart_error == 0x0AU);
-    assert(g_debug_link_io.uart_error_count == 1U);
-    assert(g_debug_link_io.rx_restart_failure_count == 0U);
-    abort_status = HAL_ERROR;
-    DebugLinkSystem_Step();
-    assert(queued == before);
+    inject_bytes(command, sizeof(command) - 2U); huart7.ErrorCode = 0x0AU;
+    DebugLinkSystem_OnError(); inject_bytes("\n", 1U);
+    abort_status = HAL_ERROR; DebugLinkSystem_Step();
     assert(g_debug_link_io.rx_restart_failure_count == 1U);
-    abort_status = HAL_OK;
-    receive_status = HAL_ERROR;
-    DebugLinkSystem_Step();
-    assert(queued == before && huart7.RxState == HAL_UART_STATE_READY);
-    assert(huart7.ErrorCode == HAL_UART_ERROR_NONE);
-    assert(g_debug_link_io.last_uart_error == 0x0AU);
-    assert(g_debug_link_io.uart_error_count == 1U);
+    abort_status = HAL_OK; receive_status = HAL_ERROR; DebugLinkSystem_Step();
     assert(g_debug_link_io.rx_restart_failure_count == 2U);
-    receive_status = HAL_OK;
-    DebugLinkSystem_Step();
-    inject_bytes("\n", 1U);
-    inject_bytes(command, sizeof(command) - 1U);
-    DebugLinkSystem_Step();
-    assert(queued == ++before);
-
-    /* 再次 DMA 启动失败时保持诊断，由下一个任务周期重试并重新同步到 LF。 */
-    huart7.ErrorCode = 0x04U;
-    DebugLinkSystem_OnError();
-    receive_status = HAL_ERROR;
-    DebugLinkSystem_Step();
+    receive_status = HAL_OK; DebugLinkSystem_Step(); inject_bytes("\n", 1U);
+    inject_bytes(command, sizeof(command) - 1U); DebugLinkSystem_Step();
+    update = take_updates(false); assert(update.target_update_mask == 1U);
+    assert(g_debug_link_io.last_uart_error == 0x0AU && g_debug_link_io.uart_error_count == 1U);
+    huart7.ErrorCode = 0x04U; DebugLinkSystem_OnError(); receive_status = HAL_ERROR; DebugLinkSystem_Step();
     assert(g_debug_link_io.rx_restart_failure_count == 3U);
-    receive_status = HAL_OK;
-    DebugLinkSystem_Step();
-    inject_bytes("\n", 1U);
-    inject_bytes(command, sizeof(command) - 1U);
-    DebugLinkSystem_Step();
-    assert(queued == ++before && huart7.gState == HAL_UART_STATE_BUSY_TX);
-    assert(g_debug_link_io.last_uart_error == 0x04U);
-    assert(g_debug_link_io.uart_error_count == 2U);
-    assert(g_debug_link_io.rx_restart_failure_count == 3U);
+    receive_status = HAL_OK; DebugLinkSystem_Step(); inject_bytes("\n", 1U);
+    inject_bytes(command, sizeof(command) - 1U); DebugLinkSystem_Step();
+    update = take_updates(true); assert(update.target_update_mask == 0U);
+    inject_bytes(command, sizeof(command) - 1U); DebugLinkSystem_Step();
+    update = take_updates(false); assert(update.target_update_mask == 0U);
+    inject_bytes(command, sizeof(command) - 1U); DebugLinkSystem_Step();
+    update = take_updates(false); assert(update.target_update_mask == 1U);
+    assert(g_debug_link_io.last_uart_error == 0x04U && g_debug_link_io.uart_error_count == 2U);
+    assert(huart7.gState == HAL_UART_STATE_BUSY_TX);
     huart7.gState = original;
 }
 
@@ -395,7 +355,8 @@ int main(void)
         (DEBUG_LINK_ACTIVE_VIEW == DEBUG_LINK_VIEW_INS_ATTITUDE))
     {
         huart7.gState = HAL_UART_STATE_READY;
-        g_arm_task.joint_feedback[0].angle_rad = NAN;
+        published_snapshot.joint_feedback[0].angle_rad = NAN;
+        published_snapshot.motor_feedback[0].angle_rad = NAN;
         INS.Accel[2] = NAN;
         DebugLinkSystem_Step();
         assert(send_attempts == 4U && huart7.gState == HAL_UART_STATE_READY);

@@ -87,7 +87,6 @@ virtualFolder:
         - path: ../Shared/Devices/DM_Motor/DM_Motor.c
         - path: ../Shared/Devices/RS05_Motor/RS05_Motor.c
         - path: ../Shared/Devices/QD4310_Motor/QD4310_Motor.c
-        - path: ../Shared/Devices/PC_Comm/PC_Comm.c
       folders: []
     - name: Algorithm
       files:
@@ -122,7 +121,10 @@ virtualFolder:
           folders: []
     - name: APP
       files:
+        - path: User/Algorithm/Arm/arm_gripper.c
+        - path: User/Algorithm/Arm/arm_gravity_compensation.c
         - path: User/APP/arm_task.c
+        - path: User/APP/arm_fault_system.c
         - path: User/APP/arm_usb_system.c
         - path: User/APP/input_task.c
         - path: User/APP/board_link_system.c
@@ -137,7 +139,7 @@ virtualFolder:
         - path: ../Shared/Protocol/DebugLink/debug_link_protocol.c
         - path: ../Shared/Protocol/BoardLink/board_link_protocol.c
         - path: ../Shared/Protocol/BoardLink/board_link_payload.c
-        - path: ../Shared/Protocol/ArmUsb/arm_usb_protocol.c
+        - path: ../Shared/Protocol/ArmUsb/arm_usb_messages.c
       folders: []
     - name: bsp
       files:
@@ -179,6 +181,7 @@ targets:
         - ../Shared/Drivers/CMSIS/RTOS2/Include
         - ../Shared/ThirdParty/FreeRTOS/ARM_CM4F_AC6
         - User/APP
+        - User/Algorithm/Arm
         - User/Bsp
         - ../Shared/Bsp
         - ../Shared/Devices/DM_Motor
@@ -190,11 +193,11 @@ targets:
         - USB_DEVICE/Target
         - ../Shared/Middlewares/ST/STM32_USB_Device_Library/Core/Inc
         - ../Shared/Middlewares/ST/STM32_USB_Device_Library/Class/CDC/Inc
-        - ../Shared/Devices/PC_Comm
         - ../Shared/Protocol/DbgDisp
         - ../Shared/Protocol/DebugLink
         - ../Shared/Protocol/BoardLink
         - ../Shared/Protocol/ArmUsb
+        - ../Shared/Protocol/Fault
         - .cmsis/include
         - MDK-ARM/RTE/_CtrlBoard-H7_IMU
       libList: []
