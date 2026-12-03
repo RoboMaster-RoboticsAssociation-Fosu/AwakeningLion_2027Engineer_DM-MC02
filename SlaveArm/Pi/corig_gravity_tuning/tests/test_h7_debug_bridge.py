@@ -78,7 +78,11 @@ class DebugBridgeTests(unittest.TestCase):
                         mode = int(fields[-1]) if fields[2] == wire.ACTIONS['torque_mode'] else 0
                         torque = struct.pack('<IIBB24f', stamp, fields[0], mode, 255,
                                              *([1.0] * 8 + [2.0] * 8 + [3.0] * 8))
-                        packet = struct.pack('<2sBBHH', b'\xa5\x5a', 1, wire.TORQUE, len(torque), sequence) + torque
+                        kind = wire.SELECTED_TORQUE if mode >= 16 else wire.TORQUE
+                        packet = struct.pack('<2sBBHH', b'\xa5\x5a', 1, kind, len(torque), sequence) + torque
+                        os.write(master, packet + struct.pack('<H', wire.crc16(packet)))
+                        terms = struct.pack('<IIB16f', stamp, fields[0], 255, *([.25]*8 + [-.125]*8))
+                        packet = struct.pack('<2sBBHH', b'\xa5\x5a', 1, wire.DYNAMICS, len(terms), sequence) + terms
                         os.write(master, packet + struct.pack('<H', wire.crc16(packet)))
                     fault = device.pop('fault', None)
                     if fault is not None:
@@ -216,6 +220,12 @@ class DebugBridgeTests(unittest.TestCase):
                 self.assertEqual(observed['time_ms'], mode['feedback']['time_ms'])
                 self.assertEqual(observed['output_nm'], [3.0] * 8)
                 self.assertTrue(any(item[2] == 10 and item[-1] == 2.0 for item in commands))
+                for mask in range(16):
+                    observation = exchange(send(21+mask, 'torque_mode', mode=16+mask), lambda status:
+                        ((status.get('feedback') or {}).get('torque') or {}).get('mode') == 16+mask)
+                    terms = observation['feedback']['torque']
+                    self.assertEqual(terms['friction_nm'], [.25]*8)
+                    self.assertEqual(terms['inertia_nm'], [-.125]*8)
                 device.update(flags=3, links=[2]+[4]*7, errors=[1]+[0]*7, sampling=False)
                 first=len(commands);client.close();client=None;time.sleep(.15)
                 self.assertTrue(any(x[2]==1 for x in commands[first:]))

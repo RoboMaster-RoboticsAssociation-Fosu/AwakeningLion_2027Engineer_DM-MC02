@@ -358,8 +358,8 @@ static void test_minimal_feedback(void)
     g_arm_usb.session.id = 1U;
     test_cdc.TxState = 0U;
     ArmUsbSystem_Step();
-    assert(in_flight_length == ARM_USB_TORQUE_FRAME_BYTES + ARM_USB_DIAGNOSTICS_FRAME_BYTES);
-    frame = parse_frame(in_flight + ARM_USB_TORQUE_FRAME_BYTES, ARM_USB_DIAGNOSTICS_FRAME_BYTES);
+    assert(in_flight_length == ARM_USB_TORQUE_FRAME_BYTES + ARM_USB_DYNAMICS_FRAME_BYTES + ARM_USB_DIAGNOSTICS_FRAME_BYTES);
+    frame = parse_frame(in_flight + ARM_USB_TORQUE_FRAME_BYTES + ARM_USB_DYNAMICS_FRAME_BYTES, ARM_USB_DIAGNOSTICS_FRAME_BYTES);
     assert(frame.type == ARM_USB_MESSAGE_DIAGNOSTICS && frame.length == ARM_USB_DIAGNOSTICS_BYTES);
     for (joint = 0U; joint < 8U; ++joint)
     {
@@ -390,13 +390,13 @@ static void test_opening_validity_is_separate_from_raw_feedback(void)
     published_snapshot.motor_feedback[7].angle_rad=4.0f;
     published_snapshot.joint_feedback[7].angle_rad=4.0f;
     ArmUsbSystem_Step();
-    diagnostics=parse_frame(in_flight + ARM_USB_TORQUE_FRAME_BYTES,ARM_USB_DIAGNOSTICS_FRAME_BYTES);
+    diagnostics=parse_frame(in_flight + ARM_USB_TORQUE_FRAME_BYTES + ARM_USB_DYNAMICS_FRAME_BYTES,ARM_USB_DIAGNOSTICS_FRAME_BYTES);
     assert((diagnostics.payload[14]&0x80U)==0U);
     memcpy(&raw_position,&diagnostics.payload[79],sizeof(raw_position));
     assert(raw_position==4.0f); /* No opening estimate must never hide valid motor feedback. */
     published_snapshot.gripper.opening=0.5f;
     usb_time_ms+=10U;test_cdc.TxState=0U;ArmUsbSystem_OnUsbTxComplete();ArmUsbSystem_Step();
-    diagnostics=parse_frame(in_flight + ARM_USB_TORQUE_FRAME_BYTES,ARM_USB_DIAGNOSTICS_FRAME_BYTES);
+    diagnostics=parse_frame(in_flight + ARM_USB_TORQUE_FRAME_BYTES + ARM_USB_DYNAMICS_FRAME_BYTES,ARM_USB_DIAGNOSTICS_FRAME_BYTES);
     assert((diagnostics.payload[14]&0x80U)!=0U);
 }
 
@@ -464,14 +464,16 @@ static void test_structured_fault_frame(void)
            frame.payload[14] == 0x20U && frame.payload[15] == 0x01U);
     frame = parse_frame(in_flight + ARM_USB_FAULT_FRAME_BYTES, ARM_USB_TORQUE_FRAME_BYTES);
     assert(frame.type == ARM_USB_MESSAGE_TORQUE && frame.payload[4] == 7U);
-    frame = parse_frame(in_flight + ARM_USB_FAULT_FRAME_BYTES + ARM_USB_TORQUE_FRAME_BYTES,
+    frame = parse_frame(in_flight + ARM_USB_FAULT_FRAME_BYTES + ARM_USB_TORQUE_FRAME_BYTES, ARM_USB_DYNAMICS_FRAME_BYTES);
+    assert(frame.type == ARM_USB_MESSAGE_DYNAMICS && frame.payload[4] == 7U);
+    frame = parse_frame(in_flight + ARM_USB_FAULT_FRAME_BYTES + ARM_USB_TORQUE_FRAME_BYTES + ARM_USB_DYNAMICS_FRAME_BYTES,
                         ARM_USB_DIAGNOSTICS_FRAME_BYTES);
     assert(frame.type == ARM_USB_MESSAGE_DIAGNOSTICS);
     test_cdc.TxState = 0U;
     ArmUsbSystem_OnUsbTxComplete();
     usb_time_ms += 10U;
     ArmUsbSystem_Step();
-    assert(in_flight_length == ARM_USB_TORQUE_FRAME_BYTES + ARM_USB_DIAGNOSTICS_FRAME_BYTES);
+    assert(in_flight_length == ARM_USB_TORQUE_FRAME_BYTES + ARM_USB_DYNAMICS_FRAME_BYTES + ARM_USB_DIAGNOSTICS_FRAME_BYTES);
 }
 
 int main(void)

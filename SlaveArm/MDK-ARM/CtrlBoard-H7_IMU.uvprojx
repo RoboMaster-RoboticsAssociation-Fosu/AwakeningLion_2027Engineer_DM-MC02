@@ -1899,9 +1899,9 @@
               <FilePath>..\User\Algorithm\Arm\arm_gripper.c</FilePath>
             </File>
             <File>
-              <FileName>arm_gravity_compensation.c</FileName>
+              <FileName>arm_dynamics_compensation.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\User\Algorithm\Arm\arm_gravity_compensation.c</FilePath>
+              <FilePath>..\User\Algorithm\Arm\arm_dynamics_compensation.c</FilePath>
             </File>
             <File>
               <FileName>arm_task.c</FileName>

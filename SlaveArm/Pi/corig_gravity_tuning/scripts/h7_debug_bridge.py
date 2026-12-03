@@ -19,7 +19,7 @@ from pathlib import Path
 from threading import Lock
 
 from h7_protocol import (
-                              Parser, DIAGNOSTICS, FAULT, TORQUE, decode_fault, decode_diagnostics,
+                              Parser, DIAGNOSTICS, FAULT, TORQUE, SELECTED_TORQUE, DYNAMICS, decode_dynamics, decode_fault, decode_diagnostics,
                               decode_torque, encode_control, encode_remote, json_values)
 from h7_web_remote import WebRemoteState, RemoteWebServer
 
@@ -154,6 +154,7 @@ class DebugBridge:
         self.wire_map = {}
         self.pending_faults = deque(maxlen=16)
         self.pending_torque = None
+        self.pending_dynamics = None
         self.last_fault_id = None
         self.wire_rejection = None
         self.stillness = JointStillness()
@@ -215,7 +216,10 @@ class DebugBridge:
         required = []
         if action == 'torque_mode':
             mode = request.get('mode')
-            if type(mode) is not int or mode not in (0, 1, 2) or 'torque' not in feedback:
+            observation = feedback.get('torque') or {}
+            custom_supported = 'friction_nm' in observation and 'inertia_nm' in observation
+            if (type(mode) is not int or not observation or
+                    (mode not in (0, 1, 2) and not (16 <= mode <= 31 and custom_supported))):
                 raise ValueError('H7 重补观测接口未就绪或模式无效')
             command = {'action': action, 'value': mode}
             required = range(8)
@@ -475,8 +479,11 @@ class DebugBridge:
             except BlockingIOError:
                 data = b''
             for kind, sequence, payload in self.parser.feed(data):
-                if kind == TORQUE:
-                    self.pending_torque = decode_torque(payload)
+                if kind == DYNAMICS:
+                    self.pending_dynamics = decode_dynamics(payload)
+                    continue
+                if kind in (TORQUE, SELECTED_TORQUE):
+                    self.pending_torque = decode_torque(payload, selected=kind == SELECTED_TORQUE)
                     continue
                 if kind == FAULT:
                     event = decode_fault(payload)
@@ -494,7 +501,11 @@ class DebugBridge:
                     stamp = feedback['time_ms']
                     observation = self.pending_torque
                     self.pending_torque = None
+                    dynamics = self.pending_dynamics
+                    self.pending_dynamics = None
                     if observation and observation['session'] == self.session and observation['time_ms'] == stamp:
+                        if dynamics and dynamics[0] == (self.session, stamp, observation['valid_mask']):
+                            observation.update(dynamics[1])
                         feedback['torque'] = observation
                     if self.device_stamp is not None:
                         elapsed = (stamp - self.device_stamp) & 0xffffffff

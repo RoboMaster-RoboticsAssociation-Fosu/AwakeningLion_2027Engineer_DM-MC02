@@ -165,7 +165,8 @@ bool ArmUsbMessages_DecodeControl(const BoardLinkFrame_t *frame, ArmUsbControl_t
     }
     else if (decoded.target_mask != 0U) { return false; }
     if (decoded.action == ARM_USB_CONTROL_TORQUE_MODE &&
-        decoded.value != 0.0f && decoded.value != 1.0f && decoded.value != 2.0f) { return false; }
+        decoded.value != 0.0f && decoded.value != 1.0f && decoded.value != 2.0f &&
+        !(decoded.value >= 16.0f && decoded.value <= 31.0f && decoded.value == (float)(uint8_t)decoded.value)) { return false; }
     *control = decoded;
     return true;
 }
@@ -219,7 +220,7 @@ size_t ArmUsbMessages_EncodeTorque(uint32_t stamp, uint32_t session, uint8_t mod
                                   uint16_t sequence, uint8_t *output, size_t capacity)
 {
     uint8_t payload[ARM_USB_TORQUE_BYTES];
-    if (session == 0U || mode > 2U || gravity == NULL || closed == NULL || total == NULL) { return 0U; }
+    if (session == 0U || (mode > 2U && (mode < 16U || mode > 31U)) || gravity == NULL || closed == NULL || total == NULL) { return 0U; }
     arm_usb_write_u32(&payload[0], stamp);
     arm_usb_write_u32(&payload[4], session);
     payload[8] = mode;
@@ -233,7 +234,26 @@ size_t ArmUsbMessages_EncodeTorque(uint32_t stamp, uint32_t session, uint8_t mod
         arm_usb_write_float(&payload[42U + joint * 4U], available ? closed[joint] : NAN);
         arm_usb_write_float(&payload[74U + joint * 4U], available ? total[joint] : NAN);
     }
-    return BoardLinkProtocol_Encode(ARM_USB_MESSAGE_TORQUE, sequence, payload, sizeof(payload), output, capacity);
+    return BoardLinkProtocol_Encode(mode <= 2U ? ARM_USB_MESSAGE_TORQUE : ARM_USB_MESSAGE_SELECTED_TORQUE, sequence, payload, sizeof(payload), output, capacity);
+}
+
+size_t ArmUsbMessages_EncodeDynamics(uint32_t stamp, uint32_t session, uint8_t valid,
+                                     const float friction[8], const float inertia[8], uint16_t sequence,
+                                     uint8_t *output, size_t capacity)
+{
+    uint8_t payload[ARM_USB_DYNAMICS_BYTES];
+    if (session == 0U || friction == NULL || inertia == NULL) { return 0U; }
+    arm_usb_write_u32(payload, stamp);
+    arm_usb_write_u32(payload + 4U, session);
+    payload[8] = valid;
+    for (uint32_t i = 0U; i < ARM_USB_JOINT_COUNT; ++i)
+    {
+        bool available = (valid & (uint8_t)(1U << i)) != 0U;
+        if (available && (!isfinite(friction[i]) || !isfinite(inertia[i]))) { return 0U; }
+        arm_usb_write_float(payload + 9U + i * 4U, available ? friction[i] : NAN);
+        arm_usb_write_float(payload + 41U + i * 4U, available ? inertia[i] : NAN);
+    }
+    return BoardLinkProtocol_Encode(ARM_USB_MESSAGE_DYNAMICS, sequence, payload, sizeof(payload), output, capacity);
 }
 
 size_t ArmUsbMessages_EncodeFault(uint32_t session, uint32_t request_id, uint32_t event_id,

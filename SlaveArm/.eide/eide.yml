@@ -122,7 +122,7 @@ virtualFolder:
     - name: APP
       files:
         - path: User/Algorithm/Arm/arm_gripper.c
-        - path: User/Algorithm/Arm/arm_gravity_compensation.c
+        - path: User/Algorithm/Arm/arm_dynamics_compensation.c
         - path: User/APP/arm_task.c
         - path: User/APP/arm_fault_system.c
         - path: User/APP/arm_usb_system.c

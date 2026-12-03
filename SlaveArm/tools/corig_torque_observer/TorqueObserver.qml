@@ -12,12 +12,31 @@ Rectangle {
     readonly property var state: bridge.state && bridge.state.state ? (bridge.state.state.script_state || {}) : ({})
     readonly property var sample: state.sample || null
     readonly property var names: ["Yaw", "Pitch1", "Roll1", "Pitch2", "Roll2", "Pitch3", "Roll3", "夹爪驱动"]
-    readonly property var modes: ["闭环 + 重补", "仅闭环", "仅重补"]
-    readonly property var torqueFields: ["gravity_nm", "closed_loop_nm", "output_nm"]
+    readonly property var sources: ["闭环", "重力", "摩擦", "惯量"]
+    property int selection: 15
+    // The operator's draft belongs to the panel. Telemetry updates only the reported combination.
+    readonly property string applyReason: {
+        if (state.pending != null) return "等待 H7 回执"
+        if (sample && !sample.selectable) return "当前 H7 / Pi 遥测版本不支持独立下发"
+        if (state.passive) return "只读观测中，断开后连接试验通道可下发"
+        if (!state.connected) return "连接试验通道后可下发"
+        if (!sample) return "等待新鲜 H7 遥测"
+        if (!sample.enabled) return "SW2 已失能"
+        return selection === sample.sources ? "与 H7 当前组合一致" : ""
+    }
+    function sourceName(mask) {
+        var names = []
+        for (var i = 0; i < 4; i++) if (mask & (1 << i)) names.push(sources[i])
+        return names.length ? names.join(" + ") : "全部关闭"
+    }
+    function applySelection(supported) {
+        bridge.action("set_sources", {mask: selection, supported: supported})
+    }
+    readonly property var torqueFields: ["closed_loop_nm", "gravity_nm", "friction_nm", "inertia_nm", "output_nm", "measured_nm"]
     readonly property var angleFields: ["target_rad", "actual_rad"]
-    readonly property var torqueLabels: ["重补力矩", "闭环力矩", "总输出力矩"]
+    readonly property var torqueLabels: ["闭环", "重力", "摩擦", "惯量", "总输出", "实测"]
     readonly property var angleLabels: ["目标角", "实测角"]
-    readonly property var torqueColors: ["#69d7c7", "#fbad73", "#eee9ab"]
+    readonly property var torqueColors: ["#79aafd", "#69d7c7", "#fbad73", "#e39cdb", "#eee9ab", "#f2f5fa"]
     readonly property var angleColors: ["#b399fa", "#7ebcff"]
     property var history: []
     property int revision: 0
@@ -58,6 +77,8 @@ Rectangle {
         color: "#18222d"
         border.color: "#344553"
         radius: 5
+        property int visibleFields: (1 << fields.length) - 1
+        onVisibleFieldsChanged: canvas.requestPaint()
         onSelectedAxisChanged: canvas.requestPaint()
         onUpdatesChanged: canvas.requestPaint()
         onWindowSecondsChanged: canvas.requestPaint()
@@ -72,14 +93,15 @@ Rectangle {
                 Item { Layout.fillWidth: true }
                 Repeater {
                     model: plot.labels
-                    delegate: RowLayout {
+                    delegate: ToolButton {
                         required property int index
                         required property string modelData
-                        Rectangle { width: 13; height: 3; color: plot.colors[index] }
-                        Readout {
-                            text: modelData + "  " + root.display(root.sample ?
-                                root.sample[plot.fields[index]][plot.selectedAxis] : null)
-                        }
+                        text: modelData + "  " + root.display(root.sample ?
+                            root.sample[plot.fields[index]][plot.selectedAxis] : null)
+                        palette.buttonText: plot.visibleFields & (1 << index) ? plot.colors[index] : "#74818a"
+                        onClicked: plot.visibleFields ^= (1 << index)
+                        ToolTip.visible: hovered
+                        ToolTip.text: "显示或隐藏" + modelData + "曲线"
                     }
                 }
             }
@@ -102,6 +124,7 @@ Rectangle {
                     var low = Infinity, high = -Infinity
                     for (var i = 0; i < visible.length; ++i) {
                         for (var j = 0; j < plot.fields.length; ++j) {
+                            if (!(plot.visibleFields & (1 << j))) continue
                             var val = visible[i][plot.fields[j]][plot.selectedAxis]
                             if (typeof val === "number") { low = Math.min(low, val); high = Math.max(high, val) }
                         }
@@ -130,12 +153,13 @@ Rectangle {
                         return
                     }
                     for (i = 1; i < visible.length; ++i) {
-                        if (visible[i].mode === visible[i - 1].mode) continue
+                        if (visible[i].sources === visible[i - 1].sources) continue
                         x = left + (visible[i].time - begin) * (right - left) / plot.windowSeconds
                         ctx.strokeStyle = "#8292a1"
                         ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke()
                     }
                     for (j = 0; j < plot.fields.length; ++j) {
+                        if (!(plot.visibleFields & (1 << j))) continue
                         ctx.strokeStyle = plot.colors[j]
                         ctx.lineWidth = 1.8
                         ctx.beginPath()
@@ -159,17 +183,17 @@ Rectangle {
     }
 
     Dialog {
-        id: confirmGravity
-        title: "切换到仅重补"
+        id: confirmNoPd
+        title: "关闭位置与速度闭环"
         anchors.centerIn: parent
         modal: true
         standardButtons: Dialog.Ok | Dialog.Cancel
         Label {
             width: 360
             wrapMode: Text.WordWrap
-            text: "仅重补关闭位置和速度闭环。确认机械臂已有支撑，且能立即操作 SW2 失能。"
+            text: "所选输出不含闭环。确认机械臂已有支撑，且能立即操作 SW2 失能。"
         }
-        onAccepted: root.bridge.action("set_mode", {mode: 2, supported: true})
+        onAccepted: root.applySelection(true)
     }
 
     ColumnLayout {
@@ -178,10 +202,14 @@ Rectangle {
         spacing: 9
         RowLayout {
             Layout.fillWidth: true
-            Label { text: "H7 重补观测"; color: "#f1f6fa"; font.pixelSize: 27; font.bold: true }
+            Label { text: "H7 力矩观测"; color: "#f1f6fa"; font.pixelSize: 27; font.bold: true }
             Item { Layout.fillWidth: true }
             TextField { id: host; text: "10.42.0.1"; placeholderText: "泰山派 IP"; Layout.preferredWidth: 142 }
             SpinBox { id: port; from: 1; to: 65535; value: 18791; editable: true }
+            Button {
+                text: "只读观测"; enabled: !root.state.connected && !root.state.connecting
+                onClicked: root.bridge.action("observe", {host:host.text})
+            }
             Button {
                 text: root.state.connected || root.state.connecting ? "断开" : "连接试验通道"
                 onClicked: root.state.connected || root.state.connecting ? root.bridge.action("disconnect", {}) :
@@ -191,19 +219,19 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             Repeater {
-                model: root.modes
-                Button {
+                model: root.sources
+                CheckBox {
                     required property int index
                     required property string modelData
                     text: modelData
-                    readonly property bool activeMode: !!root.sample && root.sample.mode === index
-                    palette.button: activeMode ? "#31535e" : "#213140"
-                    palette.buttonText: "#edf5fa"
-                    enabled: !!root.sample && root.sample.enabled && root.state.usb_live &&
-                             (root.state.pending === null || root.state.pending === undefined)
-                    onClicked: index === 2 ? confirmGravity.open() :
-                               root.bridge.action("set_mode", {mode: index, supported: false})
+                    checked: !!(root.selection & (1 << index))
+                    onClicked: root.selection ^= (1 << index)
                 }
+            }
+            Button {
+                text: "应用到 H7"
+                enabled: root.applyReason.length === 0
+                onClicked: (root.selection & 1) ? root.applySelection(false) : confirmNoPd.open()
             }
             Item { Layout.fillWidth: true }
             Readout { text: "关节" }
@@ -218,14 +246,15 @@ Rectangle {
         Readout {
             Layout.fillWidth: true
             elide: Text.ElideRight
-            text: (root.sample ? "实际模式  " + root.modes[root.sample.mode] +
-                (root.sample.enabled ? "   ·   SW2 已使能   ·   " : "   ·   已失能   ·   ") : "") +
-                (root.state.message || "运行工程后连接泰山派。连接试验通道会请求停止此前动作。")
+            text: "待应用  " + root.sourceName(root.selection) + "    |    H7 当前  " +
+                (root.sample ? root.sourceName(root.sample.sources) : "—") +
+                (root.applyReason ? "    ·    " + root.applyReason : "") +
+                (root.state.connected && root.state.message ? "    ·    " + root.state.message : "")
         }
         Plot {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            title: "命令力矩"; unit: "N·m"
+            title: "关节力矩"; unit: "N·m"
             fields: root.torqueFields; labels: root.torqueLabels; colors: root.torqueColors
         }
         Plot {
@@ -235,7 +264,7 @@ Rectangle {
             fields: root.angleFields; labels: root.angleLabels; colors: root.angleColors
         }
         Readout {
-            text: "Yaw 至 Pitch3 的闭环及总力矩由达妙下发参数与反馈估算。夹爪曲线使用驱动轴角度。竖线表示模式切换。"
+            text: "摩擦和惯量为限幅前请求，实测为驱动反馈。达妙闭环及总输出为估算值。点击图例可显隐曲线。"
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
         }

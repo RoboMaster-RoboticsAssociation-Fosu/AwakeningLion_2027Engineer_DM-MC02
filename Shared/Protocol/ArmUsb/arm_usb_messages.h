@@ -22,6 +22,8 @@
 #define ARM_USB_REMOTE_BYTES 31U
 #define ARM_USB_DIAGNOSTICS_BYTES 193U
 #define ARM_USB_FAULT_BYTES 16U
+#define ARM_USB_DYNAMICS_BYTES 73U
+#define ARM_USB_DYNAMICS_FRAME_BYTES (BOARD_LINK_HEADER_BYTES + ARM_USB_DYNAMICS_BYTES + 2U)
 #define ARM_USB_TORQUE_BYTES 106U
 #define ARM_USB_TORQUE_FRAME_BYTES (BOARD_LINK_HEADER_BYTES + ARM_USB_TORQUE_BYTES + 2U)
 #define ARM_USB_FAULT_FRAME_BYTES (BOARD_LINK_HEADER_BYTES + ARM_USB_FAULT_BYTES + 2U)
@@ -36,6 +38,8 @@ typedef enum
     ARM_USB_MESSAGE_DIAGNOSTICS = 0x21,
     ARM_USB_MESSAGE_FAULT = 0x22,
     ARM_USB_MESSAGE_TORQUE = 0x23,
+    ARM_USB_MESSAGE_DYNAMICS = 0x24,
+    ARM_USB_MESSAGE_SELECTED_TORQUE = 0x25, /* 0x23 layout with explicit source selection in byte 8. */
     ARM_USB_MESSAGE_REMOTE = 0x30
 } ArmUsbMessage_e;
 
@@ -147,6 +151,10 @@ size_t ArmUsbMessages_EncodeTorque(uint32_t stamp, uint32_t session, uint8_t mod
                                   const float gravity[8], const float closed[8], const float total[8],
                                   uint16_t sequence, uint8_t *output, size_t capacity);
 /** @brief 解码31B网页遥控载荷；只校验业务封装，DBUS校验与来源选择由RcSystem负责。 */
+/** @brief Optional same-snapshot friction and inertial feedforward requests in joint N.m. */
+size_t ArmUsbMessages_EncodeDynamics(uint32_t stamp, uint32_t session, uint8_t valid,
+                                     const float friction[8], const float inertia[8], uint16_t sequence,
+                                     uint8_t *output, size_t capacity);
 /** @brief Encode one fault event using the same session and request IDs as control. */
 size_t ArmUsbMessages_EncodeFault(uint32_t session, uint32_t request_id, uint32_t event_id,
                                   FaultCode_t code, uint16_t sequence, uint8_t *output, size_t capacity);

@@ -1,26 +1,82 @@
 {
   "plugin_api": 3,
   "id": "user.arm.torque_observer",
-  "name": "H7 重补观测",
-  "version": "1.0.0",
-  "description": "三种力矩模式及八轴命令力矩、目标角与实测角观测",
+  "name": "H7 力矩观测",
+  "version": "2.0.1",
+  "description": "独立选择闭环、重力、摩擦、惯量，比较八轴各项命令和实测力矩。",
   "code_file": "torque_observer.py",
-  "resource_files": ["TorqueObserver.qml"],
+  "resource_files": [
+    "TorqueObserver.qml"
+  ],
   "source_interval_ms": 20,
   "ports": [
-    {"id": "status", "direction": "out", "data_type": "object"},
-    {"id": "samples", "direction": "out", "data_type": "samples"}
+    {
+      "id": "status",
+      "direction": "out",
+      "data_type": "object"
+    },
+    {
+      "id": "samples",
+      "direction": "out",
+      "data_type": "samples"
+    }
   ],
-  "views": {"observer": {"qml": "TorqueObserver.qml"}},
+  "views": {
+    "observer": {
+      "qml": "TorqueObserver.qml"
+    }
+  },
   "actions": {
-    "connect": {"requires_running": true, "args": {
-      "host": {"type": "string", "required": true},
-      "port": {"type": "integer", "required": true}
-    }},
-    "disconnect": {"args": {}},
-    "set_mode": {"requires_running": true, "args": {
-      "mode": {"type": "integer", "required": true},
-      "supported": {"type": "boolean", "required": true}
-    }}
+    "connect": {
+      "requires_running": true,
+      "args": {
+        "host": {
+          "type": "string",
+          "required": true
+        },
+        "port": {
+          "type": "integer",
+          "required": true
+        }
+      }
+    },
+    "disconnect": {
+      "args": {}
+    },
+    "set_mode": {
+      "requires_running": true,
+      "args": {
+        "mode": {
+          "type": "integer",
+          "required": true
+        },
+        "supported": {
+          "type": "boolean",
+          "required": true
+        }
+      }
+    },
+    "observe": {
+      "requires_running": true,
+      "args": {
+        "host": {
+          "type": "string",
+          "required": true
+        }
+      }
+    },
+    "set_sources": {
+      "requires_running": true,
+      "args": {
+        "mask": {
+          "type": "integer",
+          "required": true
+        },
+        "supported": {
+          "type": "boolean",
+          "required": true
+        }
+      }
+    }
   }
 }

@@ -24,7 +24,7 @@ def main():
     source = (board / 'User/APP/debug_link_system.c').read_text(encoding='utf-8')
     source = re.sub(r'^#include[^\n]*\n', '', source, flags=re.M)
     arm_header = (board / 'User/APP/arm_task.h').read_text(encoding='utf-8')
-    public_types = ('ArmJoint_e', 'ArmMitGain_t', 'ArmLocalPose_e', 'ArmTaskCommand_t',
+    public_types = ('ArmJoint_e', 'ArmMitGain_t', 'ArmLocalPose_e', 'ArmTorqueMode_e', 'ArmTaskCommand_t',
                     'ArmJointFeedback_t', 'ArmMotorLinkState_e', 'ArmTaskSnapshot_t')
     declarations = re.findall(r'typedef (?:enum|struct(?:\s+\w+)?)\s*\{[^}]*\}\s*(\w+);', arm_header)
     joint_enum = '\n'.join(match.group(0) for match in re.finditer(

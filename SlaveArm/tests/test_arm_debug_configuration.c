@@ -204,6 +204,7 @@ static void reset_fixture(uint16_t installed)
     memset(&g_arm_usb,0,sizeof(g_arm_usb));
     memset(&g_arm_application,0,sizeof(g_arm_application));
     memset(&g_arm_hand_guiding,0,sizeof(g_arm_hand_guiding));
+    memset(&g_arm_manual, 0, sizeof(g_arm_manual));
     memset(&g_arm_local_pose,0,sizeof(g_arm_local_pose));
     g_arm_local_gripper_home = false;
     memset(&g_arm_torque, 0, sizeof(g_arm_torque));
@@ -1262,12 +1263,50 @@ static void test_fault_code_and_stop_latch(void)
            snapshot.application_fault == code);
 }
 
+/** @brief Send gravity-only Roll2 effort through the production J4310 codec at the eight held-out poses. */
+static void test_roll2_sweep_gravity_direction(void)
+{
+    static const struct { float q[7]; float measured_nm; } poses[] = {
+        {{0.007725f, 1.416476f, -0.002098f, 1.399443f, 2.080567f, -1.370260f, -6.285600f}, 0.121704f},
+        {{0.007725f, 1.416492f, -0.002098f, 1.399443f, 1.031701f, -1.374456f, -6.285559f}, 0.160242f},
+        {{0.007725f, 1.416486f, -0.002098f, 1.399443f, -2.082284f, -1.370070f, -6.284997f}, -0.100611f},
+        {{0.007725f, 1.416474f, -0.002098f, 1.399443f, -1.036279f, -1.371977f, -6.284975f}, -0.079656f},
+        {{0.007725f, 1.411651f, -0.002098f, 1.400587f, 2.090486f, 1.376936f, -6.285687f}, -0.122833f},
+        {{0.007725f, 1.411651f, -0.002098f, 1.400587f, 1.040093f, 1.378271f, -6.285509f}, -0.031048f},
+        {{0.007725f, 1.411651f, -0.002098f, 1.400587f, -2.091249f, 1.376554f, -6.285235f}, 0.113378f},
+        {{0.007725f, 1.411651f, -0.002098f, 1.400587f, -1.042382f, 1.376936f, -6.285135f}, 0.041979f},
+    };
+    ArmTaskCommand_t input = {.enabled = true, .application_control = true, .application_lease_valid = true};
+    float torque[ARM_GRAVITY_FITTED_AXES] = {0};
+
+    reset_fixture(0xFFU);
+    activate();
+    g_arm_torque.mode = ARM_TORQUE_GRAVITY_ONLY;
+    for (unsigned n = 0; n < sizeof(poses) / sizeof(poses[0]); ++n)
+    {
+        for (unsigned joint = 0; joint < ARM_GRAVITY_FITTED_AXES; ++joint)
+        {
+            g_arm_task.joint_feedback[joint].angle_rad = poses[n].q[joint];
+        }
+        for (unsigned step = 0; step < 26U; ++step)
+        {
+            arm_task_gravity_feedforward(&input, clock_ms, 0.010f, false, torque);
+        }
+        assert(arm_task_send_motion(ARM_JOINT_ROLL2, false, torque[ARM_JOINT_ROLL2]) == FAULT_NONE);
+        const uint8_t *frame = last_motion[ARM_JOINT_ROLL2];
+        unsigned code = ((unsigned)(frame[6] & 15U) << 8) | frame[7];
+        float wire_nm = J4310_T_MIN + (float)code * (J4310_T_MAX - J4310_T_MIN) / 4095.0f;
+        assert(wire_nm * poses[n].measured_nm > 0.0f);
+        assert(fabsf(wire_nm - torque[ARM_JOINT_ROLL2]) <= (J4310_T_MAX - J4310_T_MIN) / 4095.0f);
+    }
+}
+
 /** @brief Model-derived bounds enclose the output, including previously clipped Roll1 poses. */
 static void test_gravity_outside_sampled_angles(void)
 {
     ArmTaskCommand_t input = {.enabled = true, .application_control = true, .application_lease_valid = true};
     float angles[ARM_GRAVITY_FITTED_AXES] = {0.0f, 0.90f, 1.20f, 0.80f, 0.0f, 0.0f, 0.0f};
-    const float model_limits[ARM_GRAVITY_FITTED_AXES] = {0.0f, 20.9f, 7.4f, 6.0f, 0.8f, 0.5f, 0.1f};
+    const float model_limits[ARM_GRAVITY_FITTED_AXES] = {0.0f, 22.0f, 6.7f, 6.2f, 0.6f, 0.5f, 0.1f};
     const float roll1_negative_pose[ARM_GRAVITY_FITTED_AXES] =
         {-0.00715f, 0.392f, -0.38243f, 0.529f, -0.18406f, 0.008f, 0.128f};
     const float roll1_positive_pose[ARM_GRAVITY_FITTED_AXES] =
@@ -1290,24 +1329,40 @@ static void test_gravity_outside_sampled_angles(void)
     g_arm_task.gripper.view.opening = NAN;
     assert(!ArmGravityCompensation_CalculateFittedLimits(NULL));
     assert(ArmGravityCompensation_CalculateFittedLimits(limits));
+    /* Low-angle plateau, taper midpoint and outside-band regression. */
+    {
+        const float pose[7] = {0.0f, 0.610865238f, 0.0f, 2.094395102f, 0.0f, 0.0f, 0.0f};
+        assert(ArmGravityCompensation_CalculateFitted(pose, expected));
+        assert(fabsf(expected[ARM_JOINT_PITCH1] - (13.3572721f)) < 0.0001f);
+    }
+    {
+        const float pose[7] = {0.0f, 0.785398163f, 0.0f, 2.094395102f, 0.0f, 0.0f, 0.0f};
+        assert(ArmGravityCompensation_CalculateFitted(pose, expected));
+        assert(fabsf(expected[ARM_JOINT_PITCH1] - (10.3498022f)) < 0.0001f);
+    }
+    {
+        const float pose[7] = {0.0f, 0.959931089f, 0.0f, 2.094395102f, 0.0f, 0.0f, 0.0f};
+        assert(ArmGravityCompensation_CalculateFitted(pose, expected));
+        assert(fabsf(expected[ARM_JOINT_PITCH1] - (7.0345069f)) < 0.0001f);
+    }
     /* Replay two opposite Roll1 poses and verify coupled torques from the refitted table. */
     assert(ArmGravityCompensation_CalculateFitted(roll1_negative_pose, expected));
-    assert(fabsf(expected[ARM_JOINT_ROLL1] - 0.85045f) < 0.0001f);
-    assert(fabsf(expected[ARM_JOINT_ROLL2] + 0.03140f) < 0.0001f);
+    assert(fabsf(expected[ARM_JOINT_ROLL1] - 1.28235f) < 0.0001f);
+    assert(fabsf(expected[ARM_JOINT_ROLL2] - 0.02155f) < 0.0001f);
     assert(fabsf(expected[ARM_JOINT_ROLL3] - 0.02401f) < 0.0001f);
-    assert(fabsf(expected[ARM_JOINT_PITCH1] - 9.06136f) < 0.0001f);
+    assert(fabsf(expected[ARM_JOINT_PITCH1] - 8.96631f) < 0.0001f);
     assert(ArmGravityCompensation_CalculateFitted(roll1_positive_pose, expected));
-    assert(fabsf(expected[ARM_JOINT_ROLL1] + 1.26339f) < 0.0001f);
-    assert(fabsf(expected[ARM_JOINT_ROLL2] - 0.02201f) < 0.0001f);
+    assert(fabsf(expected[ARM_JOINT_ROLL1] + 1.71293f) < 0.0001f);
+    assert(fabsf(expected[ARM_JOINT_ROLL2] + 0.07213f) < 0.0001f);
     assert(fabsf(expected[ARM_JOINT_ROLL3] - 0.05023f) < 0.0001f);
-    assert(fabsf(expected[ARM_JOINT_PITCH1] - 9.17543f) < 0.0001f);
+    assert(fabsf(expected[ARM_JOINT_PITCH1] - 9.08731f) < 0.0001f);
     /* Check each large-angle Pitch branch against the identification model. */
     assert(ArmGravityCompensation_CalculateFitted(pitch1_holdout_pose, expected));
-    assert(fabsf(expected[ARM_JOINT_PITCH1] + 12.71637f) < 0.0001f);
+    assert(fabsf(expected[ARM_JOINT_PITCH1] + 14.00249f) < 0.0001f);
     assert(ArmGravityCompensation_CalculateFitted(pitch2_holdout_pose, expected));
-    assert(fabsf(expected[ARM_JOINT_PITCH2] + 3.26426f) < 0.0001f);
+    assert(fabsf(expected[ARM_JOINT_PITCH2] + 3.37762f) < 0.0001f);
     assert(ArmGravityCompensation_CalculateFitted(pitch3_holdout_pose, expected));
-    assert(fabsf(expected[ARM_JOINT_PITCH3] - 0.25724f) < 0.0001f);
+    assert(fabsf(expected[ARM_JOINT_PITCH3] - 0.27187f) < 0.0001f);
     for (joint = 0U; joint < ARM_GRAVITY_FITTED_AXES; ++joint)
     {
         assert(fabsf(limits[joint] - model_limits[joint]) < 0.00001f);
@@ -1701,6 +1756,135 @@ static void test_remote_gripper_stick(void)
     assert(gripper->home_sequence && !g_arm_remote_gripper);
 }
 
+/** @brief Encoder direction, acceleration, braking, wrap, invalid data and travel boundaries. */
+static void test_hand_assist_model(void)
+{
+    ArmHandAssist_t a = {0};
+    float angle = 1.0f;
+    uint32_t stamp = UINT32_MAX - 25U;
+    for (unsigned int i = 0U; i < 10U; ++i)
+    {
+        ArmDynamics_UpdateHandAssist(&a, 1U, stamp, angle, 0.10f, 0.0f, 3.0f);
+        assert(a.friction_nm == 0.0f && a.inertia_nm == 0.0f);
+        stamp += 12U;
+    }
+    for (unsigned int i = 0U; i < 10U; ++i)
+    {
+        float speed = 0.20f + 0.01f * (float)i;
+        angle += speed * 0.012f;
+        ArmDynamics_UpdateHandAssist(&a, 1U, stamp, angle, speed, 0.0f, 3.0f);
+        assert(a.friction_nm > 0.0f && a.friction_nm <= 0.35f * 0.844f);
+        if (i == 0U) { assert(a.inertia_nm == 0.0f); }
+        else { assert(a.inertia_nm > 0.0f && a.inertia_nm <= 0.25f * 1.238f * 0.30f); }
+        stamp += 12U;
+    }
+    angle += 0.12f * 0.012f;
+    ArmDynamics_UpdateHandAssist(&a, 1U, stamp, angle, 0.12f, 0.0f, 3.0f);
+    assert(a.friction_nm > 0.0f && a.inertia_nm < 0.0f);
+    ArmDynamics_UpdateHandAssist(&a, 1U, stamp + 1U, angle, -0.20f, 0.0f, 3.0f);
+    assert(a.friction_nm == 0.0f && a.inertia_nm == 0.0f);
+    angle -= 0.20f * 0.012f;
+    ArmDynamics_UpdateHandAssist(&a, 1U, stamp + 13U, angle, -0.20f, 0.0f, 3.0f);
+    assert(a.friction_nm < 0.0f && a.inertia_nm == 0.0f);
+    ArmDynamics_UpdateHandAssist(&a, 1U, stamp + 50U, angle, -0.20f, 0.0f, 3.0f);
+    assert(a.friction_nm == 0.0f && a.inertia_nm == 0.0f);
+    ArmDynamics_UpdateHandAssist(&a, 1U, stamp + 62U, NAN, -0.20f, 0.0f, 3.0f);
+    assert(!a.initialized);
+    for (unsigned int axis = 0U; axis < 7U; ++axis)
+    {
+        a = (ArmHandAssist_t){0};
+        ArmDynamics_UpdateHandAssist(&a, axis, 0U, 0.90f, 1.2f, -1.0f, 1.0f);
+        ArmDynamics_UpdateHandAssist(&a, axis, 12U, 0.92f, 1.2f, -1.0f, 1.0f);
+        assert(a.friction_nm > 0.0f);
+        ArmDynamics_UpdateHandAssist(&a, axis, 24U, 1.0f, 1.5f, -1.0f, 1.0f);
+        assert(a.friction_nm == 0.0f && a.inertia_nm == 0.0f);
+    }
+}
+
+/** @brief Verify commanded source contributions with local control, hand-guiding and the observer. */
+static void test_measured_motion_output(void)
+{
+    const unsigned int pitch = ARM_JOINT_PITCH2;
+    for (unsigned int path = 0U; path < 8U; ++path)
+    {
+        bool external = path == 2U || path >= 5U;
+        bool custom = external && path != 7U;
+        unsigned int mask = path == 5U ? ARM_SOURCE_FRICTION : (path == 6U ? ARM_SOURCE_INERTIA : 14U);
+        ArmTaskCommand_t input = {.enabled = true, .application_control = (path >= 2U),
+            .application_lease_valid = external, .application_session = (external ? 1U : 0U),
+            .application_request_update = external, .application_stop = true,
+            .torque_mode_update = custom, .torque_mode = (ArmTorqueMode_e)(16U + mask),
+            .hand_guiding = (path == 1U), .local_pose = (path == 4U ? ARM_LOCAL_POSE_INITIAL : ARM_LOCAL_POSE_NONE),
+            .local_pose_start = (path == 4U), .application_request_id = 1U};
+        reset_fixture(0xFFU);
+        position_code[pitch] = 30000U;
+        activate();
+        bool saw_inertia = false;
+        for (clock_ms = 3U; clock_ms < 65U; ++clock_ms)
+        {
+            position_code[pitch] = (uint16_t)(position_code[pitch] - (clock_ms < 32U ? 1U : 2U));
+            pitch2_velocity_code = (uint16_t)(clock_ms < 32U ? 0x7e0U : 0x7c0U);
+            for (unsigned int j = 0U; j < ARM_JOINT_COUNT; ++j) { reply(j); }
+            arm_task_control_step(&input, arm_task_snapshot_feedback());
+            input.application_request_update = false;
+            input.local_pose_start = false;
+            saw_inertia = saw_inertia || g_arm_torque.inertia[pitch] > 0.0f;
+        }
+        assert(g_arm_manual.active && !g_arm_application.timed_reference);
+        assert(saw_inertia == (path != 5U));
+        assert((g_arm_torque.friction[pitch] > 0.0f) == (path != 6U));
+        if (custom) { assert(g_arm_torque.closed[pitch] == 0.0f); }
+        if (external) { input.application_lease_valid = false; }
+        else { input.freeze_targets = true; }
+        arm_task_control_step(&input, arm_task_snapshot_feedback());
+        assert(!g_arm_manual.active && g_arm_torque.friction[pitch] == 0.0f && g_arm_torque.inertia[pitch] == 0.0f);
+        if (external)
+        {
+            /* A USB reset after lease loss is distinct from a board that booted without a host. */
+            input.application_session = 0U;
+            ++clock_ms;
+            arm_task_control_step(&input, arm_task_snapshot_feedback());
+            assert(!g_arm_manual.active);
+        }
+    }
+}
+
+/** @brief Exercise every source mask through the production DM and coupled RS05 send paths. */
+static void test_dynamics_sources(void)
+{
+    float velocity[7] = {0.0f, 0.12f, -0.12f, 0.16f, 0.1f, 0.2f, -0.2f};
+    float prior[7] = {0.0f};
+    reset_fixture(0xFFU);
+    activate();
+    ArmDynamics_Friction(velocity, g_arm_application.friction_nm);
+    ArmDynamics_Inertia(velocity, prior, 0.0f, g_arm_application.inertia_nm);
+    for (unsigned int j = 0U; j < 7U; ++j) { assert(g_arm_application.inertia_nm[j] == 0.0f); }
+    ArmDynamics_Inertia(velocity, prior, 0.020f, g_arm_application.inertia_nm);
+    assert(fabsf(g_arm_application.inertia_nm[1] - 1.238f * 0.300f) < 0.0001f);
+    assert(g_arm_application.inertia_nm[2] < 0.0f && g_arm_application.inertia_nm[6] == 0.0f);
+    g_arm_application.timed_reference = true;
+    memcpy(g_arm_application.reference_velocity, velocity, sizeof(velocity));
+    for (unsigned int mask = 0U; mask < 16U; ++mask)
+    {
+        g_arm_torque.mode = (ArmTorqueMode_e)(16U + mask);
+        assert(arm_task_torque_sources(g_arm_torque.mode) == mask);
+        for (unsigned int j = 0U; j < ARM_JOINT_COUNT; ++j)
+        {
+            assert(arm_task_send_motion(j, false, 0.20f) == FAULT_NONE);
+            if ((mask & ARM_SOURCE_PD) == 0U) { assert(g_arm_torque.closed[j] == 0.0f); }
+            if ((mask & ARM_SOURCE_GRAVITY) == 0U) { assert(g_arm_torque.gravity[j] == 0.0f); }
+            if ((mask & ARM_SOURCE_FRICTION) == 0U) { assert(g_arm_torque.friction[j] == 0.0f); }
+            if ((mask & ARM_SOURCE_INERTIA) == 0U) { assert(g_arm_torque.inertia[j] == 0.0f); }
+        }
+        assert(fabsf(g_arm_torque.friction[6]-g_arm_torque.friction[7]) < 0.00001f);
+        assert((g_arm_torque.friction[1] > 0.8f) == ((mask & ARM_SOURCE_FRICTION) != 0U));
+        assert((g_arm_torque.inertia[1] > 0.3f) == ((mask & ARM_SOURCE_INERTIA) != 0U));
+    }
+    g_arm_application.timed_reference = false;
+    assert(arm_task_send_motion(1U, false, 0.20f) == FAULT_NONE);
+    assert(g_arm_torque.inertia[1] == 0.0f && g_arm_torque.friction[1] == 0.0f);
+}
+
 /** @brief Explicit test modes change the transmitted controller and snap back on lease loss. */
 static void test_torque_observation_modes(void)
 {
@@ -1728,6 +1912,19 @@ static void test_torque_observation_modes(void)
            last_motion[ARM_JOINT_PITCH1][4] == 0U && last_motion[ARM_JOINT_PITCH1][5] == 0U &&
            (last_motion[ARM_JOINT_PITCH1][6] & 0xF0U) == 0U);
     assert(g_arm_task.control.mit_gain[ARM_JOINT_PITCH1].kp == gain);
+    /* Exercise all free selections through the application command and acknowledgement path. */
+    for (unsigned int mask = 0U; mask < 16U; ++mask)
+    {
+        command.torque_mode = (ArmTorqueMode_e)(ARM_TORQUE_CUSTOM_FIRST + mask);
+        ++command.application_request_id;
+        arm_task_control_step(&command, arm_task_snapshot_feedback());
+        assert(g_arm_application.accepted && arm_task_torque_sources(g_arm_torque.mode) == mask);
+    }
+    /* Start the lease-loss case with position feedback control disabled. */
+    command.torque_mode = ARM_TORQUE_GRAVITY_ONLY;
+    ++command.application_request_id;
+    arm_task_control_step(&command, arm_task_snapshot_feedback());
+    assert(g_arm_torque.mode == ARM_TORQUE_GRAVITY_ONLY);
 
     command.application_request_update = false;
     command.application_lease_valid = false;
@@ -1848,7 +2045,11 @@ int main(int argc, char **argv)
     test_transmission_and_continuous_roll();
     test_rs05_pair_recovery();
     test_usb_application_control();
+    test_roll2_sweep_gravity_direction();
     test_gravity_outside_sampled_angles();
+    test_dynamics_sources();
+    test_hand_assist_model();
+    test_measured_motion_output();
     test_gripper_hold_after_disable();
     test_hand_guiding();
     test_local_home();

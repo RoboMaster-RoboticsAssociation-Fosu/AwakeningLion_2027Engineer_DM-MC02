@@ -33,7 +33,7 @@ def main():
     sources = [board / 'tests/test_arm_debug_configuration.c',
                shared / 'Devices/DM_Motor/DM_Motor.c', shared / 'Devices/RS05_Motor/RS05_Motor.c',
                board / 'User/Algorithm/Arm/arm_gripper.c',
-               board / 'User/Algorithm/Arm/arm_gravity_compensation.c',
+               board / 'User/Algorithm/Arm/arm_dynamics_compensation.c',
                board / 'User/APP/arm_fault_system.c',
                shared / 'Protocol/ArmUsb/arm_usb_messages.c',
                shared / 'Protocol/BoardLink/board_link_protocol.c',

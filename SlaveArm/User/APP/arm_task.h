@@ -79,7 +79,9 @@ typedef enum
 {
     ARM_TORQUE_COMBINED = 0,
     ARM_TORQUE_CLOSED_LOOP,
-    ARM_TORQUE_GRAVITY_ONLY
+    ARM_TORQUE_GRAVITY_ONLY,
+    ARM_TORQUE_CUSTOM_FIRST = 16, /* 16 + four source bits; 0..2 are legacy commands. */
+    ARM_TORQUE_CUSTOM_LAST = 31
 } ArmTorqueMode_e;
 
 /**
@@ -149,6 +151,8 @@ typedef struct
     ArmJointFeedback_t motor_feedback[ARM_JOINT_COUNT]; /* 原始执行层 rad/rad.s^-1/N.m。 */
     ArmMotorLinkState_e motor_link_state[ARM_JOINT_COUNT];
     float applied_target_rad[ARM_JOINT_COUNT];
+    float friction_torque_nm[ARM_JOINT_COUNT]; /* Joint-side requests before protocol saturation. */
+    float inertia_torque_nm[ARM_JOINT_COUNT];
     float gravity_torque_nm[ARM_JOINT_COUNT];
     float closed_loop_torque_nm[ARM_JOINT_COUNT];
     float output_torque_nm[ARM_JOINT_COUNT];

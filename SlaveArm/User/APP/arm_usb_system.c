@@ -442,6 +442,9 @@ static void arm_usb_sample(uint32_t now_ms)
             arm_snapshot->output_torque_nm, g_arm_usb.session.rx_sequence, group->bytes + event_bytes,
             sizeof(group->bytes) - event_bytes);
         event_bytes += torque_bytes;
+        event_bytes += ArmUsbMessages_EncodeDynamics(diagnostics->time_ms, diagnostics->session,
+            arm_snapshot->torque_valid_mask, arm_snapshot->friction_torque_nm, arm_snapshot->inertia_torque_nm,
+            g_arm_usb.session.rx_sequence, group->bytes + event_bytes, sizeof(group->bytes) - event_bytes);
         frame_bytes = ArmUsbMessages_EncodeDiagnostics(diagnostics, g_arm_usb.session.rx_sequence,
             group->bytes + event_bytes, sizeof(group->bytes) - event_bytes);
         if (frame_bytes != 0U) { frame_bytes += event_bytes; }
