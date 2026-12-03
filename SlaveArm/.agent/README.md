@@ -8,9 +8,10 @@
 
 ## 子分区
 
-- [H7 固件](../User/.agent/README.md)
-- [Pi 桥接、网页遥控与部署](../Pi/.agent/README.md)
-- [CoRig、ROS 适配与电脑端工具](../tools/.agent/README.md)
+- [H7 固件、Keil／EIDE 构建与 GCC／Clang 回归](../User/.agent/README.md)
+- [Pi 桥接、Windows 接入、部署与回退](../Pi/.agent/README.md)
+- [CoRig 打包校验、单臂 ROS 与阻抗仿真](../tools/.agent/README.md)
+- [实测数据归档与动力学复算](../data/.agent/README.md)
 
 ## 当前工作
 
