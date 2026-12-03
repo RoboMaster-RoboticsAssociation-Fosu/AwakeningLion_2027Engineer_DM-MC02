@@ -1,0 +1,83 @@
+{
+  "format": "corig-plugin",
+  "id": "user.right_arm_vr",
+  "implementation": "native",
+  "name": "右臂 VR 控制",
+  "package_api": 1,
+  "plugins": [
+    {
+      "description": "将 SteamVR 右手柄位姿和按键发送到单臂 ROS 场景，并将碰撞反馈发给右手柄。",
+      "graph": {
+        "symbol": "右臂"
+      },
+      "id": "user.right_arm_vr.control",
+      "name": "ROS 2 右臂控制",
+      "ports": [
+        {
+          "data_type": "object",
+          "direction": "in",
+          "id": "frame"
+        },
+        {
+          "data_type": "object",
+          "direction": "out",
+          "id": "haptic"
+        },
+        {
+          "data_type": "object",
+          "direction": "out",
+          "id": "status"
+        }
+      ],
+      "properties": {
+        "auto_start": {
+          "default": true,
+          "label": "运行时启动本机单臂仿真",
+          "type": "boolean"
+        },
+        "host": {
+          "default": "127.0.0.1",
+          "label": "ROS 地址",
+          "type": "string"
+        },
+        "input_timeout_ms": {
+          "default": 150,
+          "label": "手柄数据有效期 / ms",
+          "max": 1000,
+          "min": 50,
+          "type": "integer"
+        },
+        "port": {
+          "default": 18792,
+          "label": "ROS 端口",
+          "max": 65535,
+          "min": 1,
+          "type": "integer"
+        },
+        "status_timeout_ms": {
+          "default": 500,
+          "label": "ROS 状态有效期 / ms",
+          "max": 3000,
+          "min": 100,
+          "type": "integer"
+        },
+        "manage_steamvr": {
+          "type": "boolean",
+          "default": true,
+          "label": "管理 SteamVR 跟踪会话"
+        }
+      },
+      "views": {
+        "status": {
+          "qml": "RightArm.qml"
+        }
+      }
+    }
+  ],
+  "version": "1.0.0",
+  "files": [
+    "RightArm.qml",
+    "bin/SteamVrSession.exe",
+    "run_owned_ros.py"
+  ]
+}
