@@ -1,0 +1,17 @@
+{
+  "train": {
+    "unusable": 360,
+    "no_previous_contiguous_reference": 19,
+    "repeated_or_gapped_reference": 2974
+  },
+  "validation": {
+    "unusable": 55,
+    "no_previous_contiguous_reference": 3,
+    "repeated_or_gapped_reference": 453
+  },
+  "transition": {
+    "unusable": 62,
+    "no_previous_contiguous_reference": 3,
+    "repeated_or_gapped_reference": 580
+  }
+}
