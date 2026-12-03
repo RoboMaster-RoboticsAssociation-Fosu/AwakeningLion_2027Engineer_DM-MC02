@@ -476,8 +476,69 @@ static void test_structured_fault_frame(void)
     assert(in_flight_length == ARM_USB_TORQUE_FRAME_BYTES + ARM_USB_DYNAMICS_FRAME_BYTES + ARM_USB_DIAGNOSTICS_FRAME_BYTES);
 }
 
+/** The operational RX owner recovers missing point zero and fences a closed segment. */
+static void test_compact_trajectory(void)
+{
+    memset(&g_arm_usb, 0, sizeof(g_arm_usb));
+    memset(&published_snapshot, 0, sizeof(published_snapshot));
+    usb_time_ms = 10U;
+    g_arm_usb.session.id = 19U;
+    g_arm_usb.session.control_time_ms = usb_time_ms;
+    BoardLinkFrame_t key = {.type=ARM_USB_MESSAGE_POINT, .length=72U,
+                            .payload={19,0,0,0, 21,0,0,0}};
+    /* Exactly one changed float byte: first field, highest mantissa byte (offset 2). */
+    BoardLinkFrame_t delta = {.type=ARM_USB_MESSAGE_DELTA, .length=20U,
+        .sequence=1U, .payload={19,0,0,0,21,0,0,0,1,0,0,0,20,0,0,0,1,0,4,128}};
+    arm_usb_dispatch_frame(&delta);
+    assert(g_arm_usb.stream.received == 0U && !g_arm_usb.handoff.control_pending);
+    key.sequence = 2U;
+    arm_usb_dispatch_frame(&key);
+    assert(g_arm_usb.stream.received == 2U);
+    arm_usb_run_stream(usb_time_ms);
+    ArmTaskCommand_t out = {.enabled=true};
+    ArmUsbSystem_TakeArmCommand(&out, usb_time_ms);
+    assert(out.application_request_update && out.application_request_id == 21U &&
+           out.application_trajectory_time_ms == 0U && g_arm_usb.stream.applied == 0U);
+    /* Re-send the same key after a lost ACK. It must not restart the controller. */
+    key.sequence = 3U;
+    arm_usb_dispatch_frame(&key);
+    arm_usb_run_stream(usb_time_ms);
+    ArmUsbSystem_TakeArmCommand(&out, usb_time_ms);
+    assert(!out.application_request_update);
+    published_snapshot.application_session = 19U;
+    published_snapshot.application_request_id = 21U;
+    published_snapshot.enabled = published_snapshot.application_accepted = true;
+    published_snapshot.application_timed_reference = true;
+    arm_usb_run_stream(usb_time_ms);
+    assert(g_arm_usb.stream.applied == 1U && !g_arm_usb.handoff.control_pending);
+    usb_time_ms += 20U;
+    arm_usb_run_stream(usb_time_ms);
+    ArmUsbSystem_TakeArmCommand(&out, usb_time_ms);
+    uint32_t bits = 0;
+    memcpy(&bits, out.joint_target_rad, sizeof(bits));
+    assert(out.application_request_update && out.application_request_id == 22U &&
+           out.application_trajectory_time_ms == 20U && bits == 0x00800000U);
+    published_snapshot.application_request_id = 22U;
+    arm_usb_run_stream(usb_time_ms);
+    assert(g_arm_usb.stream.applied == 2U);
+    BoardLinkFrame_t stop = {.type=ARM_USB_MESSAGE_CONTROL, .length=ARM_USB_CONTROL_BYTES,
+        .sequence=4U, .payload={19,0,0,0,23,0,0,0,ARM_USB_CONTROL_STOP}};
+    arm_usb_dispatch_frame(&stop);
+    key.sequence = 5U;
+    arm_usb_dispatch_frame(&key);
+    arm_usb_run_stream(usb_time_ms);
+    ArmUsbSystem_TakeArmCommand(&out, usb_time_ms);
+    assert(out.application_stop && out.application_request_id == 23U &&
+           g_arm_usb.stream.phase == ARM_USB_STREAM_CLOSED);
+    ArmUsbPoint_t point;
+    memset(&point, 0x55, sizeof(point));
+    delta.length--;
+    assert(!ArmUsbMessages_DecodePoint(&delta, key.payload+16, &point) && point.session==0x55555555U);
+}
+
 int main(void)
 {
+    test_compact_trajectory();
     test_codecs();
     test_structured_fault_frame();
     memset(&g_arm_usb, 0, sizeof(g_arm_usb));

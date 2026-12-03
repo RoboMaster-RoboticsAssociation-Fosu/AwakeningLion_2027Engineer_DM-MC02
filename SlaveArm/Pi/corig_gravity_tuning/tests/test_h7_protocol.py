@@ -109,5 +109,32 @@ class H7ProtocolTests(unittest.TestCase):
         self.assertIsNone(protocol.json_values(decoded)['position'][7])
 
 
+class CompactStreamTests(unittest.TestCase):
+    def test_lossless_wire_and_retransmission(self):
+        """Use the same exact delta bytes as the board RX test, including the smallest normal float."""
+        import h7_protocol as wire
+        from h7_debug_bridge import TrajectorySender
+        import struct
+        base = bytes(56)
+        raw = bytes((0, 0, 128, 0)) + bytes(52)
+        packet = wire.stream_point(19, 21, 1, 20, raw, base)
+        self.assertEqual(packet, (0x27, struct.pack('<4I', 19, 21, 1, 20) + bytes((1, 0, 4, 128))))
+        sender = TrajectorySender(21, 5)
+        for index, value in enumerate((base, raw)):
+            q = struct.unpack('<14f', value)
+            sender.append(dict(session=19, request_id=21+index, trajectory_time_ms=20*index,
+                               joint_rad=q[:7], joint_velocity_rad_s=q[7:]), index*.020)
+        def point_at(seq, now):
+            data = sender.next_frame(seq, now)
+            return list(wire.Parser().feed(data))[0][2]
+        key = point_at(1, .020)
+        self.assertEqual(point_at(2, .021), packet[1])
+        self.assertEqual(point_at(3, .046), key)
+        sender.acknowledge(2, 0)
+        self.assertEqual(point_at(4, .072), key)
+        sender.acknowledge(2, 2)
+        self.assertIsNone(sender.next_frame(5, .080))
+
+
 if __name__ == '__main__':
     unittest.main()

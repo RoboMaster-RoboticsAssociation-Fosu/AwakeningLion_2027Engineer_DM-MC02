@@ -18,6 +18,12 @@
 #define ARM_USB_HOME_CONTROL_BYTES 78U
 #define ARM_USB_TIMED_CONTROL_BYTES 74U
 /* 能力位与临时归零诊断共用旧帧中的保留高位，旧读取端仍可解析。 */
+/* A compact stream uses blocks of 16; each delta refers directly to the block origin. */
+#define ARM_USB_STREAM_CAPABILITY (1UL << 30U)
+#define ARM_USB_STREAM_BLOCK 16U
+#define ARM_USB_STREAM_VALUES 56U
+#define ARM_USB_STREAM_PREFIX 16U
+#define ARM_USB_STREAM_LEASE_MS 200U
 #define ARM_USB_TIMED_REFERENCE_CAPABILITY (1UL << 31U)
 #define ARM_USB_REMOTE_BYTES 31U
 #define ARM_USB_DIAGNOSTICS_BYTES 193U
@@ -40,8 +46,23 @@ typedef enum
     ARM_USB_MESSAGE_TORQUE = 0x23,
     ARM_USB_MESSAGE_DYNAMICS = 0x24,
     ARM_USB_MESSAGE_SELECTED_TORQUE = 0x25, /* 0x23 layout with explicit source selection in byte 8. */
+    ARM_USB_MESSAGE_POINT = 0x26,
+    ARM_USB_MESSAGE_DELTA = 0x27,
+    ARM_USB_MESSAGE_PROGRESS = 0x28,
     ARM_USB_MESSAGE_REMOTE = 0x30
 } ArmUsbMessage_e;
+
+/** Wire layout: session, segment, index, trajectory time, then 14 float32 words or XOR data. */
+typedef struct
+{
+    uint32_t session, segment, index, time_ms;
+    uint8_t values[ARM_USB_STREAM_VALUES];
+} ArmUsbPoint_t;
+
+typedef enum
+{
+    ARM_USB_STREAM_WAITING = 0, ARM_USB_STREAM_RUNNING = 1, ARM_USB_STREAM_CLOSED = 2
+} ArmUsbStreamPhase_e;
 
 /** @brief 正式控制动作；旧 0x10 仍仅用于已有通信测试，不接入电机动作。 */
 typedef enum
@@ -136,6 +157,14 @@ typedef struct
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+/** Decode without committing any part of an invalid point. A delta requires its block base. */
+bool ArmUsbMessages_DecodePoint(const BoardLinkFrame_t *frame, const uint8_t *base, ArmUsbPoint_t *point);
+/** Build the applied command after in-order delivery. */
+void ArmUsbMessages_PointControl(const ArmUsbPoint_t *point, ArmUsbControl_t *control);
+/** Received and applied are exclusive counts; zero unambiguously means no point yet. */
+size_t ArmUsbMessages_EncodeProgress(uint32_t session, uint32_t segment, uint32_t received,
+    uint32_t applied, ArmUsbStreamPhase_e phase, uint32_t fault, uint16_t sequence, uint8_t *output, size_t capacity);
 
 /** @brief 校验类型、长度和八轴有限值；失败时保持 command 不变。 */
 bool ArmUsbMessages_DecodeCommand(const BoardLinkFrame_t *frame, ArmUsbCommand_t *command);

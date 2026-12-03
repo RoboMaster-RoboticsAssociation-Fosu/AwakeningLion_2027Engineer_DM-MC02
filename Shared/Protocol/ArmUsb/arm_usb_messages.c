@@ -98,6 +98,81 @@ static void arm_usb_write_u32(uint8_t *bytes, uint32_t value)
     bytes[3] = (uint8_t)(value >> 24U);
 }
 
+bool ArmUsbMessages_DecodePoint(const BoardLinkFrame_t *frame, const uint8_t *base, ArmUsbPoint_t *point)
+{
+    ArmUsbPoint_t decoded;
+    if (frame == NULL || point == NULL || frame->length < ARM_USB_STREAM_PREFIX) { return false; }
+    const uint8_t *data = frame->payload + ARM_USB_STREAM_PREFIX;
+    size_t length = (size_t)frame->length - ARM_USB_STREAM_PREFIX;
+    decoded.session = arm_usb_read_u32(frame->payload);
+    decoded.segment = arm_usb_read_u32(frame->payload + 4);
+    decoded.index = arm_usb_read_u32(frame->payload + 8);
+    decoded.time_ms = arm_usb_read_u32(frame->payload + 12);
+    if (!decoded.session || !decoded.segment || decoded.index > UINT32_MAX - decoded.segment ||
+        (decoded.index == 0U) != (decoded.time_ms == 0U)) { return false; }
+    if (frame->type == ARM_USB_MESSAGE_POINT && length == ARM_USB_STREAM_VALUES)
+    {
+        memcpy(decoded.values, data, sizeof(decoded.values));
+    }
+    else if (frame->type == ARM_USB_MESSAGE_DELTA && base != NULL && length >= 2U &&
+             length < ARM_USB_STREAM_VALUES && decoded.index % ARM_USB_STREAM_BLOCK != 0U)
+    {
+        unsigned fields = (unsigned)data[0] | ((unsigned)data[1] << 8);
+        if ((fields >> 14) != 0U) { return false; }
+        unsigned changed = 0;
+        for (unsigned bits = fields; bits; bits >>= 1) { changed += bits & 1U; }
+        size_t cursor = 2U + (changed + 1U) / 2U;
+        if (cursor > length) { return false; }
+        memcpy(decoded.values, base, sizeof(decoded.values));
+        unsigned n = 0;
+        for (unsigned field = 0; field < 14U; field++)
+        {
+            if (!(fields & (1U << field))) { continue; }
+            unsigned mask = ((unsigned)data[2U + n / 2U] >> (4U * (n % 2U))) & 15U;
+            n++;
+            if (!mask) { return false; }
+            for (unsigned k = 0; k < 4U; k++)
+            {
+                if (!(mask & (1U << k))) { continue; }
+                if (cursor >= length) { return false; }
+                decoded.values[4U * field + k] ^= data[cursor++];
+            }
+        }
+        if (cursor != length) { return false; }
+    }
+    else { return false; }
+    for (unsigned i = 0; i < 14U; i++)
+    {
+        if (!isfinite(arm_usb_read_float(decoded.values + i * 4U))) { return false; }
+    }
+    *point = decoded;
+    return true;
+}
+
+void ArmUsbMessages_PointControl(const ArmUsbPoint_t *point, ArmUsbControl_t *control)
+{
+    *control = (ArmUsbControl_t){.session=point->session, .request_id=point->segment + point->index,
+        .trajectory_time_ms=point->time_ms, .action=ARM_USB_CONTROL_TIMED_REFERENCE, .target_mask=127U};
+    for (unsigned i = 0; i < 7U; i++)
+    {
+        control->joint_rad[i] = arm_usb_read_float(point->values + i * 4U);
+        control->joint_velocity_rad_s[i] = arm_usb_read_float(point->values + (7U+i) * 4U);
+    }
+}
+
+size_t ArmUsbMessages_EncodeProgress(uint32_t session, uint32_t segment, uint32_t received,
+    uint32_t applied, ArmUsbStreamPhase_e phase, uint32_t fault, uint16_t sequence, uint8_t *output, size_t capacity)
+{
+    uint8_t body[21];
+    arm_usb_write_u32(body, session);
+    arm_usb_write_u32(body + 4, segment);
+    arm_usb_write_u32(body + 8, received);
+    arm_usb_write_u32(body + 12, applied);
+    body[16] = (uint8_t)phase;
+    arm_usb_write_u32(body + 17, fault);
+    return BoardLinkProtocol_Encode(ARM_USB_MESSAGE_PROGRESS, sequence, body, sizeof(body), output, capacity);
+}
+
 bool ArmUsbMessages_DecodeControl(const BoardLinkFrame_t *frame, ArmUsbControl_t *control)
 {
     ArmUsbControl_t decoded = {0};
@@ -208,7 +283,7 @@ size_t ArmUsbMessages_EncodeDiagnostics(const ArmUsbDiagnostics_t *feedback, uin
     arm_usb_write_float(&payload[108], feedback->home_closing_torque_nm);
     arm_usb_write_float(&payload[112], feedback->home_relative_speed_rad_s);
     arm_usb_write_u32(&payload[116], feedback->home_contact_elapsed_ms);
-    arm_usb_write_u32(&payload[120], feedback->home_contact_flags | ARM_USB_TIMED_REFERENCE_CAPABILITY);
+    arm_usb_write_u32(&payload[120], feedback->home_contact_flags | ARM_USB_TIMED_REFERENCE_CAPABILITY | ARM_USB_STREAM_CAPABILITY);
     arm_usb_write_u32(&payload[124], 3U);
     payload[192] = feedback->motion_feedback_mask;
     return BoardLinkProtocol_Encode(ARM_USB_MESSAGE_DIAGNOSTICS, sequence,

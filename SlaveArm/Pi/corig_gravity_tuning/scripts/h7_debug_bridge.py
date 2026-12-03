@@ -18,10 +18,54 @@ from collections import deque, OrderedDict
 from pathlib import Path
 from threading import Lock
 
-from h7_protocol import (
+from h7_protocol import (STREAM_BLOCK, STREAM_PROGRESS, STREAM_WINDOW, stream_point, stream_frame,
                               Parser, DIAGNOSTICS, FAULT, TORQUE, SELECTED_TORQUE, DYNAMICS, decode_dynamics, decode_fault, decode_diagnostics,
                               decode_torque, encode_control, encode_remote, json_values)
 from h7_web_remote import WebRemoteState, RemoteWebServer
+
+
+class TrajectorySender:
+    """One USB segment. Retain points through application ACK; repair only gaps inside the live window."""
+
+    def __init__(self, segment, peer):
+        self.segment = segment
+        self.peer = peer
+        self.count = self.received = self.applied = 0
+        self.pending = {}
+        self.base = b''
+
+    def append(self, command, now):
+        index = self.count
+        if command['request_id'] != self.segment + index or len(self.pending) >= STREAM_WINDOW:
+            raise ValueError('轨迹待确认窗口已满或指令编号不连续')
+        raw = struct.pack('<14f', *command['joint_rad'], *command['joint_velocity_rad_s'])
+        if index % STREAM_BLOCK == 0:
+            self.base = raw
+        packet = stream_point(command['session'], self.segment, index,
+                              command['trajectory_time_ms'], raw, self.base)
+        self.pending[index] = [packet, now, None]
+        self.count += 1
+
+    def acknowledge(self, received, applied):
+        if not self.applied <= applied <= received <= self.count or received < self.received:
+            return
+        for index in range(self.applied, applied):
+            del self.pending[index]
+        self.received, self.applied = received, applied
+
+    def next_frame(self, sequence, now):
+        # A lost progress reply triggers an idempotent probe of the oldest outstanding point.
+        for index in range(self.received, self.count):
+            packet, _, sent = self.pending[index]
+            if sent is None or (index == self.received and now - sent >= .025):
+                self.pending[index][2] = now
+                return stream_frame(packet, sequence)
+        if self.pending:
+            packet, _, sent = self.pending[self.applied]
+            if sent is not None and now - sent >= .025:
+                self.pending[self.applied][2] = now
+                return stream_frame(packet, sequence)
+        return None
 
 
 class WeighingHistory:
@@ -160,6 +204,7 @@ class DebugBridge:
         self.stillness = JointStillness()
         self.weighing = WeighingHistory()
         self.wire_command = None
+        self.stream = None
         self.reference_at = None
         self.status = {'v': 1, 'mode': 'single_axis_debug', 'usb_connected': False,
                        'tcp_connected': False, 'usb_feedback_live': False, 'feedback': None,
@@ -185,15 +230,29 @@ class DebugBridge:
         if action == 'stop':
             self.stop('已停止并保持；等待新指令')
             return
+        if (action == 'timed_reference' and self.reference_at is None and
+                request.get('trajectory_time_ms') != 0 and self.wire_rejection):
+            return
         try:
             command = self.validate_motion_request(action, request, now)
             if action == 'set_zero':
+                if self.stream is not None:
+                    raise ValueError('运动中不能标零')
                 # Independent one-shot command does not replace the current target.
                 self.pending_zero.append(command)
                 self.owner_time = now
                 self.status['owner'] = '标零已提交一次；需核对真实反馈，无专用执行应答'
                 return
             self.set_wire(command, self.peer_id)
+            if action == 'timed_reference' and self.status['feedback'].get('compact_stream'):
+                if self.stream is None:
+                    self.stream = TrajectorySender(self.wire_id, self.peer_id)
+                    self.status['trajectory_progress'] = dict(first_request=self.peer_id,
+                        segment=self.wire_id, received=0, applied=0, phase=0)
+                self.stream.append(self.wire_command, now)
+            else:
+                self.stream = None
+                self.status.pop('trajectory_progress', None)
             self.reference_at = now if action == 'timed_reference' else None
             self.owner_time = now
             self.status['owner'] = ('ROS 轨迹执行中' if action == 'timed_reference' else
@@ -229,8 +288,10 @@ class DebugBridge:
             stamp = request.get('trajectory_time_ms')
             previous = self.wire_command
             if self.reference_at is None:
-                if stamp != 0 or not feedback.get('joints_still'):
-                    raise ValueError('轨迹必须从停稳且时间为零的起点开始')
+                if stamp != 0:
+                    raise ValueError('缺少轨迹零时刻首点')
+                if not feedback.get('joints_still') and not feedback.get('compact_stream'):
+                    raise ValueError('等待关节停稳后开始轨迹')
             elif (type(stamp) is not int or
                   not 0 < stamp - previous['trajectory_time_ms'] <= 100 or now - self.reference_at > .1):
                 raise ValueError('轨迹时间不连续')
@@ -297,9 +358,15 @@ class DebugBridge:
 
     def stop(self, reason, *, rejected=False):
         # Cancel host work and the last pending USB goal. This does not rely on
-        # the final packet arriving: H7 also expires its own 150ms command lease.
+        # the final packet arriving: H7 also expires its own 200ms command lease.
+        if self.stream is not None:
+            self.status['trajectory_progress'] = dict(first_request=self.stream.peer,
+                segment=self.stream.segment, received=self.stream.received, applied=self.stream.applied,
+                phase=2, reason=reason)
+        self.stream = None
         self.pending_zero.clear()
         self.pending_torque = None
+        self.pending_dynamics = None
         self.reference_at = None
         self.set_wire({'action': 'stop'}, self.peer_id)
         if rejected:
@@ -333,6 +400,9 @@ class DebugBridge:
         if self.fd is not None:
             os.close(self.fd)
         self.fd = None
+        self.stream = None
+        self.reference_at = None
+        self.status.pop('trajectory_progress', None)
         self.wire_command = None
         self.serial_tx.clear()
         self.pending_zero.clear()
@@ -479,6 +549,19 @@ class DebugBridge:
             except BlockingIOError:
                 data = b''
             for kind, sequence, payload in self.parser.feed(data):
+                if kind == STREAM_PROGRESS:
+                    if len(payload) != 21:
+                        raise ValueError('Invalid H7 progress length')
+                    session, segment, received, applied, phase, fault = struct.unpack('<4IBI', payload)
+                    stream = self.stream
+                    if stream is not None and session == self.session and segment == stream.segment:
+                        stream.acknowledge(received, applied)
+                        self.status['trajectory_progress'] = dict(first_request=stream.peer,
+                            segment=segment, received=stream.received, applied=stream.applied, phase=phase)
+                        if phase == 2:
+                            reason = f'轨迹被 H7 中止（0x{fault:08X}）' if fault else 'H7 已关闭当前轨迹'
+                            self.stop(reason, rejected=True)
+                    continue
                 if kind == DYNAMICS:
                     self.pending_dynamics = decode_dynamics(payload)
                     continue
@@ -543,7 +626,11 @@ class DebugBridge:
                             self.history.append(self.status['feedback'])
             if self.reference_at is not None and now - self.reference_at > .1:
                 self.stop('ROS 轨迹连续 100 ms 无新采样点', rejected=True)
-            if self.wire_command is not None and now - self.owner_time > 0.15 and self.wire_command['action'] != 'stop':
+            if self.stream is not None and self.stream.pending:
+                oldest = self.stream.pending[self.stream.applied]
+                if now - oldest[1] > .1:
+                    self.stop('H7 轨迹点超过 100 ms 未采用，已撤销当前段', rejected=True)
+            if self.wire_command is not None and now - self.owner_time > 0.20 and self.wire_command['action'] != 'stop':
                 self.stop('操作端租约超时；旧运动已取消')
             if not self.serial_tx and self.wire_command is not None:
                 self.sequence = (self.sequence + 1) & 0xffff
@@ -557,15 +644,24 @@ class DebugBridge:
                             continue
                         encoded = encode_remote(remote, self.session, self.sequence)
                     elif producer == 2:
-                        if not self.pending_zero:
+                        if not self.pending_zero or self.stream is not None:
                             continue
                         self.wire_id = self.wire_id % 0xffffffff + 1
                         command = dict(self.pending_zero.pop(0), session=self.session, request_id=self.wire_id)
                         encoded = encode_control(command, self.sequence)
+                    elif self.stream is not None:
+                        if self.stream.pending.get(0, [None, None, True])[2] is None and not (
+                                self.status.get('feedback') or {}).get('joints_still'):
+                            continue
+                        encoded = self.stream.next_frame(self.sequence, now)
+                        if encoded is None:
+                            continue
                     else:
                         encoded = encode_control(self.wire_command, self.sequence)
                     self.output_turn = (producer + 1) % 3
                     break
+                else:
+                    return
                 self.serial_tx.extend(encoded)
                 self.serial_tx_sequence = self.sequence
                 self.serial_tx_at = now

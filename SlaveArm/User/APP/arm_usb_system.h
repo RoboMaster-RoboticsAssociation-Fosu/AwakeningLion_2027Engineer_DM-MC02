@@ -39,7 +39,7 @@ typedef struct
     uint16_t read;
     uint16_t write;
     uint16_t count;
-    uint8_t in_flight[ARM_USB_TX_GROUP_BYTES];
+    uint8_t in_flight[ARM_USB_TX_GROUP_BYTES + 31U]; /* Latest progress before any queued history. */
     uint16_t in_flight_length;
     volatile bool busy;
     volatile bool complete_pending;
@@ -105,6 +105,26 @@ typedef struct
     uint16_t tx_high_watermark;
 } ArmUsbStats_t;
 
+/* Ring slots are owned by ServiceTask. A point is retired only on ArmTask feedback. */
+#define ARM_USB_STREAM_WINDOW 8U
+typedef struct
+{
+    bool present;
+    uint8_t type, length;
+    uint8_t wire[ARM_USB_STREAM_PREFIX + ARM_USB_STREAM_VALUES];
+    ArmUsbPoint_t point;
+} ArmUsbStreamSlot_t;
+
+typedef struct
+{
+    uint32_t segment, fence, received, applied, dispatched, dispatch_tick, dispatch_stamp, fault;
+    ArmUsbStreamPhase_e phase;
+    bool dirty, revoke;
+    uint8_t base[ARM_USB_STREAM_VALUES];
+    ArmUsbStreamSlot_t slots[ARM_USB_STREAM_WINDOW];
+    BoardLinkFrame_t decode_frame;
+} ArmUsbStream_t;
+
 /** @brief 固定USB owner的唯一总实例；所有分类直接包含，不保留影子g_arm_usb_io。 */
 typedef struct
 {
@@ -115,6 +135,7 @@ typedef struct
     ArmUsbFraming_t framing;
     ArmUsbSession_t session;
     ArmUsbHandoff_t handoff;
+    ArmUsbStream_t stream;
     ArmUsbStats_t stats;
 } ArmUsbSystem_t;
 

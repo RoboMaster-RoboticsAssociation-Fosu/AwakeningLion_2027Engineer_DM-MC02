@@ -54,7 +54,7 @@ void ArmUsbSystem_TakeArmCommand(ArmTaskCommand_t *command, uint32_t now_ms)
     g_arm_usb.handoff.zero_pending_mask = 0U;
     command->application_session = g_arm_usb.session.id;
     command->application_lease_valid = g_arm_usb.session.id != 0U && !g_arm_usb.rx_queue.reset_pending &&
-        (uint32_t)(now_ms - g_arm_usb.session.control_time_ms) <= 150U;
+        (uint32_t)(now_ms - g_arm_usb.session.control_time_ms) <= ARM_USB_STREAM_LEASE_MS && !g_arm_usb.stream.revoke;
     command->gripper_lease_valid = command->application_lease_valid;
     if (!g_arm_usb.handoff.control_pending || control.request_id == g_arm_usb.handoff.consumed_request_id)
     {
@@ -180,9 +180,142 @@ void ArmUsbSystem_OnUsbTxComplete(void)
     ServiceTask_WakeFromISR();
 }
 
+/** ServiceTask retires this segment permanently; STOP and a new session fence late frames. */
+static void arm_usb_close_stream(bool revoke)
+{
+    ArmUsbStream_t *s = &g_arm_usb.stream;
+    if (s->segment && s->phase != ARM_USB_STREAM_CLOSED)
+    {
+        taskENTER_CRITICAL();
+        s->phase = ARM_USB_STREAM_CLOSED;
+        s->dirty = true;
+        s->revoke = revoke;
+        if (revoke) { g_arm_usb.handoff.control_pending = false; }
+        taskEXIT_CRITICAL();
+    }
+}
+
+/** Stage out-of-order wire bytes; decode only the contiguous prefix against its real key. */
+static void arm_usb_receive_point(const BoardLinkFrame_t *frame)
+{
+    ArmUsbStream_t *s = &g_arm_usb.stream;
+    if (frame->length < ARM_USB_STREAM_PREFIX ||
+        frame->length > ARM_USB_STREAM_PREFIX + ARM_USB_STREAM_VALUES) { return; }
+    uint32_t header[3];
+    /* STM32H7 is little endian. memcpy permits unaligned wire offsets. */
+    memcpy(header, frame->payload, sizeof(header));
+    uint32_t segment = header[1], index = header[2];
+    uint16_t advance = (uint16_t)(frame->sequence - g_arm_usb.session.rx_sequence);
+    uint32_t now = HAL_GetTick();
+    if (!header[0] || header[0] != g_arm_usb.session.id || !segment ||
+        index >= UINT32_MAX - segment || !advance || advance >= 0x8000U ||
+        g_arm_usb.rx_queue.reset_pending) { return; }
+    g_arm_usb.session.rx_sequence = frame->sequence;
+    if (s->segment == segment && s->phase == ARM_USB_STREAM_CLOSED) { s->dirty = true; return; }
+    if ((uint32_t)(now - g_arm_usb.session.control_time_ms) > ARM_USB_STREAM_LEASE_MS)
+    {
+        arm_usb_close_stream(true);
+        return;
+    }
+    if (segment != s->segment)
+    {
+        uint32_t distance = segment - s->fence;
+        if ((s->segment && s->phase != ARM_USB_STREAM_CLOSED) || s->revoke ||
+            !distance || distance >= 0x80000000U || index >= ARM_USB_STREAM_WINDOW) { return; }
+        memset(s->slots, 0, sizeof(s->slots));
+        s->segment = segment;
+        s->fence = segment;
+        s->received = s->applied = s->dispatched = s->fault = 0U;
+        s->phase = ARM_USB_STREAM_WAITING;
+    }
+    s->dirty = true;
+    if (index < s->received || index - s->applied >= ARM_USB_STREAM_WINDOW) { return; }
+    ArmUsbStreamSlot_t *slot = &s->slots[index % ARM_USB_STREAM_WINDOW];
+    if (!slot->present)
+    {
+        slot->present = true;
+        slot->type = frame->type;
+        slot->length = (uint8_t)frame->length;
+        memcpy(slot->wire, frame->payload, frame->length);
+    }
+    while (s->received - s->applied < ARM_USB_STREAM_WINDOW)
+    {
+        slot = &s->slots[s->received % ARM_USB_STREAM_WINDOW];
+        if (!slot->present) { break; }
+        s->decode_frame.type = slot->type;
+        s->decode_frame.length = slot->length;
+        memcpy(s->decode_frame.payload, slot->wire, slot->length);
+        if (!ArmUsbMessages_DecodePoint(&s->decode_frame, s->base, &slot->point))
+        {
+            slot->present = false;
+            g_arm_usb.stats.rx_rejected_count++;
+            break;
+        }
+        if (slot->point.index % ARM_USB_STREAM_BLOCK == 0U)
+        { memcpy(s->base, slot->point.values, sizeof(s->base)); }
+        s->received++;
+        g_arm_usb.session.control_time_ms = now;
+        g_arm_usb.stats.rx_control_count++;
+    }
+}
+
+/** Deliver points once, paced by the trajectory and confirmed by the motor owner.
+ * A delayed delivery shifts the following due time; queued points never burst to catch up. */
+static void arm_usb_run_stream(uint32_t now)
+{
+    ArmUsbStream_t *s = &g_arm_usb.stream;
+    if (!s->segment || s->phase == ARM_USB_STREAM_CLOSED) { return; }
+    if ((uint32_t)(now - g_arm_usb.session.control_time_ms) > ARM_USB_STREAM_LEASE_MS)
+    { arm_usb_close_stream(true); return; }
+    ArmTaskSnapshot_t *arm = &g_arm_usb.tx_data.arm;
+    ArmTask_ReadSnapshot(arm);
+    if (arm->application_session == g_arm_usb.session.id && s->dispatched &&
+        arm->application_request_id == s->segment + s->dispatched - 1U)
+    {
+        if (!arm->application_accepted || !arm->application_timed_reference || !arm->enabled)
+        {
+            if (arm->application_fault_request_id >= s->segment &&
+                arm->application_fault_request_id <= arm->application_request_id)
+            { s->fault = arm->application_fault; }
+            arm_usb_close_stream(true);
+            return;
+        }
+        if (s->applied < s->dispatched)
+        {
+            s->slots[s->applied % ARM_USB_STREAM_WINDOW].present = false;
+            s->applied = s->dispatched;
+            s->phase = ARM_USB_STREAM_RUNNING;
+            s->dirty = true;
+        }
+    }
+    if (s->applied != s->dispatched || s->dispatched == s->received) { return; }
+    ArmUsbPoint_t *next = &s->slots[s->dispatched % ARM_USB_STREAM_WINDOW].point;
+    if (s->dispatched && next->time_ms <= s->dispatch_stamp) { arm_usb_close_stream(true); return; }
+    uint32_t interval = next->time_ms - s->dispatch_stamp;
+    uint32_t elapsed = now - s->dispatch_tick;
+    if (s->dispatched && elapsed < interval) { return; }
+    taskENTER_CRITICAL();
+    if (!g_arm_usb.handoff.control_pending && !g_arm_usb.rx_queue.reset_pending)
+    {
+        ArmUsbMessages_PointControl(next, &g_arm_usb.rx_data.control);
+        g_arm_usb.handoff.control_pending = true;
+        /* Carry ordinary task jitter; after a missed interval restart pacing at this dispatch. */
+        s->dispatch_tick = s->dispatched && elapsed - interval < interval ?
+            s->dispatch_tick + interval : now;
+        s->dispatch_stamp = next->time_ms;
+        s->dispatched++;
+    }
+    taskEXIT_CRITICAL();
+}
+
 /** @brief Dispatch a complete RX frame, committing only if its USB session is still current. */
 static void arm_usb_dispatch_frame(const BoardLinkFrame_t *frame)
 {
+    if (frame->type == ARM_USB_MESSAGE_POINT || frame->type == ARM_USB_MESSAGE_DELTA)
+    {
+        arm_usb_receive_point(frame);
+        return;
+    }
     if (frame->type == ARM_USB_MESSAGE_REMOTE)
     {
         ArmUsbRemote_t remote;
@@ -231,6 +364,7 @@ static void arm_usb_dispatch_frame(const BoardLinkFrame_t *frame)
             {
                 if (new_session)
                 {
+                    memset(&g_arm_usb.stream, 0, sizeof(g_arm_usb.stream));
                     arm_usb_discard_history(false);
                     g_arm_usb.handoff = (ArmUsbHandoff_t){0};
                     RcSystem_ClearWebRemote();
@@ -248,8 +382,14 @@ static void arm_usb_dispatch_frame(const BoardLinkFrame_t *frame)
                 }
                 else
                 {
+                    arm_usb_close_stream(false);
+                    g_arm_usb.stream.revoke = false;
+                    if (new_session || (uint32_t)(control.request_id - g_arm_usb.stream.fence) < 0x80000000U)
+                    { g_arm_usb.stream.fence = control.request_id; }
+                    if (control.action != ARM_USB_CONTROL_TIMED_REFERENCE ||
+                        g_arm_usb.rx_data.control.request_id != control.request_id)
+                    { g_arm_usb.session.control_time_ms = HAL_GetTick(); }
                     g_arm_usb.rx_data.control = control;
-                    g_arm_usb.session.control_time_ms = HAL_GetTick();
                     g_arm_usb.handoff.control_pending = true;
                 }
             }
@@ -297,6 +437,7 @@ static void arm_usb_process_rx(void)
             g_arm_usb.rx_queue.reset_pending = false;
             g_arm_usb.rx_queue.link_reset_pending = false;
             g_arm_usb.framing.parser.used = 0U;
+            memset(&g_arm_usb.stream, 0, sizeof(g_arm_usb.stream));
             g_arm_usb.session = (ArmUsbSession_t){0};
             g_arm_usb.handoff = (ArmUsbHandoff_t){0};
             RcSystem_ClearWebRemote();
@@ -483,22 +624,38 @@ static void arm_usb_pump_tx(void)
             g_arm_usb.stats.tx_completed_count++;
         }
     }
-    bool ready = !queue->busy && queue->count != 0U && !g_arm_usb.rx_queue.reset_pending;
+    bool ready = !queue->busy && (queue->count != 0U || g_arm_usb.stream.dirty) && !g_arm_usb.rx_queue.reset_pending;
     taskEXIT_CRITICAL();
     if (!ready) { return; }
 
     const ArmUsbTxGroup_t *group = &queue->groups[queue->read];
-    memcpy(queue->in_flight, group->bytes, group->length);
+    bool history = queue->count != 0U;
+    size_t length = 0U;
+    ArmUsbStream_t *s = &g_arm_usb.stream;
+    if (s->dirty)
+    {
+        length = ArmUsbMessages_EncodeProgress(g_arm_usb.session.id, s->segment, s->received,
+            s->applied, s->phase, s->fault, g_arm_usb.session.rx_sequence, queue->in_flight, sizeof(queue->in_flight));
+    }
+    if (history)
+    {
+        memcpy(queue->in_flight + length, group->bytes, group->length);
+        length += group->length;
+    }
 
     taskENTER_CRITICAL();
     if (!g_arm_usb.rx_queue.reset_pending)
     {
-        queue->in_flight_length = group->length;
+        queue->in_flight_length = (uint16_t)length;
         queue->busy = true;
         if (USB_TransmitPersistent(queue->in_flight, queue->in_flight_length))
         {
-            queue->read = (uint16_t)((queue->read + 1U) % ARM_USB_TX_GROUP_COUNT);
-            queue->count--;
+            s->dirty = false;
+            if (history)
+            {
+                queue->read = (uint16_t)((queue->read + 1U) % ARM_USB_TX_GROUP_COUNT);
+                queue->count--;
+            }
             g_arm_usb.stats.tx_submitted_count++;
         }
         else
@@ -522,6 +679,7 @@ void ArmUsbSystem_Step(void)
         ArmFaultSystem_Report(0U, 0U, FaultCode_Make(FAULT_MODULE_USB, FAULT_PHASE_RECEIVE, FAULT_OBJECT_ALL, FAULT_CHECK_QUEUE, FAULT_CONDITION_FULL));
     }
     arm_usb_process_rx();
+    arm_usb_run_stream(HAL_GetTick());
     /* 先处理完成并腾出待发位置，再判断本次采样是否真的溢出。 */
     arm_usb_pump_tx();
     arm_usb_sample(HAL_GetTick());

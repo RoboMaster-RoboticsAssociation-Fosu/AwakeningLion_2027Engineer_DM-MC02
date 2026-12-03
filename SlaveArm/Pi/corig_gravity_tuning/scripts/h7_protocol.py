@@ -9,6 +9,48 @@ TORQUE = 0x23
 DYNAMICS = 0x24
 SELECTED_TORQUE = 0x25
 REMOTE = 0x30
+STREAM_POINT, STREAM_DELTA, STREAM_PROGRESS = 0x26, 0x27, 0x28
+STREAM_BLOCK = 16
+STREAM_WINDOW = 8
+
+
+def stream_point(session, segment, index, stamp, raw, base):
+    """Return a reusable (type, payload) pair. All deltas refer to the block's full float32 bytes."""
+    prefix = struct.pack('<4I', session, segment, index, stamp)
+    if len(raw) != 56 or (index % STREAM_BLOCK and len(base) != 56):
+        raise ValueError('Invalid trajectory point or block base')
+    if index % STREAM_BLOCK == 0:
+        return STREAM_POINT, prefix + raw
+    fields = 0
+    masks = []
+    differences = bytearray()
+    for field in range(14):
+        mask = 0
+        for byte in range(4):
+            k = 4 * field + byte
+            diff = raw[k] ^ base[k]
+            if diff:
+                mask |= 1 << byte
+                differences.append(diff)
+        if mask:
+            fields |= 1 << field
+            masks.append(mask)
+    packed = bytearray((len(masks) + 1) // 2)
+    for i, mask in enumerate(masks):
+        packed[i // 2] |= mask << (4 * (i % 2))
+    delta = struct.pack('<H', fields) + packed + differences
+    if len(delta) >= len(raw):
+        return STREAM_POINT, prefix + raw
+    return STREAM_DELTA, prefix + delta
+
+
+def stream_frame(packet, sequence):
+    """Retransmissions carry a fresh transport sequence but the same logical point."""
+    kind, body = packet
+    wire = struct.pack('<2sBBHH', bytes((0xa5, 0x5a)), 1, kind, len(body), sequence) + body
+    return wire + struct.pack('<H', crc16(wire))
+
+
 ACTIONS = {'target': 0, 'stop': 1, 'jog': 2, 'capture_closed': 3, 'home': 5, 'set_zero': 6, 'target_drive': 7, 'motor_target': 8, 'timed_reference': 9}
 ACTIONS['torque_mode'] = 10
 
@@ -157,7 +199,8 @@ def decode_diagnostics(payload):
     answer.update(home_closing_torque_nm=torque if contact_flags & 8 else None,
                   home_relative_speed_rad_s=speed if contact_flags & 8 else None,
                   home_contact_elapsed_ms=elapsed if contact_flags & 8 else None,
-                  home_contact_flags=contact_flags & 0x7fffffff,
+                  home_contact_flags=contact_flags & 0x3fffffff,
+                  compact_stream=bool(contact_flags & 0x40000000),
                   timed_reference=bool(contact_flags & 0x80000000))
     mask = payload[192]
     velocity = struct.unpack_from('<8f', payload, 128)

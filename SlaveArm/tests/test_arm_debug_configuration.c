@@ -569,7 +569,7 @@ static void test_usb_application_control(void)
     g_arm_task.control.period_ms[ARM_JOINT_ROLL3]=2U;
     g_arm_task.control.period_ms[ARM_JOINT_GRIP]=5U;
     pair_first[0]=axis_motion[6];pair_first[1]=axis_motion[7];
-    for(tick=6U;tick<450U;++tick) {
+    for(tick=6U;tick<650U;++tick) {
         unsigned axis;
         clock_ms=tick;
         for(axis=0U;axis<8U;++axis){reply(axis);}
@@ -581,6 +581,7 @@ static void test_usb_application_control(void)
         }
         ArmUsbSystem_TakeArmCommand(&input,clock_ms);
         assert(!input.application_request_update);
+        if (tick >= 50U) { assert(input.application_lease_valid == (tick <= 250U)); }
         ArmTask_Notify(&input);arm_task_read_command(&input);
         arm_task_control_step(&input,arm_task_snapshot_feedback());
         if(tick<=15U) {
@@ -1065,6 +1066,57 @@ static void test_stop_keeps_braked_target(bool rc_loss)
     assert(fabsf(g_arm_task.control.applied_target_rad[1]-held)<0.001f);
 }
 
+/** Exercise both real owners together; lost point zero and its lost ACK cannot restart a segment. */
+static void test_stream_motor_owner_progress(void)
+{
+    ArmTaskCommand_t input = {.enabled=true};
+    reset_fixture(0xFFU);
+    activate();
+    g_arm_task.gripper.view.homed = true;
+    clock_ms = 3U;
+    usb_control(ARM_USB_CONTROL_STOP, 1U, 1U, 0U);
+    ArmUsbSystem_TakeArmCommand(&input, clock_ms);
+    ArmTask_Notify(&input);
+    arm_task_read_command(&input);
+    arm_task_control_step(&input, arm_task_snapshot_feedback());
+    assert(g_arm_application.completed);
+    uint8_t key[72] = {0x78,0x56,0x34,0x12,2};
+    memcpy(key+16U, g_arm_task.control.applied_target_rad, 7U*sizeof(float));
+    uint8_t delta[18] = {0x78,0x56,0x34,0x12,2,0,0,0,1,0,0,0,20};
+    uint8_t wire[82];
+    size_t length = BoardLinkProtocol_Encode(ARM_USB_MESSAGE_DELTA,2U,delta,sizeof(delta),wire,sizeof(wire));
+    ArmUsbSystem_OnUsbRx(wire,(uint32_t)length);
+    ArmUsbSystem_Step();
+    assert(g_arm_usb.stream.received == 0U && g_arm_application.request_id == 1U);
+    length = BoardLinkProtocol_Encode(ARM_USB_MESSAGE_POINT,3U,key,sizeof(key),wire,sizeof(wire));
+    ArmUsbSystem_OnUsbRx(wire,(uint32_t)length);
+    unsigned applied_requests = 0;
+    for (clock_ms=4U; clock_ms<=175U; clock_ms++)
+    {
+        for (unsigned j=0;j<ARM_JOINT_COUNT;j++) { reply(j); }
+        if (clock_ms == 13U)
+        {
+            length = BoardLinkProtocol_Encode(ARM_USB_MESSAGE_POINT,4U,key,sizeof(key),wire,sizeof(wire));
+            ArmUsbSystem_OnUsbRx(wire,(uint32_t)length);
+        }
+        ArmUsbSystem_Step();
+        ArmUsbSystem_TakeArmCommand(&input,clock_ms);
+        if (input.application_request_update) { applied_requests++; }
+        ArmTask_Notify(&input);
+        arm_task_read_command(&input);
+        arm_task_control_step(&input,arm_task_snapshot_feedback());
+    }
+    assert(applied_requests == 2U && g_arm_usb.stream.applied == 2U &&
+           g_arm_application.accepted && g_arm_application.timed_reference);
+    usb_control(ARM_USB_CONTROL_STOP,4U,5U,0U);
+    length = BoardLinkProtocol_Encode(ARM_USB_MESSAGE_POINT,6U,key,sizeof(key),wire,sizeof(wire));
+    ArmUsbSystem_OnUsbRx(wire,(uint32_t)length);
+    ArmUsbSystem_Step();
+    ArmUsbSystem_TakeArmCommand(&input,clock_ms);
+    assert(input.application_stop && input.application_request_id == 4U &&
+           g_arm_usb.stream.phase == ARM_USB_STREAM_CLOSED);
+}
+
 /** @brief 定时轨迹结束后，H7 仍发送七关节及夹爪的末帧目标。 */
 static void test_timed_stop_holds_all_axes(void)
 {
@@ -1086,11 +1138,11 @@ static void test_timed_stop_holds_all_axes(void)
     for (uint32_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
     { start[joint] = g_arm_task.control.applied_target_rad[joint]; }
 
-    for (clock_ms = 4U; clock_ms <= 34U; ++clock_ms)
+    for (clock_ms = 4U; clock_ms <= 154U; ++clock_ms)
     {
         uint32_t elapsed = clock_ms - 4U;
         for (uint32_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint) { reply(joint); }
-        input.application_request_update = input.gripper_request_update = (elapsed % 10U) == 0U;
+        input.application_request_update = input.gripper_request_update = elapsed <= 30U && (elapsed % 10U) == 0U;
         if (input.application_request_update)
         {
             input.application_request_id = elapsed / 10U + 2U;
@@ -1120,7 +1172,7 @@ static void test_timed_stop_holds_all_axes(void)
     input.application_request_id = 6U;
     input.target_update_mask = 0U;
     input.gripper_request = (ArmGripperRequest_t){.id = 6U, .action = ARM_GRIPPER_STOP};
-    for (; clock_ms <= 42U; ++clock_ms)
+    for (; clock_ms <= 162U; ++clock_ms)
     {
         for (uint32_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint) { reply(joint); }
         arm_task_control_step(&input, arm_task_snapshot_feedback());
@@ -1144,7 +1196,11 @@ static void test_timed_stop_holds_all_axes(void)
     input.gripper_request = (ArmGripperRequest_t){.id = 7U, .action = ARM_GRIPPER_ROLL,
         .roll_update = true, .timed_roll = true, .roll_target_rad = held[ARM_JOINT_ROLL3]};
     assert(fabsf(g_arm_task.joint_feedback[ARM_JOINT_PITCH2].angle_rad - held[ARM_JOINT_PITCH2]) > 0.012f);
+    /* 夹持物使夹爪实测角偏离保持目标；首帧仍须接续全部八轴的已下发目标。 */
+    position_code[ARM_JOINT_GRIP] = (uint16_t)(position_code[ARM_JOINT_GRIP] + 1024U);
+    reply(ARM_JOINT_GRIP);
     arm_task_control_step(&input, arm_task_snapshot_feedback());
+    assert(fabsf(g_arm_task.joint_feedback[ARM_JOINT_GRIP].angle_rad - held[ARM_JOINT_GRIP]) > 0.10f);
     assert(g_arm_application.accepted && g_arm_application.timed_reference);
     for (uint32_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
     { assert(fabsf(g_arm_task.control.applied_target_rad[joint] - held[joint]) < 0.0001f); }
@@ -1201,16 +1257,16 @@ static void test_fault_code_and_stop_latch(void)
     float held_pitch1 = command.joint_target_rad[ARM_JOINT_PITCH1];
     command.joint_target_rad[ARM_JOINT_PITCH1] = 0.0f;
     g_arm_task.control.applied_target_rad[ARM_JOINT_PITCH1] = -0.000190735f;
-    assert(arm_task_check_timed_reference(&command, 3U) == FAULT_NONE);
+    assert(arm_task_check_timed_reference(&command) == FAULT_NONE);
     g_arm_task.control.applied_target_rad[ARM_JOINT_PITCH1] = -0.001f;
-    code = arm_task_check_timed_reference(&command, 3U);
+    code = arm_task_check_timed_reference(&command);
     assert(FaultCode_Object(code) == ARM_JOINT_PITCH1 &&
            FaultCode_Condition(code) == FAULT_CONDITION_MISMATCH);
     command.joint_target_rad[ARM_JOINT_PITCH1] = held_pitch1;
     g_arm_task.control.applied_target_rad[ARM_JOINT_PITCH1] = held_pitch1;
 
     command.joint_target_rad[ARM_JOINT_PITCH2] = -1.0f;
-    code = arm_task_check_timed_reference(&command, 3U);
+    code = arm_task_check_timed_reference(&command);
     assert(FaultCode_Module(code) == FAULT_MODULE_TRAJECTORY &&
            FaultCode_Phase(code) == FAULT_PHASE_START &&
            FaultCode_Object(code) == ARM_JOINT_PITCH2 &&
@@ -1219,12 +1275,12 @@ static void test_fault_code_and_stop_latch(void)
 
     command.joint_target_rad[ARM_JOINT_PITCH2] = g_arm_task.joint_feedback[ARM_JOINT_PITCH2].angle_rad;
     command.application_velocity_rad_s[ARM_JOINT_PITCH2] = 10.0f;
-    code = arm_task_check_timed_reference(&command, 3U);
+    code = arm_task_check_timed_reference(&command);
     assert(FaultCode_Check(code) == FAULT_CHECK_VELOCITY && FaultCode_Object(code) == ARM_JOINT_PITCH2);
 
     command.application_velocity_rad_s[ARM_JOINT_PITCH2] = 0.0f;
     command.joint_target_rad[ARM_JOINT_PITCH2] += 0.07f;
-    code = arm_task_check_timed_reference(&command, 3U);
+    code = arm_task_check_timed_reference(&command);
     assert(FaultCode_Phase(code) == FAULT_PHASE_START &&
            FaultCode_Object(code) == ARM_JOINT_PITCH2 && FaultCode_Check(code) == FAULT_CHECK_CONTROL &&
            FaultCode_Condition(code) == FAULT_CONDITION_MISMATCH);
@@ -1238,11 +1294,13 @@ static void test_fault_code_and_stop_latch(void)
                                              g_arm_task.joint_feedback[ARM_JOINT_ROLL3].angle_rad;
     g_arm_task.joint_feedback[ARM_JOINT_GRIP].angle_rad += 0.12f;
     g_arm_application.timed_reference = true;
-    g_arm_application.reference_received_ms = 3U;
-    assert(arm_task_check_timed_reference(&command, 23U) == FAULT_NONE);
+    command.application_trajectory_time_ms = 160U;
+    assert(arm_task_check_timed_reference(&command) == FAULT_NONE);
+    command.application_trajectory_time_ms = 20U;
+    assert(arm_task_check_timed_reference(&command) == FAULT_NONE);
 
     command.joint_target_rad[ARM_JOINT_PITCH2] += 0.07f;
-    code = arm_task_check_timed_reference(&command, 23U);
+    code = arm_task_check_timed_reference(&command);
     assert(FaultCode_Phase(code) == FAULT_PHASE_RUN &&
            FaultCode_Object(code) == ARM_JOINT_PITCH2 && FaultCode_Check(code) == FAULT_CHECK_FOLLOW_STEP);
 
@@ -2040,6 +2098,7 @@ int main(int argc, char **argv)
     test_stop_keeps_braked_target(false);
     test_stop_keeps_braked_target(true);
     test_timed_stop_holds_all_axes();
+    test_stream_motor_owner_progress();
     test_motion_cadence();
     test_tick_wrap(); test_input_source_and_contract();
     test_transmission_and_continuous_roll();

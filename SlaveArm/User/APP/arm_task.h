@@ -160,6 +160,8 @@ typedef struct
     ArmTorqueMode_e torque_mode;
     ArmGripperSnapshot_t gripper;
     uint32_t application_request_id;
+    uint32_t application_session;
+    bool application_timed_reference;
     FaultCode_t application_fault;
     uint32_t application_fault_request_id;
     FaultCode_t motor_error[ARM_JOINT_COUNT];

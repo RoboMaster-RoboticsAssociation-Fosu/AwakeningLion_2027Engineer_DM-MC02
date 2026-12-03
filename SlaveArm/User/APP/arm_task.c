@@ -137,7 +137,6 @@ static struct
     uint32_t time_ms;
     uint32_t request_id;
     uint32_t session;
-    uint32_t reference_received_ms;
     uint32_t trajectory_time_ms;
     float reference_position[ARM_JOINT_GRIP];
     float reference_velocity[ARM_JOINT_GRIP];
@@ -233,7 +232,6 @@ static struct
 /* 联动允许偶发发送失败；同一轴连续三次失败则撤销夹爪基准和动作。 */
 #define ARM_PAIR_SEND_FAILURE_LIMIT 3U
 /* 新样本必须在此期限内推进轨迹时间；重复 USB 帧只能保持普通通信租约。 */
-#define ARM_TIMED_REFERENCE_TIMEOUT_MS 100U
 #define ARM_MAX_CONTROL_GAP_MS 20U
 
 /** @brief 区分厂商实例的握手状态，供机械臂许可和联动判断使用。 */
@@ -380,6 +378,8 @@ static void arm_task_publish_snapshot(uint32_t sampled_at_ms)
     snapshot->torque_valid_mask = g_arm_application.enabled ? g_arm_torque.valid : 0U;
     snapshot->torque_mode = g_arm_torque.mode;
     snapshot->gripper = g_arm_application.gripper_snapshot;
+    snapshot->application_session = g_arm_application.session;
+    snapshot->application_timed_reference = g_arm_application.timed_reference;
     snapshot->application_request_id = g_arm_application.request_id;
     snapshot->application_fault = g_arm_application.first_fault;
     snapshot->application_fault_request_id = g_arm_application.first_fault_request_id;
@@ -682,9 +682,9 @@ static bool arm_task_limit_control_target(const ArmTransmission_t *transmission,
 
 /**
  * @brief 在写入任何轴之前校验完整轨迹点，沿用关节位置与本地速度/加速度约束。
- * @note 首帧接续 H7 已下发的保持目标。ROS 用实测反馈检查路径与到位。
+ * @note 首帧接续 H7 已下发的保持目标，夹持接触可以产生静态角差。ROS 用实测反馈检查路径与到位。
  */
-static FaultCode_t arm_task_check_timed_reference(const ArmTaskCommand_t *input, uint32_t now_ms)
+static FaultCode_t arm_task_check_timed_reference(const ArmTaskCommand_t *input)
 {
     uint32_t time = input->application_trajectory_time_ms;
     bool continuing = g_arm_application.timed_reference;
@@ -701,9 +701,8 @@ static FaultCode_t arm_task_check_timed_reference(const ArmTaskCommand_t *input,
     uint8_t phase = continuing ? FAULT_PHASE_RUN : FAULT_PHASE_START;
     if (input->target_update_mask != 0x7FU)
     { return FaultCode_Make(FAULT_MODULE_TRAJECTORY, phase, FAULT_OBJECT_ALL, FAULT_CHECK_MASK, FAULT_CONDITION_INVALID); }
-    if (continuing ? (advance == 0U || advance > ARM_TIMED_REFERENCE_TIMEOUT_MS ||
-                      (uint32_t)(now_ms - g_arm_application.reference_received_ms) >
-                          ARM_TIMED_REFERENCE_TIMEOUT_MS) : time != 0U)
+    /* Pi owns stream continuity. Ordered time is required only for kinematic dt. */
+    if (continuing ? time <= g_arm_application.trajectory_time_ms : time != 0U)
     { return FaultCode_Make(FAULT_MODULE_TRAJECTORY, phase, FAULT_OBJECT_ALL, FAULT_CHECK_PERIOD, FAULT_CONDITION_INVALID); }
     if (!continuing && !g_arm_application.completed)
     { return FaultCode_Make(FAULT_MODULE_TRAJECTORY, phase, FAULT_OBJECT_ALL, FAULT_CHECK_CONTROL, FAULT_CONDITION_NOT_READY); }
@@ -718,8 +717,6 @@ static FaultCode_t arm_task_check_timed_reference(const ArmTaskCommand_t *input,
     if (fabsf(limited_drive - drive) > 0.00001f)
     { return FaultCode_Make(FAULT_MODULE_TRAJECTORY, phase, FAULT_OBJECT_GRIP,
                             FAULT_CHECK_POSITION, drive < limited_drive ? FAULT_CONDITION_BELOW : FAULT_CONDITION_ABOVE); }
-    if (!continuing && fabsf(grip->angle_rad - drive) > 0.10f)
-    { return FaultCode_Make(FAULT_MODULE_TRAJECTORY, phase, FAULT_OBJECT_GRIP, FAULT_CHECK_TRACKING, FAULT_CONDITION_ABOVE); }
     for (uint32_t joint = 0U; joint < ARM_JOINT_GRIP; ++joint)
     {
         const ArmJointFeedback_t *feedback = &g_arm_task.joint_feedback[joint];
@@ -1196,7 +1193,7 @@ static float arm_task_update_application(const ArmTaskCommand_t *input, uint32_t
             }
             if (admitted && input->application_timed_reference)
             {
-                g_arm_application.fault_code = arm_task_check_timed_reference(input, now_ms);
+                g_arm_application.fault_code = arm_task_check_timed_reference(input);
                 admitted = g_arm_application.fault_code == FAULT_NONE;
                 if (admitted)
                 {
@@ -1208,7 +1205,6 @@ static float arm_task_update_application(const ArmTaskCommand_t *input, uint32_t
                     ArmDynamics_Inertia(input->application_velocity_rad_s, g_arm_application.reference_velocity,
                                         elapsed_s, g_arm_application.inertia_nm);
                     g_arm_application.trajectory_time_ms = input->application_trajectory_time_ms;
-                    g_arm_application.reference_received_ms = now_ms;
                     memcpy(g_arm_application.reference_position, input->joint_target_rad,
                            sizeof(g_arm_application.reference_position));
                     memcpy(g_arm_application.reference_velocity, input->application_velocity_rad_s,
@@ -1235,14 +1231,13 @@ static float arm_task_update_application(const ArmTaskCommand_t *input, uint32_t
             }
         }
         if (g_arm_application.timed_reference &&
-            (!input->enabled || g_arm_application.stopping ||
-             (uint32_t)(now_ms - g_arm_application.reference_received_ms) > ARM_TIMED_REFERENCE_TIMEOUT_MS))
+            (!input->enabled || g_arm_application.stopping))
         {
             g_arm_application.timed_reference = false;
             g_arm_application.stopping = true;
             g_arm_application.accepted = false;
             if (g_arm_application.fault_code == FAULT_NONE)
-            { g_arm_application.fault_code = FaultCode_Make(FAULT_MODULE_TRAJECTORY, FAULT_PHASE_RUN, FAULT_OBJECT_ALL, FAULT_CHECK_PERIOD, FAULT_CONDITION_TIMEOUT); }
+            { g_arm_application.fault_code = FaultCode_Make(FAULT_MODULE_TRAJECTORY, FAULT_PHASE_RUN, FAULT_OBJECT_ALL, FAULT_CHECK_PERMISSION, FAULT_CONDITION_DENIED); }
         }
         if (g_arm_application.timed_reference)
         {
