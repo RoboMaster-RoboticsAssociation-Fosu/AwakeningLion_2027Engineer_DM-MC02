@@ -59,6 +59,7 @@ HAL_StatusTypeDef HAL_UART_Transmit_IT(UART_HandleTypeDef *uart, const uint8_t *
 static uint32_t clock_ms;
 Remote_Info_t remote_ctrl;
 static bool input_ready = true, input_cycle_active;
+static RcSystemSourceStatus_t input_source;
 static uint32_t input_edges, input_iw_edges, input_process_count, board_process_count;
 static jmp_buf input_cycle_exit;
 /* RC frame publication and one scheduler iteration are the only input boundaries replaced. */
@@ -170,7 +171,7 @@ void RcSystem_ClearWebRemote(void) { }
 bool RcSystem_OnWebRemote(const uint8_t frame[SBUS_RX_BUF_LEN], uint32_t controller, uint32_t sequence, bool active)
 { (void)frame; (void)controller; (void)sequence; (void)active; assert(false); return false; }
 void RcSystem_ReadSourceStatus(RcSystemSourceStatus_t *status)
-{ *status = (RcSystemSourceStatus_t){.source=RC_SOURCE_PHYSICAL}; }
+{ *status = input_source; }
 /* END host-only CAN/RTOS boundary. */
 
 /** @brief Run the same owner ordering as ArmTask_Run without an infinite scheduler. */
@@ -214,6 +215,7 @@ static void reset_fixture(uint16_t installed)
     memset(&g_debug_link_io,0,sizeof(g_debug_link_io));
     memset(&g_input_task,0,sizeof(g_input_task)); g_input_task.locked=true;
     memset(&remote_ctrl,0,sizeof(remote_ctrl));
+    input_source = (RcSystemSourceStatus_t){.source = RC_SOURCE_PHYSICAL};
     input_ready=true; input_cycle_active=false; input_edges=input_iw_edges=input_process_count=board_process_count=0U;
     pitch2_velocity_code = 0x800U;
     roll3_velocity_code = 0x800U;
@@ -1007,7 +1009,7 @@ static void test_enable_holds_initial_position(void)
 }
 
 /** @brief STOP保留减速后的目标，下一次普通动作从该目标平滑起步。 */
-static void test_stop_keeps_braked_target(void)
+static void test_stop_keeps_braked_target(bool rc_loss)
 {
     ArmTaskCommand_t input={.enabled=true,.application_control=true,.application_lease_valid=true,
         .application_session=1U,.application_request_id=1U,.application_request_update=true,
@@ -1021,14 +1023,24 @@ static void test_stop_keeps_braked_target(void)
     }
     assert(g_arm_application.velocity[1]>0.0f);
     before_stop = g_arm_task.control.applied_target_rad[1];
-    input.application_stop=true;input.application_request_update=true;input.application_request_id=2U;input.target_update_mask=0U;
+    float gravity_before = fabsf(g_arm_torque.gravity[ARM_JOINT_PITCH1]);
+    assert(gravity_before > 0.1f);
+    input.freeze_targets = rc_loss;
+    input.application_stop = input.application_request_update = !rc_loss;
+    input.application_request_id = 2U;
+    input.target_update_mask = 0U;
     for(;tick<100U;++tick)
     {
         clock_ms=tick;for(joint=0U;joint<ARM_JOINT_COUNT;++joint) { reply(joint); }
         arm_task_control_step(&input,arm_task_snapshot_feedback());input.application_request_update=false;
         if (g_arm_application.velocity[1] != 0.0f) { assert(!g_arm_application.completed); }
+        if (rc_loss)
+        {
+            assert(!g_arm_application.accepted);
+            assert(fabsf(g_arm_torque.gravity[ARM_JOINT_PITCH1]) >= gravity_before - 0.001f);
+        }
     }
-    assert(g_arm_application.completed && g_arm_application.velocity[1]==0.0f);
+    assert(g_arm_application.completed == !rc_loss && g_arm_application.velocity[1]==0.0f);
     assert(g_arm_task.control.applied_target_rad[1] > before_stop);
     assert(g_arm_task.control.applied_target_rad[1] < 1.5f);
     held=g_arm_task.control.joint_target_rad[1];position_code[1]+=300U;
@@ -1038,7 +1050,13 @@ static void test_stop_keeps_braked_target(void)
         arm_task_control_step(&input,arm_task_snapshot_feedback());
         assert(fabsf(g_arm_task.control.joint_target_rad[1]-held)<0.001f);
     }
-    input.application_stop=false;input.application_request_update=true;input.application_request_id=3U;
+    /* Restoring permission alone must leave the braked target in place. */
+    input.freeze_targets = false;
+    input.application_stop = false;
+    clock_ms = tick++;
+    arm_task_control_step(&input, arm_task_snapshot_feedback());
+    assert(fabsf(g_arm_task.control.applied_target_rad[1] - held) < 0.001f);
+    input.application_request_update=true;input.application_request_id=3U;
     input.target_update_mask=0x02U;input.joint_target_rad[1]=1.7f;
     clock_ms=tick++;for(joint=0U;joint<ARM_JOINT_COUNT;++joint) { reply(joint); }
     arm_task_control_step(&input,arm_task_snapshot_feedback());
@@ -1723,6 +1741,88 @@ static void test_torque_observation_modes(void)
     assert((last_motion[ARM_JOINT_PITCH1][3] & 0x0FU) != 0U || last_motion[ARM_JOINT_PITCH1][4] != 0U);
 }
 
+/** @brief RC loss and source re-arm must keep sending load-bearing commands until a real disable. */
+static void test_rc_loss_hold(void)
+{
+    ArmTaskCommand_t command;
+    const unsigned pitch = ARM_JOINT_PITCH1;
+    reset_fixture(0xFFU);
+    activate();
+    remote_ctrl.rc.s[REMOTE_SWITCH_SW2] = RC_SW_UP;
+    input_edges = RC_SWITCH_EDGE_TO_UP;
+    input_cycle();
+    assert(g_arm_input.enabled);
+    input_edges = 0U;
+
+    /* Hold through silence, web fallback at DOWN and physical reconnect at a synthetic DOWN. */
+    unsigned initial_disables = disable_count;
+    unsigned initial_motion[ARM_JOINT_COUNT];
+    memcpy(initial_motion, axis_motion, sizeof(initial_motion));
+    for (clock_ms = 3U; clock_ms <= 320U; ++clock_ms)
+    {
+        if (clock_ms == 3U)
+        {
+            input_source.source = RC_SOURCE_NONE;
+            remote_ctrl.rc_lost = true;
+            input_ready = false;
+        }
+        if (clock_ms == 280U)
+        {
+            input_source.source = RC_SOURCE_WEB;
+            ++input_source.generation;
+            input_ready = true;
+            remote_ctrl.rc_lost = false;
+            remote_ctrl.rc.s[REMOTE_SWITCH_SW2] = RC_SW_DOWN;
+        }
+        if (clock_ms == 290U)
+        {
+            input_source.source = RC_SOURCE_PHYSICAL;
+            ++input_source.generation;
+            input_source.rearm_required = true;
+        }
+        for (unsigned joint = 0U; joint < ARM_JOINT_COUNT; ++joint) { reply(joint); }
+        input_cycle();
+        arm_task_read_command(&command);
+        assert(command.enabled && command.freeze_targets);
+        arm_task_control_step(&command, arm_task_snapshot_feedback());
+        assert(disable_count == initial_disables);
+        if (clock_ms >= 260U)
+        {
+            assert(fabsf(g_arm_torque.gravity[pitch]) > 0.1f);
+            assert((last_motion[pitch][3] & 0x0FU) != 0U || last_motion[pitch][4] != 0U);
+        }
+    }
+    for (unsigned joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
+    {
+        assert(axis_motion[joint] > initial_motion[joint]);
+    }
+
+    /* Re-arm is cleared by the first genuinely observed DOWN (even without an edge). */
+    input_source.rearm_required = false;
+    input_cycle();
+    arm_task_read_command(&command);
+    assert(!command.enabled);
+    arm_task_control_step(&command, arm_task_snapshot_feedback());
+    assert(disable_count == initial_disables + ARM_JOINT_COUNT);
+    input_edges = RC_SWITCH_EDGE_TO_UP;
+    remote_ctrl.rc.s[REMOTE_SWITCH_SW2] = RC_SW_UP;
+    input_cycle();
+    assert(g_arm_input.enabled && !g_arm_input.freeze_targets && !g_arm_input.hand_guiding);
+
+    /* A physical transmitter returning already at a genuine DOWN must also disable immediately. */
+    input_edges = 0U;
+    input_source.source = RC_SOURCE_NONE;
+    remote_ctrl.rc_lost = true;
+    input_cycle();
+    assert(g_arm_input.enabled && g_arm_input.freeze_targets);
+    input_source.source = RC_SOURCE_PHYSICAL;
+    ++input_source.generation;
+    remote_ctrl.rc_lost = false;
+    remote_ctrl.rc.s[REMOTE_SWITCH_SW2] = RC_SW_DOWN;
+    input_cycle();
+    assert(!g_arm_input.enabled);
+}
+
 int main(int argc, char **argv)
 {
     initial_arm=g_arm_task;
@@ -1740,7 +1840,8 @@ int main(int argc, char **argv)
     test_single_axis_replaces_previous_motion();
     test_motion_limit_switch();
     test_enable_holds_initial_position();
-    test_stop_keeps_braked_target();
+    test_stop_keeps_braked_target(false);
+    test_stop_keeps_braked_target(true);
     test_timed_stop_holds_all_axes();
     test_motion_cadence();
     test_tick_wrap(); test_input_source_and_contract();
@@ -1754,6 +1855,7 @@ int main(int argc, char **argv)
     test_remote_pose_action();
     test_remote_gripper_stick();
     test_torque_observation_modes();
+    test_rc_loss_hold();
     test_control_limits();test_usb_zero();test_usb_drive_target();
     puts("PASS input modes, real vendor codecs, RC, zero, limits, transmission, RS05 continuous PD and feedback wrap");
     return 0;

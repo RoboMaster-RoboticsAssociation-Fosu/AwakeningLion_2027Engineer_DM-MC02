@@ -774,9 +774,11 @@ static void arm_task_gravity_feedforward(const ArmTaskCommand_t *input, uint32_t
     float angles[ARM_GRAVITY_FITTED_AXES];
     uint32_t joint;
 
-    if ((!input->hand_guiding && g_arm_local_pose.pose == ARM_LOCAL_POSE_NONE &&
-         (!input->application_control || !input->application_lease_valid)) ||
-        !input->enabled || input->freeze_targets || input->zero_request_mask != 0U || recovering)
+    /* 断联冻结运动目标，但已使能的健康关节仍通过位置环和重补承重。 */
+    const bool support_requested = input->freeze_targets || input->hand_guiding ||
+        g_arm_local_pose.pose != ARM_LOCAL_POSE_NONE ||
+        (input->application_control && input->application_lease_valid);
+    if (!support_requested || !input->enabled || input->zero_request_mask != 0U || recovering)
     {
         gain = 0.0f;
         return;
@@ -1768,6 +1770,8 @@ static void arm_task_control_step(const ArmTaskCommand_t *input, uint32_t now_ms
     arm_task_plan_motion(now_ms, motion_due);
     float gravity_dt = hand_guiding ? hand_dt : application_dt;
     if (pose != ARM_LOCAL_POSE_NONE) { gravity_dt = pose_dt; }
+    /* 调试输入没有应用轨迹时钟；失联保持每个 ArmTask 周期最多推进一拍重补斜坡。 */
+    if (input->freeze_targets && !input->application_control) { gravity_dt = 0.001f * (float)ARM_TASK_PERIOD_MS; }
     arm_task_gravity_feedforward(input, now_ms, gravity_dt, recovering, gravity_joint_nm);
     for (joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
     {

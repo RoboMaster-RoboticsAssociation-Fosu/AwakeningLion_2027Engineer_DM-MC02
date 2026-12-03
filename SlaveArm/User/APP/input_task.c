@@ -12,7 +12,7 @@
  *       - 夹爪开合：已使能、夹爪已归零且未在执行 HOME 时，可用 CH1 调开度。
  *         正值张开，负值闭合，杆量决定开合速度，满杆请求最大速度，回中保持目标开度。
  *         失能、掉线、切换遥控来源或触发本地 HOME 后，CH1 须重新回中才能再次输入。
- *       - 遥控掉线时撤销手扶和本地姿态选择，已解锁时冻结目标。切换遥控来源后须重新使能。
+ *       - 遥控掉线时撤销旧动作并保持承重。换源后须重新上拨才允许新动作，实体 SW2 真实下位优先失能。
  */
 #include "input_task.h"
 #include "board_link_system.h"
@@ -44,12 +44,15 @@ void InputTask_Run(void)
         int16_t ch1;
 
         RcSystem_Process();
+        const bool was_rearming = g_input_task.remote_source.rearm_required;
         RcSystem_ReadSourceStatus(&g_input_task.remote_source);
-        if (g_input_task.remote_source.source != RC_SOURCE_NONE &&
-            g_input_task.remote_source.generation != g_input_task.source_generation)
+        const bool source_changed = g_input_task.remote_source.source != RC_SOURCE_NONE &&
+            g_input_task.remote_source.generation != g_input_task.source_generation;
+        if (source_changed)
         {
             g_input_task.source_generation = g_input_task.remote_source.generation;
-            g_input_task.locked = true;
+            /* 来源切换撤销动作许可，已经使能的驱动仍须托住机械臂。 */
+            g_input_task.handover_hold = !g_input_task.locked;
             g_input_task.hand_guiding = false;
             g_input_task.gripper_stick_ready = false;
             g_input_task.local_pose = ARM_LOCAL_POSE_NONE;
@@ -61,22 +64,29 @@ void InputTask_Run(void)
         Remote_EdgeCursor_Poll(&g_input_task.remote_edge_cursor);
         sw2_edges = g_input_task.remote_edge_cursor.switch_edges[REMOTE_SWITCH_SW2];
         iw_edges = g_input_task.remote_edge_cursor.iw_edges;
-        ready = (RcSystem_IsReady() != 0U) && !remote_ctrl.rc_lost;
+        ready = (RcSystem_IsReady() != 0U) && !remote_ctrl.rc_lost &&
+            !g_input_task.remote_source.rearm_required;
         sw2 = remote_ctrl.rc.s[REMOTE_SWITCH_SW2];
         sw1 = remote_ctrl.rc.s[REMOTE_SWITCH_SW1];
         ch1 = remote_ctrl.rc.ch[1];
         taskEXIT_CRITICAL();
-        bool was_locked = g_input_task.locked;
-        if (ready && RC_SWITCH_MOVED_TO_UP(sw2_edges))
+        bool was_locked = g_input_task.locked || g_input_task.handover_hold;
+        /* 等待新来源的真实下拨时，RcSystem 对外发布的是合成下位。
+         * 网页接管时初始下位只建基准；实体遥控已确认的下位始终优先失能。 */
+        bool confirmed_down = ready && sw2 == RC_SW_DOWN &&
+            (!g_input_task.handover_hold || g_input_task.remote_source.source == RC_SOURCE_PHYSICAL ||
+             (was_rearming && !source_changed));
+        if (confirmed_down || RC_SWITCH_MOVED_TO_DOWN(sw2_edges))
+        {
+            g_input_task.locked = true;
+            g_input_task.handover_hold = false;
+        }
+        else if (ready && RC_SWITCH_MOVED_TO_UP(sw2_edges) && !source_changed)
         {
             g_input_task.locked = false;
+            g_input_task.handover_hold = false;
         }
-        if (RC_SWITCH_MOVED_TO_DOWN(sw2_edges) ||
-            (ready && (sw2 == RC_SW_DOWN)))
-        {
-            /* 失能优先；重连首帧即使没有边沿，SW2 下位也必须保持失能。 */
-            g_input_task.locked = true;
-        }
+        ready = ready && !g_input_task.handover_hold;
         g_input_task.arm_command.enabled = !g_input_task.locked;
         g_input_task.arm_command.freeze_targets = !ready && !g_input_task.locked;
 #if ARM_INPUT_SOURCE == ARM_INPUT_SOURCE_DEBUG_LINK

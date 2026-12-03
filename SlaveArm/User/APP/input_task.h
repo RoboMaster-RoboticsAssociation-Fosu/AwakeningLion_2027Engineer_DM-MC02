@@ -22,6 +22,7 @@
 typedef struct
 {
     bool locked;
+    bool handover_hold; /* 已使能的臂在换源后维持承重，等待真实的拨杆操作。 */
     RC_EdgeCursor_t remote_edge_cursor;
     uint32_t source_generation;
     RcSystemSourceStatus_t remote_source;
