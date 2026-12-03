@@ -5,7 +5,7 @@ workspace="${1:?Expected path to the right-arm ROS workspace}"
 shift
 adapter="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source /opt/ros/jazzy/setup.bash
-source "$workspace/install/corig/setup.bash"
+source "$workspace/install/right_arm/setup.bash"
 if [[ "${1:-}" == --owner-stdin ]]; then
     shift
     if [[ "${1:-}" == --windows-pi-relay ]]; then

@@ -2,7 +2,7 @@
   "plugin_api": 3,
   "id": "user.arm.pitch_gravity_tuning",
   "name": "Pitch 轴重补调试",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "对 Pitch1、Pitch2 正向大角度和 Pitch3 双向大角度采集停稳力矩",
   "code_file": "gravity_client.py",
   "resource_files": [

@@ -105,7 +105,7 @@ class H7Control(Node):
         self.ros_motion = self.task = None
         self.joints = self.create_publisher(JointState, '/joint_states', qos_profile_sensor_data)
         self.display_joints = self.create_publisher(JointState, '/h7/display_joint_states', qos_profile_sensor_data)
-        self.held_joints = self.create_publisher(JointState, '/h7/held_joint_targets', qos_profile_sensor_data)
+        self.held_joints = self.create_publisher(JointState, '/right_arm/held_joint_targets', qos_profile_sensor_data)
         self.control = self.create_publisher(UInt8, '/right_arm/transport_ready', 5)
         self.references = self.create_subscription(JointTrajectoryPoint, '/right_arm/joint_reference', self.reference, 5)
         self.planner = ActionClient(self, MoveArm, '/right/move_arm')

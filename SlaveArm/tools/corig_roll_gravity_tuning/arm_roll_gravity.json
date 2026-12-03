@@ -2,7 +2,7 @@
   "plugin_api": 3,
   "id": "user.arm.roll_gravity_tuning",
   "name": "Roll 轴重补调试",
-  "version": "2.2.21",
+  "version": "2.2.22",
   "description": "通过 ROS 规划 Roll1、Roll2、Roll3 的双向停稳采样并拟合重补参数",
   "code_file": "gravity_client.py",
   "resource_files": [

@@ -5,5 +5,5 @@ workspace="${1:?Expected path to the right-arm ROS workspace}"
 shift
 adapter="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source /opt/ros/jazzy/setup.bash
-source "$workspace/install/corig/setup.bash"
+source "$workspace/install/right_arm/setup.bash"
 exec ros2 launch "$adapter/h7_observer.launch.py" "$@"

@@ -17,7 +17,7 @@ else:
 
 
 WORKSPACE = '/home/xuyan/workspace/vr_right_arm_ws'
-MODEL = 'src/arm_v2_cat_description/urdf/right_arm.urdf.xacro'
+MODEL = 'install/right_arm/arm_v2_cat_description/share/arm_v2_cat_description/urdf/right_arm.urdf.xacro'
 STEP_RAD = .02
 START_ERROR_RAD = .012
 OPENING_ERROR = .015
@@ -169,13 +169,56 @@ def _check_routes(anchor, opening, routes, mode="sampling"):
         command = ['wsl.exe', '-d', 'Ubuntu-24.04-E', '--cd', str(adapter), '--',
                    'python3', './bench_floor.py', 'check']
         options['creationflags'] = subprocess.CREATE_NO_WINDOW
-    command += [WORKSPACE + '/build/corig/arm_v2_cat_vr/standalone_core/right_arm_plan',
-                WORKSPACE + '/install/corig/arm_v2_cat_vr/share/arm_v2_cat_vr/model']
-    run = subprocess.run(command, input=json.dumps(dict(anchor=anchor, opening=opening, routes=routes, mode=mode)),
-                         capture_output=True, text=True, encoding='utf-8', timeout=40, **options)
+    command += [WORKSPACE + '/install/right_arm/arm_v2_cat_vr/lib/arm_v2_cat_vr/right_arm_plan',
+                WORKSPACE + '/install/right_arm/arm_v2_cat_vr/share/arm_v2_cat_vr/model']
+    # This experiment permits single-axis trips that return to its prescribed endpoint.
+    if mode not in ('home', 'sampling') or not 0 <= opening <= 1:
+        raise ValueError('无效的运动类型或夹爪开度')
+    if mode == 'sampling' and not .1 <= opening <= .9:
+        raise ValueError('自动采样需要夹爪处于中间开度')
+    if len(anchor) != 7 or not all(math.isfinite(x) for x in anchor) or not 1 <= len(routes) <= 40:
+        raise ValueError('无效的准备姿态或路线数量')
+    goal = list(anchor)
+    if mode == 'home':
+        goal = [0.] * 7
+        goal[6] = math.copysign(math.floor(abs(anchor[6] / math.tau) + .5) * math.tau, anchor[6])
+    accepted = []
+    for index, route in enumerate(routes):
+        if not 1 <= len(route) <= 24:
+            raise ValueError('路线点数量无效')
+        previous = anchor
+        for point in route:
+            if len(point) != 7 or not all(math.isfinite(x) for x in point):
+                raise ValueError('无效的关节目标')
+            delta = [abs(x - y) for x, y in zip(point, previous)]
+            travel = max(delta)
+            if sum(d > 1e-9 for d in delta) != 1 or travel > 3.7:
+                break
+            if mode == 'sampling' and (travel > .50 + 1e-9 or
+                    max(abs(x - y) for x, y in zip(point, anchor)) > .625):
+                break
+            previous = point
+        else:
+            if max(abs(x - y) for x, y in zip(previous, goal)) <= 1e-9:
+                accepted.append(index)
+    flags = [False] * len(routes)
+    if not accepted:
+        return flags
+    joints = {f'right_link_{i:03d}_joint': q for i, q in enumerate(anchor, 2)}
+    finger = (2 * opening - 1) * math.pi / 12
+    joints.update(right_link_009_1_joint=finger, right_link_009_2_joint=finger)
+    request = dict(joints=joints, routes=[routes[i] for i in accepted])
+    run = subprocess.run(command, input=json.dumps(request), capture_output=True, text=True,
+                         encoding='utf-8', timeout=40, **options)
     if run.returncode:
         raise ValueError((run.stderr or '机械臂路径检查失败').strip()[-500:])
-    return json.loads(run.stdout)
+    results = json.loads(run.stdout)
+    if (not isinstance(results, list) or len(results) != len(accepted) or
+            any(not isinstance(r, dict) or type(r.get('valid')) is not bool for r in results)):
+        raise ValueError('规划器返回的路线检查结果无效')
+    for index, result in zip(accepted, results):
+        flags[index] = result['valid']
+    return flags
 
 
 def home_plan(anchor, opening):

@@ -46,7 +46,7 @@ def main():
             planner, source = map(Path, args)
             model = directory / 'model'
             floor_model(source, model)
-            return subprocess.call([planner, model, '--check-sampling'])
+            return subprocess.call([planner, model, '--check-routes'])
         if mode != 'launch':
             raise ValueError(f'Unknown bench-floor mode: {mode}')
 

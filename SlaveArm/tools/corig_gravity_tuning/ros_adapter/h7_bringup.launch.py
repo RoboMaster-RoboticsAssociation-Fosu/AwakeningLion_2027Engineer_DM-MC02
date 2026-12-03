@@ -19,7 +19,7 @@ def generate_launch_description():
         DeclareLaunchArgument('rviz', default_value='true'),
         DeclareLaunchArgument('gui', default_value='true'),
         DeclareLaunchArgument('ros_domain_id', default_value='78'),
-        IncludeLaunchDescription(PythonLaunchDescriptionSource(str(ros / 'launch/corig_right_arm.launch.py')),
+        IncludeLaunchDescription(PythonLaunchDescriptionSource(str(ros / 'launch/right_arm.launch.py')),
             launch_arguments={
                 'external_control': 'true',
                 'external_speed_scale': '0.20',
