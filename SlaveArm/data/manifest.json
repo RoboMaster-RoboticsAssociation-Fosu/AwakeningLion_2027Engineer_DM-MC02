@@ -1,0 +1,638 @@
+[
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/pitch/+100deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\pitch\\+100deg.json",
+    "role": "fit",
+    "sha256": "0471c46748ca934b28b90e8a3332bb4ffcab09a22f7bca8a5aac73fb455beb56"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/pitch/+110deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\pitch\\+110deg.json",
+    "role": "check",
+    "sha256": "27e2b6fc17ad6585cf3720222e4f1df5f07095bf83874cb2da132ef5975f4426"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/pitch/+120deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\pitch\\+120deg.json",
+    "role": "fit",
+    "sha256": "d5e661bb69bcc9bb0709b248099d3c054b5a756220b1403d6366c8143b565bb7"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/pitch/+30deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\pitch\\+30deg.json",
+    "role": "fit",
+    "sha256": "ac4481107924ff9e3deee0d4f824e04aa551a6aa2dfce02b9e53c4eec0f57a75"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/pitch/+35deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\pitch\\+35deg.json",
+    "role": "check",
+    "sha256": "67db1f317427a498b9cfab0e5f614f390b5590f76d4d84d5b932acd6d3f8968e"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/pitch/+40deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\pitch\\+40deg.json",
+    "role": "fit",
+    "sha256": "89938170ba46bf0a6b166e3a47aa18589ea135f5be54265320ed82edb3321e0a"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/pitch/+70deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\pitch\\+70deg.json",
+    "role": "fit",
+    "sha256": "5672c667b22c8f3c2bb9645d691dabed3a54c92c7bf08982bb7d2a8a7e850790"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/pitch/+80deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\pitch\\+80deg.json",
+    "role": "check",
+    "sha256": "5513e3c23d67c124283e35db6d48741f3453bf01553c5be5fba07ea2d0ce2ea7"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/pitch/+90deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\pitch\\+90deg.json",
+    "role": "fit",
+    "sha256": "9e8617ddf3d81c23ce9d3b04c6fa834301a9caca12b7bb81e6c3c07f0f35ce9f"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll105_p2_1rad/+120deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll105_p2_1rad\\+120deg.json",
+    "role": "check",
+    "sha256": "8f9a4393f04193c8ca1c7c641c65eff83353d9a0d00e5cb4b15c086c88c631d0"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll105_p2_1rad/+150deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll105_p2_1rad\\+150deg.json",
+    "role": "fit",
+    "sha256": "41873d8a2fddacb30a5f88943450f65864712841dd020312ec17d5e3769376c3"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll105_p2_1rad/+159deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll105_p2_1rad\\+159deg.json",
+    "role": "fit",
+    "sha256": "d9e00d5f0134b00d69ab145c34601d08765080aca37d4d1d295e1616a2c4c471"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll105_p2_1rad/+30deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll105_p2_1rad\\+30deg.json",
+    "role": "fit",
+    "sha256": "5ca8103532e0875fd5e50fce750e1ea8fed884b1715d46d4393f0abcb3ef94ca"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll105_p2_1rad/+60deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll105_p2_1rad\\+60deg.json",
+    "role": "check",
+    "sha256": "5c98eed9bb11bd30586191f27d0e309eb50d9b224846091ce8d3a0b0c893bb75"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll105_p2_1rad/+90deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll105_p2_1rad\\+90deg.json",
+    "role": "fit",
+    "sha256": "4521bfe63b651c0cdc19eaae58df14aaeee53b059c0abc8835ed246febfb33c3"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll105_p2_1rad/-120deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll105_p2_1rad\\-120deg.json",
+    "role": "check",
+    "sha256": "330ece0df8acca1690bcc6fe1491e9bce5470c7b6cc3047127c8dee8d47d9988"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll105_p2_1rad/-150deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll105_p2_1rad\\-150deg.json",
+    "role": "fit",
+    "sha256": "c05642652eff7a157491d420cff779658ede4ad3d9784816ead88cf9be78ef30"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll105_p2_1rad/-165deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll105_p2_1rad\\-165deg.json",
+    "role": "fit",
+    "sha256": "73f6685378dce8f8e5bd65feeb6c8dcb06ad11c54b9808b411f8d65d11fcfeea"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll105_p2_1rad/-30deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll105_p2_1rad\\-30deg.json",
+    "role": "fit",
+    "sha256": "7d7fff83d090c6cd82893ea31512ef8d6d94dd751d7d46a7cbeacbb6f522fd88"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll105_p2_1rad/-60deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll105_p2_1rad\\-60deg.json",
+    "role": "check",
+    "sha256": "288d6eb4986cce7b24dd15f874fa78d47906bfa3854414cc694d9673b55b1343"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll105_p2_1rad/-90deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll105_p2_1rad\\-90deg.json",
+    "role": "fit",
+    "sha256": "7f4323f0ec1ffa9ad62b41e5160a00f3179319db8842cb5b114d9551c101d6f8"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_neg_1p4/+0deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_neg_1p4\\+0deg.json",
+    "role": "fit",
+    "sha256": "ddc6d0b8c6758073f0ceecc5b979e5d1a5c79c5e91a226fba173727b823c867f"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_neg_1p4/+120deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_neg_1p4\\+120deg.json",
+    "role": "check",
+    "sha256": "ad3d054ec1a7221d9dee3a006acc794260a5103d7c4ab8b627732f1cbc1b766a"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_neg_1p4/+150deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_neg_1p4\\+150deg.json",
+    "role": "fit",
+    "sha256": "4e3e7bbe2089b96193556917c5fcd71c0f5f071ca78ae232b0ad6d1e2108c6c6"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_neg_1p4/+15deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_neg_1p4\\+15deg.json",
+    "role": "fit",
+    "sha256": "48558ba395bcfb0a1e94cbd2893af3bc31bfe4f236df3ac7faa9409b0f8e2c1a"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_neg_1p4/+165deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_neg_1p4\\+165deg.json",
+    "role": "fit",
+    "sha256": "00d1006f250d19c21d982a34a890d59c3400a284ff25ef5ae236cf46961b7967"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_neg_1p4/+30deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_neg_1p4\\+30deg.json",
+    "role": "fit",
+    "sha256": "410edbb2e78040aa298224c91b11e114622fc9eeec6678a181d2846f9ddf0210"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_neg_1p4/+60deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_neg_1p4\\+60deg.json",
+    "role": "check",
+    "sha256": "837661df10dbc92902ba7b0de2f611637604333ae19bc24050f98475ac749f33"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_neg_1p4/+90deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_neg_1p4\\+90deg.json",
+    "role": "fit",
+    "sha256": "88bbad558af90eb07fabdc5e1621588a4246836ba796b2ffc5d0c6a2b9f17dbf"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_neg_1p4/-120deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_neg_1p4\\-120deg.json",
+    "role": "check",
+    "sha256": "522b4998e7331da8c8c6b613cd0487de1f69f904d1722f9eb0564773e802909f"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_neg_1p4/-150deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_neg_1p4\\-150deg.json",
+    "role": "fit",
+    "sha256": "3e0027ece4564d6cd89d06a45de7ba42f465889476fc4de97fd204672fb4801f"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_neg_1p4/-159deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_neg_1p4\\-159deg.json",
+    "role": "fit",
+    "sha256": "49a7106001ff888e33727be790ccbf5de6c4f0fc02fa7ef7e5627a8963713eda"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_neg_1p4/-15deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_neg_1p4\\-15deg.json",
+    "role": "fit",
+    "sha256": "b767b225fd245178edfa37d60dc162337bd1fd700c4cf5f9457d8ed28405a9d5"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_neg_1p4/-30deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_neg_1p4\\-30deg.json",
+    "role": "fit",
+    "sha256": "fd4a88822906f5f5dd3887cfbe51373a009e2195cfa907d9f67b7ededa22e787"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_neg_1p4/-60deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_neg_1p4\\-60deg.json",
+    "role": "check",
+    "sha256": "d8333ab1cde66d12a63f110405c0f5268d662396aba918570a7f5c2b5b4843e5"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_neg_1p4/-90deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_neg_1p4\\-90deg.json",
+    "role": "fit",
+    "sha256": "b9359088d397ec82c6cbdb5b034b82ed344d54b13146c668c891a90627a84c16"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_pos_1p4/+0deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_pos_1p4\\+0deg.json",
+    "role": "fit",
+    "sha256": "17bb551f353cc337f330b6ecfddcd743dffad3c089bdc6b7df039fbe09bc16ca"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_pos_1p4/+120deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_pos_1p4\\+120deg.json",
+    "role": "check",
+    "sha256": "6666f43d00b3210536ec163c145146b1ef192f555a2c5ca30863eb7c209652de"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_pos_1p4/+150deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_pos_1p4\\+150deg.json",
+    "role": "fit",
+    "sha256": "d54b28c10f27e9cb3c465cae93449a2e9ae097af8444af77ee8726910df66dac"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_pos_1p4/+15deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_pos_1p4\\+15deg.json",
+    "role": "fit",
+    "sha256": "3ea45a3efaf6f95d4a0acf4513b5c633ce15dd73183bc43c3add33dd54c9b359"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_pos_1p4/+165deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_pos_1p4\\+165deg.json",
+    "role": "fit",
+    "sha256": "4741522729c9dfc60bd953567fa28f38280bad472871946e10aa2e7b327c09c3"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_pos_1p4/+30deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_pos_1p4\\+30deg.json",
+    "role": "fit",
+    "sha256": "37e96d9cc844ed0dd8ab7cf79b632ff5cf3329bb8b6c49ced377f604e51311cf"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_pos_1p4/+60deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_pos_1p4\\+60deg.json",
+    "role": "check",
+    "sha256": "4bac0bb072b26f0b28ea77f2a74a03d57e3fea0287800480278dae8971cecddc"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_pos_1p4/+90deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_pos_1p4\\+90deg.json",
+    "role": "fit",
+    "sha256": "ba4449d210d54eecd41f6ddb8e17b72a8d5e98d0eaffaefe32345e9af7d2004f"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_pos_1p4/-120deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_pos_1p4\\-120deg.json",
+    "role": "check",
+    "sha256": "b26730a499fa0268793701657acda8ae68bfadb30010e7fd07b6409d137e4fb5"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_pos_1p4/-150deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_pos_1p4\\-150deg.json",
+    "role": "fit",
+    "sha256": "ede59c6379a620bd36bbde7ffe3227313d6a63bc7d42f7b830f6cf89954d6c19"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_pos_1p4/-159deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_pos_1p4\\-159deg.json",
+    "role": "fit",
+    "sha256": "5b1b7f7f0a8dd14e44b1eb99135e141c6a36f112b4e0fd76e1e2575a398d618a"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_pos_1p4/-15deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_pos_1p4\\-15deg.json",
+    "role": "fit",
+    "sha256": "d32379873f017cc6279578d3d030aa7730dfc9d9b1eebe842750ad22de28a0e7"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_pos_1p4/-30deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_pos_1p4\\-30deg.json",
+    "role": "fit",
+    "sha256": "6252f425a6fef23a4c046c94a24693ee9ae89feb3669403be5b9459a8778b277"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_pos_1p4/-60deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_pos_1p4\\-60deg.json",
+    "role": "check",
+    "sha256": "d6eb31c6420be77435e3d18afe2c1e90de1e94599bfefed66b4819c2338e8643"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll2_p3_pos_1p4/-90deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll2_p3_pos_1p4\\-90deg.json",
+    "role": "fit",
+    "sha256": "99a51a2cec6933fa064c414fc3f6238169a4c217f4093ff31246a079fcff5591"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll35/+30deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll35\\+30deg.json",
+    "role": "fit",
+    "sha256": "5bee4f16c6e3470b6dba3ad56a48e6b8cde4f20b652e82916db4b63fecf43203"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll35/+60deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll35\\+60deg.json",
+    "role": "check",
+    "sha256": "ab78f304b2086e856b110cc1479497f18deb79ec1eb6a6b69f4e94ee0bbb9df4"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll35/+90deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll35\\+90deg.json",
+    "role": "fit",
+    "sha256": "3cd1724c3b0c21e7e745ab540e502ce7ee744b9a6bb3d89b422544acefba074d"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll35_p2_1rad/+120deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll35_p2_1rad\\+120deg.json",
+    "role": "check",
+    "sha256": "f1a8a294d31f69a941f6c4e757378c32f0fea2821ab7b2914c576f9f647c447b"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll35_p2_1rad/+30deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll35_p2_1rad\\+30deg.json",
+    "role": "fit",
+    "sha256": "1ebd9c1eb1a5cf82fce70689fe0b659a4f44017cc388310a271fd0bd21aeb9f0"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll35_p2_1rad/+60deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll35_p2_1rad\\+60deg.json",
+    "role": "check",
+    "sha256": "8f653485598fe3efadd8910b593aa1f94fbec4d2d663fc8a88ebbbb583b976b6"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll35_p2_1rad/+90deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll35_p2_1rad\\+90deg.json",
+    "role": "fit",
+    "sha256": "2c6a0eff8fe09a979edfa7e798475407ebbdb96c4e55ce84101bccf30fe8733c"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll35_p2_1rad/-120deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll35_p2_1rad\\-120deg.json",
+    "role": "check",
+    "sha256": "eeb23d080f4691707fccd00986b3bdbfa5a039a79fdc22089813cff9f3935e7f"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll35_p2_1rad/-30deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll35_p2_1rad\\-30deg.json",
+    "role": "fit",
+    "sha256": "2c981f4bfa9d1350442a412feea414c27852d6caf588fecd162be0006bca8f7a"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll35_p2_1rad/-60deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll35_p2_1rad\\-60deg.json",
+    "role": "check",
+    "sha256": "582f098c4543310eca42ebe7d205576d4bae6f68ae4bd9250b235331e3fa6f75"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll35_p2_1rad/-90deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll35_p2_1rad\\-90deg.json",
+    "role": "fit",
+    "sha256": "c2c29ddda995d3169be896313bd2ac89cf85b951a18f00a90240aec586d34f02"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll70_p2_1rad/+120deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll70_p2_1rad\\+120deg.json",
+    "role": "check",
+    "sha256": "1d98217b3ea9ea277a1beee25cae8c0d5ba957dd859d7fb27108fc91174540b7"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll70_p2_1rad/+150deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll70_p2_1rad\\+150deg.json",
+    "role": "fit",
+    "sha256": "f696ce7e286bf0c119941becff97d1beea649763acbd2355f90fb0d2114d8c26"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll70_p2_1rad/+159deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll70_p2_1rad\\+159deg.json",
+    "role": "fit",
+    "sha256": "5a4ae7736656779da5d0fc64ab3dab9b43366d6f425fe09ef5a87b54d218462b"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll70_p2_1rad/+30deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll70_p2_1rad\\+30deg.json",
+    "role": "fit",
+    "sha256": "c1c521bd01ffc123cf927c46da29e4d3390cfc44f607a953135a8b4d82b1ca77"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll70_p2_1rad/+60deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll70_p2_1rad\\+60deg.json",
+    "role": "check",
+    "sha256": "5ff7fa38847ad24f0d64d01d8120fcb255a607eaead35de516a9df9fa8822fec"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll70_p2_1rad/+90deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll70_p2_1rad\\+90deg.json",
+    "role": "fit",
+    "sha256": "866671bc5f86425ea87e2f06e2ecb79f581ffdae7d5a748e06a0127757da28a6"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll70_p2_1rad/-120deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll70_p2_1rad\\-120deg.json",
+    "role": "check",
+    "sha256": "afd8cdf615fc374b3a67ffbddeb41e02aa14b667d212f770b144c635bf282a3b"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll70_p2_1rad/-150deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll70_p2_1rad\\-150deg.json",
+    "role": "fit",
+    "sha256": "ee29208ed8dfa16a04a7285cf1cbcfa7282a601c2169b8a660b80cc0f07ce2ad"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll70_p2_1rad/-165deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll70_p2_1rad\\-165deg.json",
+    "role": "fit",
+    "sha256": "2b837773af82d3e15b6040b6a17e8867baaf659b30c44e40419e14fe628456fa"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll70_p2_1rad/-30deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll70_p2_1rad\\-30deg.json",
+    "role": "fit",
+    "sha256": "fd02eed881b91ce64cf53d3517b08760cec63de1964e8acf180d5cbe02b5d07b"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll70_p2_1rad/-60deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll70_p2_1rad\\-60deg.json",
+    "role": "check",
+    "sha256": "37b4a3ca385a8a4790a48ba04270ba1ca7b33e45800290cfb3c77340cbfeab5e"
+  },
+  {
+    "path": "gravity/focus/10.42.0.1/第01轮/roll70_p2_1rad/-90deg.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\重补薄弱区\\10.42.0.1\\第01轮\\roll70_p2_1rad\\-90deg.json",
+    "role": "fit",
+    "sha256": "c28070039c53912da128abb43c31198fba4516dee2340cc15f19830b0c44b232"
+  },
+  {
+    "path": "gravity/pitch/pitch_completed_raw.json",
+    "source": "D:\\Projects\\Robotics\\27Our_Engineering_Mechas_H7\\code_framework v1.1\\SlaveArm\\build\\corig_pitch_gravity_reopen\\pitch_completed_raw.json",
+    "role": "mixed",
+    "sha256": "86a1f84a8741a647f1f28dc9d885d100175f77d0b91c43f8fcf298716c9d956d"
+  },
+  {
+    "path": "gravity/roll/roll_completed_raw.json",
+    "source": "D:\\Projects\\Robotics\\27Our_Engineering_Mechas_H7\\code_framework v1.1\\SlaveArm\\build\\corig_roll_gravity_verify\\roll_completed_raw.json",
+    "role": "fit",
+    "sha256": "fc9561357e115ead58778d0716c7025b98ce50afc5d1a3f7e28568badfb92e39"
+  },
+  {
+    "path": "gravity/small_angle/small_angle_reference.json",
+    "source": "D:\\Projects\\Robotics\\27Our_Engineering_Mechas_H7\\code_framework v1.1\\SlaveArm\\build\\corig_pitch_gravity_reopen\\small_angle_reference.json",
+    "role": "aggregate",
+    "sha256": "519bcf80d4f3f1faea22d3b54fec078cb902da4357baa4562f11c3cee2e6c980"
+  },
+  {
+    "path": "motion/train/10.42.0.1/9b52e2474db2/01-20261202-180625-b71869ef.jsonl",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\七轴动态采集\\10.42.0.1\\9b52e2474db2\\01-20261202-180625-b71869ef.jsonl",
+    "role": "train",
+    "sha256": "7bace8a966867684cee054f6c2c4ff5b06d098e45012cc90be2a091671a6a1e9"
+  },
+  {
+    "path": "motion/train/10.42.0.1/9b52e2474db2/01.complete.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\七轴动态采集\\10.42.0.1\\9b52e2474db2\\01.complete.json",
+    "role": "completion",
+    "sha256": "8e0c8713db5f340d1af79d2e289ccec84923d04b9ba46fe22dea5d48cdc7fb12"
+  },
+  {
+    "path": "motion/train/10.42.0.1/9b52e2474db2/02-20261202-180631-65321d2b.jsonl",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\七轴动态采集\\10.42.0.1\\9b52e2474db2\\02-20261202-180631-65321d2b.jsonl",
+    "role": "train",
+    "sha256": "197f82445d96f934bc2a41754dacd4ded669b22c3b003a2e6c75f59ee4751049"
+  },
+  {
+    "path": "motion/train/10.42.0.1/9b52e2474db2/02.complete.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\七轴动态采集\\10.42.0.1\\9b52e2474db2\\02.complete.json",
+    "role": "completion",
+    "sha256": "9a37086a246805994bf0f9c870af20842e6872859adb35817bba6eb85c61ed5c"
+  },
+  {
+    "path": "motion/transition/10.42.0.1/9b52e2474db2/03-20261202-180640-7f19b8e3.jsonl",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\七轴动态采集\\10.42.0.1\\9b52e2474db2\\03-20261202-180640-7f19b8e3.jsonl",
+    "role": "transition",
+    "sha256": "1a634d7d44abfa7a0bc4424252da6ed80eeb419168537722c055526e2ec98d5b"
+  },
+  {
+    "path": "motion/transition/10.42.0.1/9b52e2474db2/03.complete.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\七轴动态采集\\10.42.0.1\\9b52e2474db2\\03.complete.json",
+    "role": "completion",
+    "sha256": "a1b62752c547929f2d30edf2edefa564145f74196bfddcdc3d68fc8a01e74736"
+  },
+  {
+    "path": "motion/train/10.42.0.1/9b52e2474db2/04-20261202-180644-796f37df.jsonl",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\七轴动态采集\\10.42.0.1\\9b52e2474db2\\04-20261202-180644-796f37df.jsonl",
+    "role": "train",
+    "sha256": "f895cf7aa23d40feabdfabbb3afb2a64f3d299917b209e15ba2bcf7124184e14"
+  },
+  {
+    "path": "motion/train/10.42.0.1/9b52e2474db2/04.complete.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\七轴动态采集\\10.42.0.1\\9b52e2474db2\\04.complete.json",
+    "role": "completion",
+    "sha256": "2d1e51679cd89d8e709e42c6228073fa08a93863d16ba934c5fa3847004e8774"
+  },
+  {
+    "path": "motion/train/10.42.0.1/9b52e2474db2/05-20261202-180653-a7943d2a.jsonl",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\七轴动态采集\\10.42.0.1\\9b52e2474db2\\05-20261202-180653-a7943d2a.jsonl",
+    "role": "train",
+    "sha256": "abcdc74c1504edbb99a09cbfe4ec0e40dfe2a73e2c60d17e43581951c9107bbf"
+  },
+  {
+    "path": "motion/train/10.42.0.1/9b52e2474db2/05.complete.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\七轴动态采集\\10.42.0.1\\9b52e2474db2\\05.complete.json",
+    "role": "completion",
+    "sha256": "4202991e927551415bd0aed42d6b985b1db7dbd3b23cd6899432bf18f573aba9"
+  },
+  {
+    "path": "motion/train/10.42.0.1/9b52e2474db2/06-20261202-180701-39ddc460.jsonl",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\七轴动态采集\\10.42.0.1\\9b52e2474db2\\06-20261202-180701-39ddc460.jsonl",
+    "role": "train",
+    "sha256": "78fde4094024f4694c0dfca337f65ac8f16100ba37ab4ebf278d07547181ebc8"
+  },
+  {
+    "path": "motion/train/10.42.0.1/9b52e2474db2/06.complete.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\七轴动态采集\\10.42.0.1\\9b52e2474db2\\06.complete.json",
+    "role": "completion",
+    "sha256": "349a1c9b8fffb215d61ead1b188b0abc98b8c8e49bff6681ffc7533dec961922"
+  },
+  {
+    "path": "motion/train/10.42.0.1/9b52e2474db2/07-20261202-180707-6b3aa65f.jsonl",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\七轴动态采集\\10.42.0.1\\9b52e2474db2\\07-20261202-180707-6b3aa65f.jsonl",
+    "role": "train",
+    "sha256": "d67f0ad3b2830643c997d2e8ad9ada1f7c76690f10c25af9ab3922e02e1fd477"
+  },
+  {
+    "path": "motion/train/10.42.0.1/9b52e2474db2/07.complete.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\七轴动态采集\\10.42.0.1\\9b52e2474db2\\07.complete.json",
+    "role": "completion",
+    "sha256": "3756b087b78d2b809b77018d2ae543fda3558299dcdcbc3d26d9c59d7232c8b1"
+  },
+  {
+    "path": "motion/interrupted/10.42.0.1/9b52e2474db2/08-20261202-180715-10eeb03c.jsonl",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\七轴动态采集\\10.42.0.1\\9b52e2474db2\\08-20261202-180715-10eeb03c.jsonl",
+    "role": "interrupted",
+    "sha256": "5547442de1a8878a61bb734ddf5fa510bebadc6399b8fe7ddc649cd88b3f72dc"
+  },
+  {
+    "path": "motion/train/10.42.0.1/9b52e2474db2/08-20261202-180726-01bf5c71.jsonl",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\七轴动态采集\\10.42.0.1\\9b52e2474db2\\08-20261202-180726-01bf5c71.jsonl",
+    "role": "train",
+    "sha256": "46ce3a381bdc859ea40541ce1b7b49ab2c704da576194f2f70e4776623310fd6"
+  },
+  {
+    "path": "motion/train/10.42.0.1/9b52e2474db2/08.complete.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\七轴动态采集\\10.42.0.1\\9b52e2474db2\\08.complete.json",
+    "role": "completion",
+    "sha256": "020ad49ccc5ef2a4c7a2f24f8c9171afcb4f8ad45dba166a20d257c3ce2c3765"
+  },
+  {
+    "path": "motion/transition/10.42.0.1/9b52e2474db2/09-20261202-180732-2850bdb3.jsonl",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\七轴动态采集\\10.42.0.1\\9b52e2474db2\\09-20261202-180732-2850bdb3.jsonl",
+    "role": "transition",
+    "sha256": "7646052a5c80ae4d7b15af2aa2831cff97ca852b47a25f73a3fb6f511587161c"
+  },
+  {
+    "path": "motion/transition/10.42.0.1/9b52e2474db2/09.complete.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\七轴动态采集\\10.42.0.1\\9b52e2474db2\\09.complete.json",
+    "role": "completion",
+    "sha256": "2dbbd348c6b8dce69042a0a09a96b664978174942f33e1aa15154ce3db7344d5"
+  },
+  {
+    "path": "motion/train/10.42.0.1/9b52e2474db2/10-20261202-180737-d0e8aab5.jsonl",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\七轴动态采集\\10.42.0.1\\9b52e2474db2\\10-20261202-180737-d0e8aab5.jsonl",
+    "role": "train",
+    "sha256": "53e78cf5600ea682fcc2e32072bb5dad61d40c2b037ab4fff1c6a7357a2df489"
+  },
+  {
+    "path": "motion/train/10.42.0.1/9b52e2474db2/10.complete.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\七轴动态采集\\10.42.0.1\\9b52e2474db2\\10.complete.json",
+    "role": "completion",
+    "sha256": "331cd79e7afe1cf058f6f69fc0efd2e364890a5830e33b2721c1f31586b39e9d"
+  },
+  {
+    "path": "motion/interrupted/10.42.0.1/9b52e2474db2/11-20261202-180744-d0466c32.jsonl",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\七轴动态采集\\10.42.0.1\\9b52e2474db2\\11-20261202-180744-d0466c32.jsonl",
+    "role": "interrupted",
+    "sha256": "ce029ca0e0bc94763cfa2454b20a32baabde4c15298b1255badd03e80f240ea2"
+  },
+  {
+    "path": "motion/train/10.42.0.1/9b52e2474db2/11-20261202-180757-321dc941.jsonl",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\七轴动态采集\\10.42.0.1\\9b52e2474db2\\11-20261202-180757-321dc941.jsonl",
+    "role": "train",
+    "sha256": "31e9574acd1b7668ccf9570b764e57948c8c849e3689e7e954afbf02b7a8bc0e"
+  },
+  {
+    "path": "motion/train/10.42.0.1/9b52e2474db2/11.complete.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\七轴动态采集\\10.42.0.1\\9b52e2474db2\\11.complete.json",
+    "role": "completion",
+    "sha256": "905a9583f9ef2d4c80f1b1fa803fa0c147c3ca1ed151c28218d17a51ad785c97"
+  },
+  {
+    "path": "motion/transition/10.42.0.1/9b52e2474db2/12-20261202-180803-da51164e.jsonl",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\七轴动态采集\\10.42.0.1\\9b52e2474db2\\12-20261202-180803-da51164e.jsonl",
+    "role": "transition",
+    "sha256": "64e5ad51e82e7fd5c03956d59493ec1fa4374e5adeb1c9f25c9bc9fd85d8ddf0"
+  },
+  {
+    "path": "motion/transition/10.42.0.1/9b52e2474db2/12.complete.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\七轴动态采集\\10.42.0.1\\9b52e2474db2\\12.complete.json",
+    "role": "completion",
+    "sha256": "65c62c2f1dfccd05a7dde700541cf2442fba54f424c002efe0be2f49bcd50a34"
+  },
+  {
+    "path": "motion/validation/10.42.0.1/9b52e2474db2/13-20261202-180806-a453b159.jsonl",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\七轴动态采集\\10.42.0.1\\9b52e2474db2\\13-20261202-180806-a453b159.jsonl",
+    "role": "validation",
+    "sha256": "1f89e42dda9730860e91495e3153d34bc703e19086ee60d44c78019d5998a2bd"
+  },
+  {
+    "path": "motion/validation/10.42.0.1/9b52e2474db2/13.complete.json",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\七轴动态采集\\10.42.0.1\\9b52e2474db2\\13.complete.json",
+    "role": "completion",
+    "sha256": "552c18f22fcd37a863aeea9346ce4c5aaf83de923df8aff5fa129335f3666b94"
+  },
+  {
+    "path": "weighing/samples.sqlite3",
+    "source": "C:\\Users\\xuyan\\AppData\\Local\\CoRig\\夹持称重\\samples.sqlite3",
+    "role": "weighing snapshot",
+    "sha256": "f2bd1c3236e4a24f07db6a2630d9958151befed5a22d61c3cb1b59cb74a9a29f"
+  }
+]
