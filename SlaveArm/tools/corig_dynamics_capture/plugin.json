@@ -1,0 +1,89 @@
+{
+  "format": "corig-plugin",
+  "package_api": 1,
+  "id": "user.arm.dynamics_capture",
+  "name": "七轴动态采集",
+  "version": "1.0.0",
+  "implementation": "python",
+  "plugins": [
+    {
+      "id": "user.arm.dynamics_capture",
+      "name": "七轴动态采集",
+      "code_file": "capture.py",
+      "resource_files": [
+        "Dynamics.qml",
+        "transport.py",
+        "records.py",
+        "ros_adapter/bench_floor.py",
+        "ros_adapter/h7_bringup.launch.py",
+        "ros_adapter/h7_control.py",
+        "ros_adapter/h7_feedback_health.py",
+        "ros_adapter/h7_observer.py",
+        "ros_adapter/matrix.json",
+        "ros_adapter/matrix_control.py",
+        "ros_adapter/preview.py",
+        "ros_adapter/preview.sh",
+        "ros_adapter/profiles.py",
+        "ros_adapter/run_owned_ros.py",
+        "ros_adapter/start_h7_control.sh"
+      ],
+      "ports": [
+        {
+          "id": "progress",
+          "direction": "out",
+          "data_type": "number"
+        }
+      ],
+      "source_interval_ms": 100,
+      "views": {
+        "dynamics": {
+          "qml": "Dynamics.qml"
+        }
+      },
+      "actions": {
+        "probe": {
+          "requires_running": true,
+          "args": {
+            "host": {
+              "type": "string",
+              "required": true
+            }
+          }
+        },
+        "preview": {
+          "requires_running": true,
+          "args": {}
+        },
+        "connect": {
+          "requires_running": true,
+          "args": {
+            "host": {
+              "type": "string",
+              "required": true
+            }
+          }
+        },
+        "begin": {
+          "requires_running": true,
+          "args": {}
+        },
+        "hold": {
+          "requires_running": true,
+          "args": {}
+        },
+        "pause": {
+          "requires_running": true,
+          "args": {}
+        },
+        "release": {
+          "requires_running": true,
+          "args": {}
+        },
+        "folder": {
+          "requires_running": true,
+          "args": {}
+        }
+      }
+    }
+  ]
+}
