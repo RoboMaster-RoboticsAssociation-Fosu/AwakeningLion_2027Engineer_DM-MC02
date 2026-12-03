@@ -16,11 +16,53 @@ import termios
 import time
 from collections import deque, OrderedDict
 from pathlib import Path
+from threading import Lock
 
 from h7_protocol import (
                               Parser, DIAGNOSTICS, FAULT, TORQUE, decode_fault, decode_diagnostics,
                               decode_torque, encode_control, encode_remote, json_values)
 from h7_web_remote import WebRemoteState, RemoteWebServer
+
+
+class WeighingHistory:
+    """Bounded read-only history. USB is the sole writer; HTTP readers copy references under lock."""
+
+    def __init__(self):
+        self.lock = Lock()
+        self.session = 0
+        self.frames = deque(maxlen=384)
+
+    def reset(self, session):
+        """A cursor only identifies frames within one USB session."""
+        with self.lock:
+            self.session = session
+            self.frames.clear()
+
+    def append(self, f, stamp_ms, received_at):
+        """Keep native joint feedback, including invalid frames that interrupt a weighing window."""
+        fields = ('position', 'velocity_rad_s', 'feedback_torque_nm', 'flags', 'motor_link',
+                  'valid_mask', 'motion_feedback_mask', 'motor_fault_mask', 'joints_still',
+                  'grip_drive_rad', 'phase', 'sample_fresh')
+        frame = json_values({key: f[key] for key in fields})
+        frame['ms'] = stamp_ms
+        with self.lock:
+            self.frames.append((received_at, frame))
+
+    def read(self, session, after):
+        """First poll starts at the newest sample. Report overruns without joining disjoint windows."""
+        with self.lock:
+            current = self.session
+            frames = list(self.frames)
+        reset = session != current or after is None
+        lost = bool(frames and not reset and after < frames[0][1]['ms']
+                    and len(frames) == self.frames.maxlen)
+        if reset:
+            frames = frames[-1:]
+        else:
+            frames = [(at, f) for at, f in frames if f['ms'] > after]
+        now = time.monotonic()
+        return {'v': 1, 'session': current, 'gap': lost,
+                'frames': [dict(f, age_ms=max(0, round(1000 * (now - at)))) for at, f in frames]}
 
 
 class JointStillness:
@@ -115,6 +157,7 @@ class DebugBridge:
         self.last_fault_id = None
         self.wire_rejection = None
         self.stillness = JointStillness()
+        self.weighing = WeighingHistory()
         self.wire_command = None
         self.reference_at = None
         self.status = {'v': 1, 'mode': 'single_axis_debug', 'usb_connected': False,
@@ -124,7 +167,7 @@ class DebugBridge:
         self.arm_observation = {'v': 1, 'usb_feedback_live': False, 'feedback': None}
         self.web_state = WebRemoteState()
         self.web = RemoteWebServer(self.web_state, Path(args.web_page), args.web_host, args.web_port,
-                                   observe_arm=lambda: self.arm_observation)
+                                   observe_arm=lambda: self.arm_observation, observe_weighing=self.weighing.read)
         self.web.start()
         self.status['web_port'] = self.web.http.server_port
 
@@ -317,6 +360,7 @@ class DebugBridge:
                 raise
             self.fd = fd
             self.session = secrets.randbelow(0xffffffff) + 1
+            self.weighing.reset(self.session)
             self.device_stamp = None
             self.device_unwrapped_ms = 0
             self.last_history_ms = None
@@ -470,6 +514,7 @@ class DebugBridge:
                     feedback['sample_time_s'] = self.device_unwrapped_ms * 0.001
                     feedback['sample_fresh'] = fresh
                     feedback['joints_still'] = self.stillness.update(feedback)
+                    self.weighing.append(feedback, self.device_unwrapped_ms, now)
                     if self.wire_rejection is not None and self.wire_rejection[0] == feedback['h7_request_id']:
                         feedback['bridge_rejection'] = self.wire_rejection[1]
                     if self.pending_faults:

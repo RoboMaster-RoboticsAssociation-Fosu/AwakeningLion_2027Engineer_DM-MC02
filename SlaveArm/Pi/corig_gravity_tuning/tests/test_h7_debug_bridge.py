@@ -230,6 +230,20 @@ class DebugBridgeTests(unittest.TestCase):
                     self.assertEqual(observation['feedback']['motion_feedback_mask'], 0xFE)
                     self.assertEqual(observation['feedback']['feedback_torque_nm'][2], -1.25)
                     self.assertIsNone(observation['feedback']['velocity_rad_s'][0])
+                base = 'http://127.0.0.1:%d/api/weighing' % state['web_port']
+                with urlopen(base) as response:
+                    batch = json.load(response)
+                self.assertEqual(len(batch['frames']), 1)
+                cursor = batch['frames'][0]['ms']
+                time.sleep(.08)
+                with urlopen(f"{base}?session={batch['session']}&after={cursor}") as response:
+                    block = json.load(response)
+                times = [frame['ms'] for frame in block['frames']]
+                self.assertTrue(times and min(times) > cursor)
+                self.assertEqual(times, sorted(set(times)))
+                self.assertFalse(block['gap'])
+                self.assertTrue(all(f['feedback_torque_nm'][0] is None for f in block['frames']))
+                self.assertTrue(all(x[2] == 1 for x in commands[first+2:]))
                 # Compact peers receive independent status and a 20 ms sample cadence.
                 client=socket.create_connection(('127.0.0.1',port),timeout=.2)
                 client.settimeout(.06)

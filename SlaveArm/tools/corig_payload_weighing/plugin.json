@@ -1,0 +1,124 @@
+{
+  "format": "corig-plugin",
+  "package_api": 1,
+  "id": "user.arm.payload_weighing",
+  "name": "夹持称重",
+  "version": "1.2.0",
+  "implementation": "python",
+  "plugins": [
+    {
+      "id": "user.arm.payload_weighing",
+      "name": "夹持称重",
+      "code_file": "observer.py",
+      "resource_files": [
+        "records.py",
+        "weighing.py",
+        "Weighing.qml",
+        "motion.py",
+        "ros_adapter/start_h7_control.sh",
+        "gravity_client.py",
+        "gravity_sampling.py",
+        "gravity_identification.py",
+        "ros_adapter/bench_floor.py",
+        "ros_adapter/h7_bringup.launch.py",
+        "ros_adapter/h7_control.py",
+        "ros_adapter/h7_feedback_health.py",
+        "ros_adapter/h7_observer.py",
+        "ros_adapter/run_owned_ros.py",
+        "ros_adapter/start_gravity_control.sh"
+      ],
+      "ports": [
+        {
+          "id": "weight",
+          "direction": "out",
+          "data_type": "object"
+        }
+      ],
+      "source_interval_ms": 100,
+      "views": {
+        "weighing": {
+          "qml": "Weighing.qml"
+        }
+      },
+      "actions": {
+        "connect": {
+          "requires_running": true,
+          "args": {
+            "host": {
+              "type": "string",
+              "required": true
+            },
+            "port": {
+              "type": "integer",
+              "required": true
+            }
+          }
+        },
+        "disconnect": {
+          "requires_running": true,
+          "args": {}
+        },
+        "record": {
+          "requires_running": true,
+          "args": {
+            "pose": {
+              "type": "integer",
+              "required": true
+            },
+            "label": {
+              "type": "integer",
+              "required": true
+            }
+          }
+        },
+        "cancel": {
+          "requires_running": true,
+          "args": {}
+        },
+        "fit": {
+          "requires_running": true,
+          "args": {}
+        },
+        "launch_ros": {
+          "requires_running": true,
+          "args": {
+            "host": {
+              "type": "string",
+              "required": true
+            }
+          }
+        },
+        "move_preset": {
+          "requires_running": true,
+          "args": {
+            "pose": {
+              "type": "integer",
+              "required": true
+            }
+          }
+        },
+        "stop_motion": {
+          "requires_running": true,
+          "args": {}
+        },
+        "request_hold": {
+          "requires_running": true,
+          "args": {}
+        },
+        "delete_trial": {
+          "requires_running": true,
+          "args": {
+            "id": {
+              "type": "integer",
+              "required": true
+            },
+            "token": {
+              "type": "string",
+              "required": true
+            }
+          }
+        }
+      }
+    }
+  ]
+}

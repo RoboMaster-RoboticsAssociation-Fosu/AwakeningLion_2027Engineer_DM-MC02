@@ -16,7 +16,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from h7_protocol import encode_dbus
 
@@ -293,6 +293,22 @@ class RemoteWebHandler(BaseHTTPRequestHandler):
             self.reply_json(200, state.read())
         elif self.path == '/api/arm' and observe_arm is not None:
             self.reply_json(200, observe_arm())
+        elif urlsplit(self.path).path == '/api/weighing' and self.server.observe_weighing:
+            try:
+                query = parse_qs(urlsplit(self.path).query, strict_parsing=True, max_num_fields=2)
+                if set(query) not in (set(), {'session', 'after'}):
+                    raise ValueError
+                cursor = []
+                for key in ('session', 'after'):
+                    if key in query:
+                        (value,) = query[key]
+                        if not value.isascii() or not value.isdecimal() or len(value) > 16:
+                            raise ValueError
+                        cursor.append(int(value))
+            except ValueError:
+                self.reply_json(400, {'error': '无效的采样游标'})
+                return
+            self.reply_json(200, self.server.observe_weighing(*(cursor or (None, None))))
         elif self.path == '/api/socket':
             self.socket_session()
         else:
@@ -390,7 +406,7 @@ class RemoteWebHandler(BaseHTTPRequestHandler):
 
 class RemoteWebServer:
     """Fixed page + same-origin WebSocket views of one shared remote; standard library only."""
-    def __init__(self, state, page, host='0.0.0.0', port=8080, *, observe_arm=None):
+    def __init__(self, state, page, host='0.0.0.0', port=8080, *, observe_arm=None, observe_weighing=None):
         page = Path(page).read_bytes()
         stopping = threading.Event()
         self.http = ThreadingHTTPServer((host, port), RemoteWebHandler)
@@ -398,6 +414,7 @@ class RemoteWebServer:
         self.http.page = page
         self.http.remote_state = state
         self.http.observe_arm = observe_arm
+        self.http.observe_weighing = observe_weighing
         self.http.stopping = stopping
         self.http.daemon_threads = True
         self.thread = threading.Thread(target=self.http.serve_forever, name='remote-http', daemon=True)
