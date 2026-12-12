@@ -51,6 +51,7 @@ QVariantMap rightHand(const QVariantMap &frame) {
             {"system_pressed", buttons.value("system_pressed").toBool()},
             {"menu_pressed", buttons.value("menu_pressed").toBool()},
             {"grip_pressed", buttons.value("grip_pressed").toBool()},
+            {"touchpad_pressed", buttons.value("touchpad_pressed").toBool()},
             {"trigger", device.value("trigger").toDouble()}, {"position", device.value("position")},
             {"quaternion", device.value("quaternion")}};
 }
