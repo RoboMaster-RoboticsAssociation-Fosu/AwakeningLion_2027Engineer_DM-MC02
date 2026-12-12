@@ -36,12 +36,21 @@
 #define J4310_T_MIN     -10.0f
 #define J4310_T_MAX     10.0f
 
+/* J4310 模组内部 10:1 减速后，以已配置的 TMAX 映射输出轴力矩。 */
+#define J4310_TMAX_12_5_MIN  -12.5f
+#define J4310_TMAX_12_5_MAX   12.5f
+
+/* 两版 J4340 的 MIT 位置、速度和力矩均以内部 40:1 减速器输出轴为基准。 */
 #define J4340_P_MIN     -12.5f
 #define J4340_P_MAX     12.5f
 #define J4340_V_MIN     -10.0f
 #define J4340_V_MAX     10.0f
 #define J4340_T_MIN 	-28.0f
 #define J4340_T_MAX 	28.0f
+
+/* V1.1 共用 J4340 的位置和速度映射，已配置的 TMAX 为 40 N·m。 */
+#define J4340_V1_1_T_MIN  -40.0f
+#define J4340_V1_1_T_MAX   40.0f
 
 #define J10010L_P_MIN    -12.5f
 #define J10010L_P_MAX    12.5f
@@ -84,6 +93,8 @@ typedef enum{
     DM_J10010L,
     DM_J8520P_2EC,                  /* 追加型号，保留已有型号的枚举值。 */
     DM_J6248P_2EC,                  /* J6248P-2EC 编码范围为 12.5 / 20 / 150。 */
+    DM_J4340_V1_1,
+    DM_J4310_TMAX_12_5,
     DM_MOTOR_TYPE_NUM,
 }DM_Motor_Type_e;
 

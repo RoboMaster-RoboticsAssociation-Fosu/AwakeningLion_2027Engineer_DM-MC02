@@ -43,6 +43,14 @@ static const struct DM_Motor_MitLimits g_dm_motor_mit_limits[DM_MOTOR_TYPE_NUM] 
 		.torque_min = J4310_T_MIN,
 		.torque_max = J4310_T_MAX,
 	},
+	[DM_J4310_TMAX_12_5] = {
+		.position_min = J4310_P_MIN,
+		.position_max = J4310_P_MAX,
+		.velocity_min = J4310_V_MIN,
+		.velocity_max = J4310_V_MAX,
+		.torque_min = J4310_TMAX_12_5_MIN,
+		.torque_max = J4310_TMAX_12_5_MAX,
+	},
 	[DM_J4340] = {
 		.position_min = J4340_P_MIN,
 		.position_max = J4340_P_MAX,
@@ -50,6 +58,14 @@ static const struct DM_Motor_MitLimits g_dm_motor_mit_limits[DM_MOTOR_TYPE_NUM] 
 		.velocity_max = J4340_V_MAX,
 		.torque_min = J4340_T_MIN,
 		.torque_max = J4340_T_MAX,
+	},
+	[DM_J4340_V1_1] = {
+		.position_min = J4340_P_MIN,
+		.position_max = J4340_P_MAX,
+		.velocity_min = J4340_V_MIN,
+		.velocity_max = J4340_V_MAX,
+		.torque_min = J4340_V1_1_T_MIN,
+		.torque_max = J4340_V1_1_T_MAX,
 	},
 	[DM_J10010L] = {
 		.position_min = J10010L_P_MIN,
@@ -82,7 +98,9 @@ static const struct DM_Motor_MitLimits g_dm_motor_mit_limits[DM_MOTOR_TYPE_NUM] 
 static const struct DM_Motor_MitLimits *DM_GetMitLimits(DM_Motor_Type_e motor_type)
 {
 	if((motor_type == DM_J4310) ||
+	   (motor_type == DM_J4310_TMAX_12_5) ||
 	   (motor_type == DM_J4340) ||
+	   (motor_type == DM_J4340_V1_1) ||
 	   (motor_type == DM_J10010L) ||
        (motor_type == DM_J8520P_2EC) ||
        (motor_type == DM_J6248P_2EC))
