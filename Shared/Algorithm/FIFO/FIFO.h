@@ -51,7 +51,7 @@ typedef struct
   uint8_t   *end_addr;		// 结束地址
   uint32_t  free;				// FIFO容量
   uint32_t  buf_size;			// 缓冲区大小
-  int32_t   used;				// FIFO中元素数量
+  uint32_t  used;				// FIFO中元素数量
   uint32_t  read_index;		// 读指针
   uint32_t  write_index;		// 写指针
   SemaphoreHandle_t mutex;	// 互斥锁句柄

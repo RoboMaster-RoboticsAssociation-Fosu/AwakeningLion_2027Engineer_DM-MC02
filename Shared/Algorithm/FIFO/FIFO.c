@@ -72,6 +72,7 @@ fifo_s_t* fifo_s_create(uint32_t unit_cnt, SemaphoreHandle_t mutex)
   base_addr = malloc(unit_cnt);
   if(NULL == base_addr)
   {
+    free(pfifo);
     //! Allocate Failure, exit now.
     return (NULL);
   }
@@ -139,18 +140,15 @@ int32_t fifo_s_init(fifo_s_t* pfifo, void* base_addr, uint32_t unit_cnt, Semapho
   */
 int32_t fifo_s_put(fifo_s_t* pfifo, uint8_t element)
 {
-  //! Check input parameters.
   ASSERT(NULL != pfifo);
-
-  if(0 >= pfifo->free)
+  MUTEX_WAIT();
+  if (pfifo->free == 0U)
   {
-    //! Error, FIFO is full!
+    MUTEX_RELEASE();
     return -1;
   }
-  
-  MUTEX_WAIT();
-  pfifo->start_addr[pfifo->write_index++] = element;
-  pfifo->write_index %= pfifo->buf_size;
+  pfifo->start_addr[pfifo->write_index] = element;
+  pfifo->write_index = (pfifo->write_index + 1U) % pfifo->buf_size;
   pfifo->free--;
   pfifo->used++;
   MUTEX_RELEASE();
@@ -167,24 +165,23 @@ int32_t fifo_s_put(fifo_s_t* pfifo, uint8_t element)
   */
 uint8_t fifo_s_puts(fifo_s_t *pfifo, uint8_t *psource, uint16_t number)
 {
-  
-  //! Check input parameters.
   ASSERT(NULL != pfifo);
-  
-  if (psource == NULL)
-      return 0;
+  if (psource == NULL) { return 0U; }
+  MUTEX_WAIT();
   if (pfifo->free < number)
-	  return 0;
-   MUTEX_WAIT();
-  for(uint16_t i = 0; (i < number) && (pfifo->free > 0); i++)
   {
-    pfifo->start_addr[pfifo->write_index++] = psource[i];
-    pfifo->write_index %= pfifo->buf_size;
-    pfifo->free--;
-    pfifo->used++;
+    MUTEX_RELEASE();
+    return 0U;
   }
-	MUTEX_RELEASE();
-  return 1;
+  for (uint32_t i = 0U; i < number; ++i)
+  {
+    pfifo->start_addr[pfifo->write_index] = psource[i];
+    pfifo->write_index = (pfifo->write_index + 1U) % pfifo->buf_size;
+  }
+  pfifo->free -= number;
+  pfifo->used += number;
+  MUTEX_RELEASE();
+  return 1U;
 }
 
 /**
@@ -195,18 +192,9 @@ uint8_t fifo_s_puts(fifo_s_t *pfifo, uint8_t *psource, uint16_t number)
   */
 uint8_t fifo_s_get(fifo_s_t* pfifo)
 {
-	uint8_t retval = 0;
-  
-	//! Check input parameters.
-	ASSERT(NULL != pfifo);
-  
-	MUTEX_WAIT();
-	retval = pfifo->start_addr[pfifo->read_index++];
-	pfifo->read_index %= pfifo->buf_size;
-	pfifo->free++;
-	pfifo->used--;
-	MUTEX_RELEASE();
-  return retval;
+  uint8_t byte = 0U;
+  (void)fifo_s_gets(pfifo, &byte, 1U);
+  return byte;
 }
 
 /**
@@ -219,21 +207,21 @@ uint8_t fifo_s_get(fifo_s_t* pfifo)
   */
 uint16_t fifo_s_gets(fifo_s_t* pfifo, uint8_t* source, uint32_t len)
 {
-	uint8_t retval = 0;
-  
-	//! Check input parameters.
-	ASSERT(NULL != pfifo);
-	MUTEX_WAIT();
-	for (int i = 0; (i < len) && (pfifo->used > 0); i++)
-	{
-		source[i] = pfifo->start_addr[pfifo->read_index++];
-		pfifo->read_index %= pfifo->buf_size;
-		pfifo->free++;
-		pfifo->used--;
-		retval++;
-	}
-	MUTEX_WAIT();
-	return retval;
+  ASSERT(NULL != pfifo);
+  if (source == NULL) { return 0U; }
+  MUTEX_WAIT();
+  /* The number consumed must fit the existing 16-bit return type. */
+  uint32_t count = len < pfifo->used ? len : pfifo->used;
+  if (count > UINT16_MAX) { count = UINT16_MAX; }
+  for (uint32_t i = 0U; i < count; ++i)
+  {
+    source[i] = pfifo->start_addr[pfifo->read_index];
+    pfifo->read_index = (pfifo->read_index + 1U) % pfifo->buf_size;
+  }
+  pfifo->used -= count;
+  pfifo->free += count;
+  MUTEX_RELEASE();
+  return (uint16_t)count;
 }
 
 /**
@@ -245,21 +233,15 @@ uint16_t fifo_s_gets(fifo_s_t* pfifo, uint8_t* source, uint32_t len)
   */
 uint8_t fifo_s_pre_read(fifo_s_t* pfifo, uint8_t offset)
 {
-	uint32_t index;
-	
-	//! Check input parameters.
-	ASSERT(NULL != pfifo);
-	
-	if(offset > pfifo->used)
-	{        
-		return 0x00;
-	}
-	else
-	{
-		index = ((pfifo->read_index + offset) % pfifo->buf_size);
-		// Move Read Pointer to right position   
-		return pfifo->start_addr[index];
-	}
+  ASSERT(NULL != pfifo);
+  uint8_t byte = 0U;
+  MUTEX_WAIT();
+  if (offset < pfifo->used)
+  {
+    byte = pfifo->start_addr[(pfifo->read_index + offset) % pfifo->buf_size];
+  }
+  MUTEX_RELEASE();
+  return byte;
 }
 
 /**
@@ -270,10 +252,7 @@ uint8_t fifo_s_pre_read(fifo_s_t* pfifo, uint8_t offset)
   */
 uint8_t fifo_is_empty(fifo_s_t* pfifo)
 {
-	//! Check input parameter.
-	ASSERT(NULL != pfifo);
-
-	return (0 == pfifo->used);
+  return fifo_used_count(pfifo) == 0U;
 }
 
 /**
@@ -284,10 +263,7 @@ uint8_t fifo_is_empty(fifo_s_t* pfifo)
   */
 uint8_t fifo_is_full(fifo_s_t* pfifo)
 {
-	//! Check input parameter.
-	ASSERT(NULL != pfifo);
-
-	return (0 == pfifo->free);
+  return fifo_free_count(pfifo) == 0U;
 }
 
 /**
@@ -298,10 +274,11 @@ uint8_t fifo_is_full(fifo_s_t* pfifo)
   */
 uint32_t fifo_used_count(fifo_s_t* pfifo)
 {
-	//! Check input parameter.
-	ASSERT(NULL != pfifo);
-
-	return (pfifo->used);
+  ASSERT(NULL != pfifo);
+  MUTEX_WAIT();
+  uint32_t count = pfifo->used;
+  MUTEX_RELEASE();
+  return count;
 }
 
 /**
@@ -312,10 +289,11 @@ uint32_t fifo_used_count(fifo_s_t* pfifo)
   */
 uint32_t fifo_free_count(fifo_s_t* pfifo)
 {
-	//! Check input parameter.
-	ASSERT(NULL != pfifo);
-
-	return (pfifo->free);
+  ASSERT(NULL != pfifo);
+  MUTEX_WAIT();
+  uint32_t count = pfifo->free;
+  MUTEX_RELEASE();
+  return count;
 }
 
 /**
@@ -329,12 +307,13 @@ uint8_t fifo_flush(fifo_s_t* pfifo)
   //! Check input parameters.
   ASSERT(NULL != pfifo);
 
-  //! Initialize FIFO Control Block.
+  MUTEX_WAIT();
   pfifo->free        = pfifo->buf_size;
   pfifo->used        = 0;
   pfifo->read_index  = 0;
   pfifo->write_index = 0;
 
+  MUTEX_RELEASE();
   return 0;
 }
 
