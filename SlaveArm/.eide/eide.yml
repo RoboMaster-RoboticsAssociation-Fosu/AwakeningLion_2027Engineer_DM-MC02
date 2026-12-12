@@ -91,6 +91,7 @@ virtualFolder:
     - name: Algorithm
       files:
         - path: ../Shared/Algorithm/CRC/CRC.c
+        - path: ../Shared/Algorithm/PID/pid.c
       folders: []
     - name: DSP
       files:
@@ -125,11 +126,11 @@ virtualFolder:
         - path: User/Algorithm/Arm/arm_dynamics_compensation.c
         - path: User/APP/arm_task.c
         - path: User/APP/arm_fault_system.c
-        - path: User/APP/arm_usb_system.c
         - path: User/APP/input_task.c
         - path: User/APP/board_link_system.c
         - path: User/APP/rc_system.c
         - path: User/APP/service_task.c
+        - path: User/APP/usb_task.c
         - path: User/APP/led_system.c
         - path: User/APP/debug_link_system.c
       folders: []
@@ -189,6 +190,7 @@ targets:
         - ../Shared/Devices/QD4310_Motor
         - ../Shared/Devices/Remote_Control
         - ../Shared/Algorithm/CRC
+        - ../Shared/Algorithm/PID
         - USB_DEVICE/App
         - USB_DEVICE/Target
         - ../Shared/Middlewares/ST/STM32_USB_Device_Library/Core/Inc

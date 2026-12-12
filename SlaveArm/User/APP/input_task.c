@@ -24,7 +24,7 @@
 #if ARM_INPUT_SOURCE == ARM_INPUT_SOURCE_DEBUG_LINK
 #include "debug_link_system.h"
 #else
-#include "arm_usb_system.h"
+#include "usb_task.h"
 #endif
 
 static InputTask_t g_input_task = {.locked = true};
@@ -92,8 +92,18 @@ void InputTask_Run(void)
 #if ARM_INPUT_SOURCE == ARM_INPUT_SOURCE_DEBUG_LINK
         DebugLinkSystem_TakeArmCommand(&g_input_task.arm_command);
 #else
-        ArmUsbSystem_TakeArmCommand(&g_input_task.arm_command, HAL_GetTick());
+        UsbTask_TakeArmCommand(&g_input_task.arm_command, HAL_GetTick());
 #endif
+        const bool tcp_switch = ready && !source_changed && !g_input_task.locked &&
+            sw2 == RC_SW_MID && sw1 == RC_SW_UP;
+        if (!tcp_switch) { g_input_task.tcp_epoch = 0; }
+        else if (!g_input_task.tcp_epoch && !was_locked && iw_edges != RC_IW_EDGE_NONE) {
+            uint32_t tick = HAL_GetTick();
+            g_input_task.tcp_epoch = tick ? tick : 1U;
+            g_input_task.hand_guiding = false;
+            g_input_task.local_pose = ARM_LOCAL_POSE_NONE;
+        }
+        g_input_task.arm_command.tcp_epoch = g_input_task.tcp_epoch;
         /* 新控制请求优先接管，心跳和普通参数调节不会切换控制模式。 */
         if (!ready || g_input_task.locked ||
             g_input_task.arm_command.application_request_update ||
@@ -135,6 +145,23 @@ void InputTask_Run(void)
         }
         g_input_task.arm_command.gripper_stick = g_input_task.gripper_stick_ready && !ch1_centered
             ? fminf(1.0f, fmaxf(-1.0f, (float)ch1 / (float)RC_CH_VALUE_MAX)) : 0.0f;
+        if (g_input_task.tcp_epoch) {
+            /* 上位机控制模式仅接收普通定时轨迹、夹爪开度和 STOP。CH1 不争用开度参考。 */
+            ArmTaskCommand_t *cmd = &g_input_task.arm_command;
+            bool stop = cmd->application_stop && cmd->gripper_request_update &&
+                cmd->gripper_request.action == ARM_GRIPPER_STOP;
+            bool opening = cmd->gripper_request_update && cmd->gripper_request.action == ARM_GRIPPER_OPENING &&
+                (cmd->target_update_mask & 0x7FU) == 0U;
+            if (!cmd->application_timed_reference && !stop && !opening)
+            {
+                cmd->application_request_update = false;
+                cmd->target_update_mask = 0U;
+                cmd->gripper_request_update = false;
+            }
+            cmd->zero_request_mask = cmd->kp_update_mask = cmd->kd_update_mask = 0U;
+            cmd->torque_mode_update = false;
+            cmd->gripper_stick = 0.0f;
+        }
         ArmTask_Notify(&g_input_task.arm_command);
         /* 一次性更新已经交给 ArmTask；下一周期不重放应用来源的旧请求。 */
         g_input_task.arm_command.target_update_mask = 0U;

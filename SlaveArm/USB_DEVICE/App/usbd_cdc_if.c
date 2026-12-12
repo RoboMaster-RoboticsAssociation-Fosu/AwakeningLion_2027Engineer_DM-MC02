@@ -22,7 +22,7 @@
 #include "usbd_cdc_if.h"
 
 /* USER CODE BEGIN INCLUDE */
-#include "arm_usb_system.h"
+#include "usb_task.h"
 /* USER CODE END INCLUDE */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -155,7 +155,7 @@ static int8_t CDC_Init_HS(void)
 {
   /* USER CODE BEGIN 8 */
   /* Set Application Buffers */
-  ArmUsbSystem_OnUsbReset();
+  UsbTask_OnReset();
   USBD_CDC_SetTxBuffer(&hUsbDeviceHS, UserTxBufferHS, 0);
   USBD_CDC_SetRxBuffer(&hUsbDeviceHS, UserRxBufferHS);
   return (USBD_OK);
@@ -170,7 +170,7 @@ static int8_t CDC_Init_HS(void)
 static int8_t CDC_DeInit_HS(void)
 {
   /* USER CODE BEGIN 9 */
-  ArmUsbSystem_OnUsbReset();
+  UsbTask_OnReset();
   return (USBD_OK);
   /* USER CODE END 9 */
 }
@@ -271,7 +271,7 @@ static int8_t CDC_Receive_HS(uint8_t* Buf, uint32_t *Len)
     return (USBD_FAIL);
   }
   /* 使用本次真实缓冲和长度；业务 owner 复制后即可立即重新接收。 */
-  ArmUsbSystem_OnUsbRx(Buf, *Len);
+  UsbTask_OnRx(Buf, *Len);
   USBD_CDC_SetRxBuffer(&hUsbDeviceHS, Buf);
   return (int8_t)USBD_CDC_ReceivePacket(&hUsbDeviceHS);
   /* USER CODE END 11 */
@@ -324,7 +324,7 @@ static int8_t CDC_TransmitCplt_HS(uint8_t *Buf, uint32_t *Len, uint8_t epnum)
   UNUSED(Buf);
   UNUSED(Len);
   UNUSED(epnum);
-  ArmUsbSystem_OnUsbTxComplete();
+  UsbTask_OnTxComplete();
   /* USER CODE END 14 */
   return result;
 }

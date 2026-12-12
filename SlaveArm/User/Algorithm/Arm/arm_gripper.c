@@ -70,7 +70,7 @@ void ArmGripper_Invalidate(ArmGripper_t *gripper, FaultCode_t reason)
 }
 
 /** @brief 没有闭合偏置时不伪造开度；反馈开度不钳位，以便观察端点越界。 */
-static void arm_gripper_observe(ArmGripper_t *gripper,
+void ArmGripper_Observe(ArmGripper_t *gripper,
                                 const ArmGripperFeedback_t *feedback)
 {
     gripper->view.configured_travel_rad = gripper->travel_rad;
@@ -217,8 +217,8 @@ static void arm_gripper_apply_request(ArmGripper_t *gripper, const ArmGripperReq
             gripper->timed_roll = request->timed_roll;
             if (gripper->timed_roll)
             {
+                /* 定时腕轴参考携带当前保持坐标，开合速度由 H7 推进并跨轨迹点延续。 */
                 gripper->coordinate_target_rad = goal;
-                gripper->coordinate_velocity_rad_s = 0.0f;
                 gripper->view.roll_target_rad = request->roll_target_rad;
                 gripper->roll_velocity_rad_s = request->roll_velocity_rad_s;
             }
@@ -338,7 +338,7 @@ void ArmGripper_Step(ArmGripper_t *gripper,
         {
             ArmGripper_CancelMotion(gripper, !enabled ? FaultCode_Make(FAULT_MODULE_GRIPPER, FAULT_PHASE_RUN, FAULT_OBJECT_GRIP, FAULT_CHECK_PERMISSION, FAULT_CONDITION_DENIED) : FaultCode_Make(FAULT_MODULE_GRIPPER, FAULT_PHASE_RUN, FAULT_OBJECT_COUPLED_PAIR, FAULT_CHECK_FEEDBACK, FAULT_CONDITION_MISSING));
         }
-        arm_gripper_observe(gripper, feedback);
+        ArmGripper_Observe(gripper, feedback);
         return;
     }
     coordinate = feedback->drive_rad - feedback->roll_rad;
@@ -447,5 +447,5 @@ void ArmGripper_Step(ArmGripper_t *gripper,
         }
         gripper->view.drive_target_rad = gripper->view.roll_target_rad + gripper->coordinate_target_rad;
     }
-    arm_gripper_observe(gripper, feedback);
+    ArmGripper_Observe(gripper, feedback);
 }

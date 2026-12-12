@@ -38,6 +38,7 @@ def main():
                shared / 'Protocol/ArmUsb/arm_usb_messages.c',
                shared / 'Protocol/BoardLink/board_link_protocol.c',
                shared / 'Algorithm/CRC/CRC.c',
+               shared / 'Algorithm/PID/pid.c',
                shared / 'Protocol/DebugLink/debug_link_protocol.c']
     with tempfile.TemporaryDirectory(prefix='arm_debug_configuration_') as directory:
         output = Path(directory)

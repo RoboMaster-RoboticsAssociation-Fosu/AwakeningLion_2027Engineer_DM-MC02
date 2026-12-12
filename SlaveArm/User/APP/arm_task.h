@@ -10,7 +10,20 @@
 
 #include "DM_Motor.h"
 #include "RS05_Motor.h"
+#include "pid.h"
 #include "arm_gripper.h"
+/** Absolute generalized joint efforts; negative opening preserves the local jaw goal. */
+typedef struct {
+    uint32_t epoch, feedback_ms, revision;
+    float nm[7], opening, contact_nm[7]; /* Extra contact effort may be shed at the drive tick. */
+} ArmEffortReference_t;
+
+/* First-cycle device observation for an intervention, in generalized joint units. */
+typedef struct {
+    uint32_t stamp_ms;
+    uint8_t axis, kind;
+    float measured, boundary;
+} ArmMotionTrip_t;
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -59,13 +72,6 @@ typedef struct
 
 extern const ArmTransmission_t g_arm_transmission[ARM_JOINT_COUNT];
 
-/** @brief 电机侧 MIT 增益；DM内部使用，RS05由H7连续位置外环使用。 */
-typedef struct
-{
-    float kp; /* N.m/rad */
-    float kd; /* N.m.s/rad */
-} ArmMitGain_t;
-
 /** @brief H7 本地姿态动作表索引。 */
 typedef enum
 {
@@ -92,6 +98,10 @@ typedef enum
 typedef struct ArmTaskCommand
 {
     bool enabled;
+    uint32_t tcp_epoch;
+    /* 物理选择会话内独立的附加力矩。单位关节侧 N·m；源时间为 H7 的 HAL tick。 */
+    uint32_t host_load_id, host_load_epoch, host_load_stamp, host_load_revision;
+    float host_load_nm[7], host_opening;
     bool freeze_targets;
     bool hand_guiding; /* 遥控器选中的手扶模式，由 InputTask 持续发布。 */
     ArmLocalPose_e local_pose;
@@ -103,7 +113,9 @@ typedef struct ArmTaskCommand
     uint8_t kd_update_mask;
     uint8_t zero_request_mask;
     float joint_target_rad[ARM_JOINT_COUNT];
-    ArmMitGain_t mit_gain[ARM_JOINT_COUNT];
+    /* UART 调参仅传递电机侧 P/D 增益，积分增益在 H7 固定配置。 */
+    float kp[ARM_JOINT_COUNT];
+    float kd[ARM_JOINT_COUNT];
     bool gripper_request_update;
     bool gripper_lease_valid;
     ArmGripperRequest_t gripper_request;
@@ -151,11 +163,19 @@ typedef struct
     ArmJointFeedback_t motor_feedback[ARM_JOINT_COUNT]; /* 原始执行层 rad/rad.s^-1/N.m。 */
     ArmMotorLinkState_e motor_link_state[ARM_JOINT_COUNT];
     float applied_target_rad[ARM_JOINT_COUNT];
+    float applied_grip_coordinate_rad; /* 最近一次成功向夹爪下发时的 c=g-r。 */
     float friction_torque_nm[ARM_JOINT_COUNT]; /* Joint-side requests before protocol saturation. */
     float inertia_torque_nm[ARM_JOINT_COUNT];
     float gravity_torque_nm[ARM_JOINT_COUNT];
     float closed_loop_torque_nm[ARM_JOINT_COUNT];
     float output_torque_nm[ARM_JOINT_COUNT];
+    uint32_t tcp_epoch, tcp_id, tcp_revision;
+    uint8_t tcp_flags[4]; /* phase, brake mask, lead-limited, sent-valid mask */
+    ArmMotionTrip_t tcp_trip;
+    float tcp_sent[8], tcp_cap[8];
+    uint32_t host_load_receipt;
+    uint8_t host_load_valid, host_load_limited; /* Bit n = physical drive n. */
+    float host_load_applied[7], host_load_base_motor[8];
     uint8_t torque_valid_mask;
     ArmTorqueMode_e torque_mode;
     ArmGripperSnapshot_t gripper;
@@ -169,6 +189,8 @@ typedef struct
     bool application_lease_valid;
     bool application_accepted;
     bool application_completed;
+    uint8_t tx_source_age_ms[8], tx_completion_ms[8]; /* 255: no paired first CAN transmission. */
+    uint32_t motor_clock_ms; /**< DWT time sampled alongside the CAN feedback; independent of HAL uptime. */
     uint32_t sample_time_ms; /**< 控制周期原始反馈快照时间，单位 ms。 */
 } ArmTaskSnapshot_t;
 
@@ -183,7 +205,8 @@ typedef struct
 typedef struct
 {
     volatile float joint_target_rad[ARM_JOINT_COUNT];
-    volatile ArmMitGain_t mit_gain[ARM_JOINT_COUNT];
+    float rated_motor_torque_nm[ARM_JOINT_COUNT]; /* 电机侧额定输出力矩，N·m。 */
+    PidController_t joint_pid[ARM_JOINT_COUNT]; /* 电机侧增益与 ArmTask 独占的 PID 状态。 */
     float applied_target_rad[ARM_JOINT_COUNT];
     /* 运控计算/发帧周期，单位ms，可在Keil逐轴修改；0按1ms处理。
      * 只节流正常运控，不延迟故障检测、失能、使能管理或标零。

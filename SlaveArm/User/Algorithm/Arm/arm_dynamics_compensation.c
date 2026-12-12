@@ -6,6 +6,7 @@
  */
 
 #include "arm_dynamics_compensation.h"
+#include "arm_control_math.h"
 
 #include <math.h>
 
@@ -81,8 +82,7 @@ bool ArmGravityCompensation_CalculateFitted(const float angle_rad[ARM_GRAVITY_FI
         float local[3];
         const float *mount = g_arm_fitted_model[i].mount;
         if (!isfinite(angle_rad[i])) { return false; }
-        cosine[i] = cosf(angle_rad[i]);
-        sine[i] = sinf(angle_rad[i]);
+        ArmControl_SinCos(angle_rad[i], &sine[i], &cosine[i]);
         for (k = 0U; k < 3U; ++k)
         {
             local[k] = mount[k] * parent_g[0] + mount[3U + k] * parent_g[1] + mount[6U + k] * parent_g[2];

@@ -5,7 +5,7 @@
 #define ARM_FAULT_QUEUE_CAPACITY 16U
 #define ARM_FAULT_UNSOLICITED_LIMIT 12U
 
-/** @brief Fixed-size queue shared by ArmTask and ServiceTask; newest evidence survives overflow. */
+/** @brief Fixed-size queue shared by ArmTask and UsbTask; newest evidence survives overflow. */
 static struct
 {
     ArmFaultEvent_t events[ARM_FAULT_QUEUE_CAPACITY];

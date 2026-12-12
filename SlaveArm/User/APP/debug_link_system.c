@@ -180,12 +180,12 @@ static bool debug_link_apply_command(const DebugLinkCommand_t *command)
             }
             else if (parameter == DEBUG_LINK_ARM_KP)
             {
-                g_debug_link_io.arm_command.mit_gain[joint].kp = command->value;
+                g_debug_link_io.arm_command.kp[joint] = command->value;
                 g_debug_link_io.arm_command.kp_update_mask |= bit;
             }
             else
             {
-                g_debug_link_io.arm_command.mit_gain[joint].kd = command->value;
+                g_debug_link_io.arm_command.kd[joint] = command->value;
                 g_debug_link_io.arm_command.kd_update_mask |= bit;
             }
             taskEXIT_CRITICAL();

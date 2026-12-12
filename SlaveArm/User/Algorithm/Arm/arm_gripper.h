@@ -45,7 +45,7 @@ typedef struct
     float acceleration_rad_s2;
     float roll_target_rad;
     bool roll_update;
-    bool timed_roll; /* 上游已定时；联动保持 c=g-r，Roll3 和 grip 共用 dq_ref。 */
+    bool timed_roll; /* 上游只提供定时 Roll3；H7 持有开合坐标与速度。 */
     float roll_velocity_rad_s;
     /* 自动归零单次参数：速度、加速度、夹持力矩差、接触力矩/速度、最大行程、回水平速度。 */
     bool home_parameters_present;
@@ -129,6 +129,9 @@ typedef struct
  *       lease_valid=false 取消旧动作并减速保持。
  *       失能、反馈失效立即撤销状态机输出；重新使能不会重放旧 id。
  */
+void ArmGripper_Observe(ArmGripper_t *gripper, const ArmGripperFeedback_t *feedback);
+
+/** Advance the local gripper state machine. */
 void ArmGripper_Step(ArmGripper_t *gripper,
                      const ArmGripperRequest_t *request, const ArmGripperFeedback_t *feedback,
                      bool enabled, bool lease_valid, bool motion_limit_enabled, uint32_t now_ms);

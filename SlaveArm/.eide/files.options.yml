@@ -16,7 +16,9 @@
 version: "2.1"
 options:
     CtrlBoard-H7_IMU:
-        files: {}
+        files:
+            User/APP/arm_task.c: -O2
+            User/Algorithm/Arm/arm_dynamics_compensation.c: -O2
         virtualPathFiles:
             <virtual_root>/Application/User/Core/freertos.c: ""
             <virtual_root>/Application/User/Core/fdcan.c: ""

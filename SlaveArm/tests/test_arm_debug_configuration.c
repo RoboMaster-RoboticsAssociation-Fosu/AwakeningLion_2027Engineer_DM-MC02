@@ -14,13 +14,14 @@
 #define __DMB() ((void)0)
 #include "debug_link_system.c"
 #include "input_task.c"
-#include "arm_usb_system.h"
+#include "usb_task.h"
 /* BEGIN host-only ISR critical-section replacement; production keeps Cortex-M BASEPRI. */
 #undef taskENTER_CRITICAL_FROM_ISR
 #undef taskEXIT_CRITICAL_FROM_ISR
 #define taskENTER_CRITICAL_FROM_ISR() (vPortEnterCritical(),0U)
 #define taskEXIT_CRITICAL_FROM_ISR(saved) do { (void)(saved); vPortExitCritical(); } while (0)
-#include "arm_usb_system.c"
+#include "usb_task_scheduler_fixture.h"
+#include "usb_task.c"
 /* END host-only ISR critical-section replacement. */
 
 /** @brief Exercise the production name mapper; permission/forwarding remains in the real input path. */
@@ -57,6 +58,7 @@ HAL_StatusTypeDef HAL_UARTEx_ReceiveToIdle_DMA(UART_HandleTypeDef *uart, uint8_t
 HAL_StatusTypeDef HAL_UART_Transmit_IT(UART_HandleTypeDef *uart, const uint8_t *data, uint16_t length)
 { (void)uart; (void)data; (void)length; assert(false); return HAL_ERROR; }
 static uint32_t clock_ms;
+static uint32_t hal_offset_ms;
 Remote_Info_t remote_ctrl;
 static bool input_ready = true, input_cycle_active;
 static RcSystemSourceStatus_t input_source;
@@ -71,7 +73,7 @@ void Remote_EdgeCursor_Poll(RC_EdgeCursor_t *cursor)
     cursor->switch_edges[REMOTE_SWITCH_SW2] = input_edges;
     cursor->iw_edges = input_iw_edges;
 }
-uint32_t HAL_GetTick(void) { return clock_ms; }
+uint32_t HAL_GetTick(void) { return clock_ms + hal_offset_ms; }
 bool USB_TransmitPersistent(const uint8_t *data, uint16_t length)
 { (void)data; (void)length; return false; }
 void BoardLinkSystem_Process(uint32_t now_ms) { assert(now_ms == clock_ms); ++board_process_count; }
@@ -166,7 +168,6 @@ uint8_t canx_send_data(FDCAN_HandleTypeDef *bus,uint32_t id,uint8_t *data,uint32
 HAL_StatusTypeDef HAL_FDCAN_AddMessageToTxFifoQ(FDCAN_HandleTypeDef *bus,const FDCAN_TxHeaderTypeDef *header,const uint8_t *data)
 { assert(header->IdType==FDCAN_STANDARD_ID && header->DataLength==FDCAN_DLC_BYTES_8); return transmit(bus,header->Identifier,data); }
 /* Scheduling and remote-source publication remain outside this motor integration fixture. */
-void ServiceTask_WakeFromISR(void) { }
 void RcSystem_ClearWebRemote(void) { }
 bool RcSystem_OnWebRemote(const uint8_t frame[SBUS_RX_BUF_LEN], uint32_t controller, uint32_t sequence, bool active)
 { (void)frame; (void)controller; (void)sequence; (void)active; assert(false); return false; }
@@ -195,6 +196,9 @@ static void reset_fixture(uint16_t installed)
 {
     unsigned joint;
     g_arm_task = initial_arm;
+    memset(&host,0,sizeof(host));
+    memset(&g_arm_position_pid,0,sizeof(g_arm_position_pid));
+    hal_offset_ms=0U;
     /* Fixed 1ms fixture cadence; dedicated timing tests override individual axes explicitly. */
     for (joint=0U; joint<ARM_JOINT_COUNT; ++joint) {
         g_arm_task.control.period_ms[joint]=1U;
@@ -212,6 +216,7 @@ static void reset_fixture(uint16_t installed)
     g_arm_pair_rebase_pending=false;
     g_arm_gripper_feedback_hold = false;
     g_arm_grip_follow_roll_feedback = false;
+    g_arm_applied_grip_coordinate_rad = NAN;
     memset(&g_arm_input,0,sizeof(g_arm_input));
     memset(&g_debug_link_io,0,sizeof(g_debug_link_io));
     memset(&g_input_task,0,sizeof(g_input_task)); g_input_task.locked=true;
@@ -338,14 +343,14 @@ static void test_debug_configuration(void)
     assert(g_arm_task.control.joint_target_rad[0]==captured); step(true,false,3U);
     for(joint=0U;joint<ARM_JOINT_COUNT;++joint) {
         assert(g_arm_task.control.applied_target_rad[joint]==(joint==0U?1.5f:(float)joint*0.25f));
-        assert(g_arm_task.control.mit_gain[joint].kp==10.0f+(float)joint && g_arm_task.control.mit_gain[joint].kd==0.5f);
+        assert(g_arm_task.control.joint_pid[joint].kp==10.0f+(float)joint && g_arm_task.control.joint_pid[joint].kd==0.5f);
     }
     inject_configuration_during_send=true; step(true,false,4U);
     assert(g_arm_task.control.applied_target_rad[0]==1.5f); step(true,false,5U);
-    assert(g_arm_task.control.applied_target_rad[0]==2.5f && g_arm_task.control.mit_gain[0].kp==80.0f);
+    assert(g_arm_task.control.applied_target_rad[0]==2.5f && g_arm_task.control.joint_pid[0].kp==80.0f);
     assert(submit_parameter(ARM_JOINT_YAW,DEBUG_LINK_ARM_TARGET_RAD,4.0f));
     assert(submit_parameter(ARM_JOINT_YAW,DEBUG_LINK_ARM_KP,12.0f)); step(true,true,6U);
-    assert(g_arm_task.control.applied_target_rad[0]==2.5f && g_arm_task.control.mit_gain[0].kp==12.0f);
+    assert(g_arm_task.control.applied_target_rad[0]==2.5f && g_arm_task.control.joint_pid[0].kp==12.0f);
     assert(!submit_parameter(ARM_JOINT_YAW,DEBUG_LINK_ARM_TARGET_RAD,5.0f));
     g_arm_task.control.joint_target_rad[1]=99.0f; step(true,true,7U); step(true,false,8U);
     assert(g_arm_task.control.applied_target_rad[0]==2.5f && g_arm_task.control.applied_target_rad[1]==0.25f);
@@ -364,7 +369,7 @@ static void test_debug_configuration(void)
         float high = fmaxf(measured, transmission->control_max_rad);
         float expected = fminf(fmaxf(requested, low), high);
         assert(fabsf(g_arm_task.control.applied_target_rad[joint] - expected) < 0.0001f);
-        assert(g_arm_task.control.mit_gain[joint].kp==500.0f && g_arm_task.control.mit_gain[joint].kd==0.0f);
+        assert(g_arm_task.control.joint_pid[joint].kp==500.0f && g_arm_task.control.joint_pid[joint].kd==0.0f);
     }
     step(false,false,10U);
     assert(submit_parameter(ARM_JOINT_YAW,DEBUG_LINK_ARM_TARGET_RAD,8.0f));
@@ -376,7 +381,7 @@ static void test_debug_configuration(void)
     assert(g_arm_task.control.joint_target_rad[0]==g_arm_task.joint_feedback[0].angle_rad);
     step(true,true,13U);
     assert(g_arm_task.control.applied_target_rad[0]==g_arm_task.joint_feedback[0].angle_rad);
-    assert(g_arm_task.control.mit_gain[0].kp==40.0f);
+    assert(g_arm_task.control.joint_pid[0].kp==40.0f);
 }
 
 /** @brief Enable deadlines and periodic scheduling survive millisecond wraparound. */
@@ -461,8 +466,8 @@ static void usb_control(uint8_t action, uint32_t id, uint16_t sequence, uint8_t 
     }
     length=BoardLinkProtocol_Encode(ARM_USB_MESSAGE_CONTROL,sequence,payload,sizeof(payload),frame,sizeof(frame));
     assert(length==sizeof(frame));
-    ArmUsbSystem_OnUsbRx(frame,(uint32_t)length);
-    ArmUsbSystem_Step();
+    UsbTask_OnRx(frame,(uint32_t)length);
+    usb_task_step();
 }
 
 /** @brief Both input modes use the same formal command contract; only the selected producer is consumed. */
@@ -472,7 +477,7 @@ static void test_input_source_and_contract(void)
     ArmTaskSnapshot_t snapshot;
     float initial_kp;
     reset_fixture(0xFFU);
-    initial_kp = g_arm_task.control.mit_gain[0].kp;
+    initial_kp = g_arm_task.control.joint_pid[0].kp;
     assert(submit_parameter(ARM_JOINT_YAW, DEBUG_LINK_ARM_KP, 70.0f));
     assert(submit_zero(ARM_JOINT_YAW));
     remote_ctrl.rc.s[REMOTE_SWITCH_SW2] = RC_SW_MID;
@@ -481,7 +486,7 @@ static void test_input_source_and_contract(void)
     assert(input_process_count == 1U && board_process_count == 1U);
     arm_task_read_command(&consumed);
 #if ARM_INPUT_SOURCE == ARM_INPUT_SOURCE_DEBUG_LINK
-    assert(consumed.kp_update_mask == 1U && consumed.mit_gain[0].kp == 70.0f);
+    assert(consumed.kp_update_mask == 1U && consumed.kp[0] == 70.0f);
     assert(consumed.zero_request_mask == 1U);
 #else
     assert(consumed.kp_update_mask == 0U && consumed.zero_request_mask == 0U);
@@ -498,8 +503,8 @@ static void test_input_source_and_contract(void)
     assert(consumed.target_update_mask == 0U && consumed.zero_request_mask == 0U);
 #endif
     /* Pending formal commands survive permission-only notifications and consume only once. */
-    command.kp_update_mask = 1U; command.mit_gain[0].kp = 42.0f;
-    command.kd_update_mask = 2U; command.mit_gain[1].kd = 1.25f;
+    command.kp_update_mask = 1U; command.kp[0] = 42.0f;
+    command.kd_update_mask = 2U; command.kd[1] = 1.25f;
     command.target_update_mask = 4U; command.joint_target_rad[2] = 2.0f;
     command.zero_request_mask = 8U;
     ArmTask_Notify(&command); ArmTask_Notify(NULL);
@@ -507,10 +512,10 @@ static void test_input_source_and_contract(void)
     arm_task_read_command(&consumed);
     assert(consumed.kp_update_mask == 1U && consumed.kd_update_mask == 2U);
     assert(consumed.target_update_mask == 4U && consumed.zero_request_mask == 8U);
-    assert(g_arm_task.control.mit_gain[0].kp == initial_kp);
+    assert(g_arm_task.control.joint_pid[0].kp == initial_kp);
     arm_task_control_step(&consumed, arm_task_snapshot_feedback());
-    assert(g_arm_task.control.mit_gain[0].kp == 42.0f);
-    assert(g_arm_task.control.mit_gain[1].kd == 1.25f);
+    assert(g_arm_task.control.joint_pid[0].kp == 42.0f);
+    assert(g_arm_task.control.joint_pid[1].kd == 1.25f);
     assert(g_arm_task.control.joint_target_rad[2] == 2.0f && zero_count[3] == 1U);
     arm_task_read_command(&consumed);
     assert((consumed.target_update_mask | consumed.kp_update_mask | consumed.kd_update_mask | consumed.zero_request_mask) == 0U);
@@ -519,7 +524,7 @@ static void test_input_source_and_contract(void)
     ArmTask_Notify(&command); command.freeze_targets = true; ArmTask_Notify(&command);
     command.freeze_targets = false; command.target_update_mask = 0U; ArmTask_Notify(&command);
     arm_task_read_command(&consumed); assert(consumed.target_update_mask == 0U);
-    command.kp_update_mask = 1U; command.mit_gain[0].kp = NAN; ArmTask_Notify(&command);
+    command.kp_update_mask = 1U; command.kp[0] = NAN; ArmTask_Notify(&command);
     arm_task_read_command(&consumed); assert(consumed.kp_update_mask == 0U);
     /* Snapshot consumers never access the owner layout and see a stable copy. */
     ArmTask_ReadSnapshot(NULL); ArmTask_ReadSnapshot(&snapshot);
@@ -550,17 +555,17 @@ static void test_usb_application_control(void)
     usb_control(ARM_USB_CONTROL_TARGET,2U,1U,0x41U);
     assert(g_arm_usb.stats.rx_control_count==0U); /* New session must stop first. */
     usb_control(ARM_USB_CONTROL_STOP,1U,2U,0U);
-    ArmUsbSystem_TakeArmCommand(&input,clock_ms);
+    UsbTask_TakeArmCommand(&input,clock_ms);
     ArmTask_Notify(&input);arm_task_read_command(&input);
     arm_task_control_step(&input,arm_task_snapshot_feedback());
     clock_ms=4U;usb_control(ARM_USB_CONTROL_TARGET,2U,3U,0x81U);
-    ArmUsbSystem_TakeArmCommand(&input,clock_ms);
+    UsbTask_TakeArmCommand(&input,clock_ms);
     ArmTask_Notify(&input);arm_task_read_command(&input);
     arm_task_control_step(&input,arm_task_snapshot_feedback());
     assert(!g_arm_application.accepted && FaultCode_Check(g_arm_application.fault_code) == FAULT_CHECK_CALIBRATION);
     assert(g_arm_application.goal[0]==start); /* Rejected gripper command cannot partly move Yaw. */
     clock_ms=5U;usb_control(ARM_USB_CONTROL_TARGET,3U,4U,0x41U);
-    ArmUsbSystem_TakeArmCommand(&input,clock_ms);
+    UsbTask_TakeArmCommand(&input,clock_ms);
     ArmTask_Notify(&input);arm_task_read_command(&input);
     arm_task_control_step(&input,arm_task_snapshot_feedback());
     assert(g_arm_application.accepted && g_arm_task.gripper.view.active);
@@ -579,7 +584,7 @@ static void test_usb_application_control(void)
             usb_control(ARM_USB_CONTROL_TARGET,3U,5U,0x41U);
             assert(g_arm_usb.session.control_time_ms==received_at); /* Exact duplicate cannot renew. */
         }
-        ArmUsbSystem_TakeArmCommand(&input,clock_ms);
+        UsbTask_TakeArmCommand(&input,clock_ms);
         assert(!input.application_request_update);
         if (tick >= 50U) { assert(input.application_lease_valid == (tick <= 250U)); }
         ArmTask_Notify(&input);arm_task_read_command(&input);
@@ -594,8 +599,8 @@ static void test_usb_application_control(void)
     assert(g_arm_task.control.applied_target_rad[0] > start);
     assert(g_arm_task.control.applied_target_rad[0] < g_arm_application.requested_goal[0]);
     assert(g_arm_task.gripper.view.phase==ARM_GRIPPER_FAILED && FaultCode_Check(g_arm_task.gripper.view.fault_code) == FAULT_CHECK_LEASE);
-    ArmUsbSystem_OnUsbReset();
-    ArmUsbSystem_TakeArmCommand(&input,clock_ms);
+    UsbTask_OnReset();
+    UsbTask_TakeArmCommand(&input,clock_ms);
     assert(!input.application_lease_valid);
 }
 
@@ -606,11 +611,11 @@ static void test_usb_drive_target(void)
     ArmTaskCommand_t input={.enabled=true};
     reset_fixture(0xFFU);activate();clock_ms=3U;
     usb_control(ARM_USB_CONTROL_STOP,1U,1U,0U);
-    ArmUsbSystem_TakeArmCommand(&input,clock_ms);
+    UsbTask_TakeArmCommand(&input,clock_ms);
     ArmTask_Notify(&input);arm_task_read_command(&input);
     arm_task_control_step(&input,arm_task_snapshot_feedback());
     clock_ms=4U;usb_control(ARM_USB_CONTROL_DRIVE_TARGET,2U,2U,0xC0U);
-    ArmUsbSystem_TakeArmCommand(&input,clock_ms);
+    UsbTask_TakeArmCommand(&input,clock_ms);
     assert(!input.application_stop && input.gripper_request_update);
     assert(input.gripper_request.action==ARM_GRIPPER_DRIVE_TARGET && input.gripper_request.value==0.0f);
     ArmTask_Notify(&input);arm_task_read_command(&input);
@@ -618,7 +623,7 @@ static void test_usb_drive_target(void)
     assert(g_arm_application.accepted && g_arm_task.gripper.view.active && !g_arm_task.gripper.view.homed);
     assert(g_arm_task.gripper.goal_roll_rad==0.5f && g_arm_task.gripper.goal_coordinate_rad==-0.5f);
     clock_ms=5U;usb_control(ARM_USB_CONTROL_DRIVE_TARGET,2U,3U,0xC0U);
-    ArmUsbSystem_TakeArmCommand(&input,clock_ms);
+    UsbTask_TakeArmCommand(&input,clock_ms);
     assert(!input.application_request_update && zero_count[7]==0U);
 }
 
@@ -666,7 +671,7 @@ static void test_usb_home_parameters(void)
     size_t length;unsigned i;
     reset_fixture(0xFFU);activate();clock_ms=3U;
     usb_control(ARM_USB_CONTROL_STOP,1U,1U,0U);
-    ArmUsbSystem_TakeArmCommand(&input,clock_ms);
+    UsbTask_TakeArmCommand(&input,clock_ms);
     ArmTask_Notify(&input);arm_task_read_command(&input);
     arm_task_control_step(&input,arm_task_snapshot_feedback());
     payload[0]=0x78U;payload[1]=0x56U;payload[2]=0x34U;payload[3]=0x12U;
@@ -675,8 +680,8 @@ static void test_usb_home_parameters(void)
     payload[70]=100U;payload[74]=0x88U;payload[75]=0x13U;
     length=BoardLinkProtocol_Encode(ARM_USB_MESSAGE_CONTROL,2U,payload,sizeof(payload),frame,sizeof(frame));
     assert(length==sizeof(frame));clock_ms=4U;
-    ArmUsbSystem_OnUsbRx(frame,(uint32_t)length);ArmUsbSystem_Step();
-    ArmUsbSystem_TakeArmCommand(&input,clock_ms);
+    UsbTask_OnRx(frame,(uint32_t)length);usb_task_step();
+    UsbTask_TakeArmCommand(&input,clock_ms);
     assert(input.gripper_request_update && input.gripper_request.home_parameters_present);
     assert(input.gripper_request.home_contact_duration_ms==100U && input.gripper_request.home_timeout_ms==5000U);
     ArmTask_Notify(&input);arm_task_read_command(&input);
@@ -686,6 +691,59 @@ static void test_usb_home_parameters(void)
     assert(g_arm_task.gripper.view.opposing_torque_limit_nm==1.0f && g_arm_task.gripper.contact_duration_ms==100U);
 }
 
+/** @brief Verify installed J4340 and J4310 CAN mappings through joint commands and feedback. */
+static void test_dm_joint_mapping(void)
+{
+    static const struct {
+        ArmJoint_e joint;
+        uint32_t rx_id;
+        uint8_t status_id;
+        float requested_joint_torque;
+        uint16_t torque_code;
+        uint16_t speed_code;
+        float joint_speed;
+        float joint_torque;
+    } cases[] = {
+        {ARM_JOINT_YAW,    0x11U, 0x11U, 28.0f, 0xBFFU, 0xBFFU,   5.0f,  56.0f},
+        {ARM_JOINT_ROLL1,  0x13U, 0x13U, 28.0f, 0xD98U, 0x9FFU,  10.0f,  40.0f},
+        {ARM_JOINT_ROLL2,  0x15U, 0x15U, 10.0f, 0xE65U, 0x8AAU,  30.0f,  12.5f},
+        {ARM_JOINT_PITCH3, 0x16U, 0x16U, 10.0f, 0x199U, 0x754U, -30.0f, -12.5f},
+    };
+    reset_fixture(0xFFU);
+    activate();
+    g_arm_torque.mode = ARM_TORQUE_GRAVITY_ONLY;
+    for (size_t i = 0U; i < sizeof(cases) / sizeof(cases[0]); ++i)
+    {
+        ArmJoint_e joint = cases[i].joint;
+        FDCAN_RxHeaderTypeDef header = {.Identifier = cases[i].rx_id,
+            .IdType = FDCAN_STANDARD_ID, .RxFrameType = FDCAN_DATA_FRAME,
+            .DataLength = FDCAN_DLC_BYTES_8, .FDFormat = FDCAN_CLASSIC_CAN,
+            .BitRateSwitch = FDCAN_BRS_OFF};
+        uint8_t feedback[8] = {cases[i].status_id, 0x80U, 0x00U, 0xFFU, 0xFFU, 0xFFU, 25U, 25U};
+        FDCAN_HandleTypeDef *bus = joint == ARM_JOINT_YAW ? &hfdcan1 : &hfdcan2;
+        g_arm_application.timed_reference = true;
+        g_arm_application.reference_velocity[joint] = 2.5f;
+        /* Yaw halves joint torque at the module, and Pitch3 reverses torque and speed. */
+        assert(arm_task_send_motion(joint, false, cases[i].requested_joint_torque) == FAULT_NONE);
+        assert(last_motion[joint][2] == (uint8_t)(cases[i].speed_code >> 4));
+        assert((last_motion[joint][3] >> 4) == (cases[i].speed_code & 0x0FU));
+        assert((last_motion[joint][6] & 0x0FU) == (cases[i].torque_code >> 8));
+        assert(last_motion[joint][7] == (uint8_t)cases[i].torque_code);
+        for (int sign = 1; sign >= -1; sign -= 2)
+        {
+            uint16_t end_code = (float)sign * cases[i].joint_torque > 0.0f ? 0xFFFU : 0U;
+            assert(arm_task_send_motion(joint, false, (float)sign * 60.0f) == FAULT_NONE);
+            assert((last_motion[joint][6] & 0x0FU) == (end_code >> 8));
+            assert(last_motion[joint][7] == (uint8_t)end_code);
+            if (sign < 0) { memset(&feedback[3], 0, 3U); }
+            ArmTask_OnCanRx(bus, &header, feedback, sizeof(feedback));
+            (void)arm_task_snapshot_feedback();
+            assert(g_arm_task.joint_feedback[joint].velocity_rad_s == (float)sign * cases[i].joint_speed);
+            assert(g_arm_task.joint_feedback[joint].torque_nm == (float)sign * cases[i].joint_torque);
+        }
+    }
+}
+
 /** @brief Golden motor targets, coordinate roundtrip and RS05 continuous-loop boundaries. */
 static void test_transmission_and_continuous_roll(void)
 {
@@ -693,7 +751,7 @@ static void test_transmission_and_continuous_roll(void)
     float configured_roll_kp;
     unsigned joint;
     reset_fixture(0xFFU); activate();
-    configured_roll_kp=g_arm_task.control.mit_gain[6].kp;
+    configured_roll_kp=g_arm_task.control.joint_pid[6].kp;
     for (joint=0U; joint<8U; ++joint) {
         ArmJointFeedback_t *raw=&g_arm_task.motor_feedback[joint];
         ArmJointFeedback_t *q=&g_arm_task.joint_feedback[joint];
@@ -712,11 +770,11 @@ static void test_transmission_and_continuous_roll(void)
     /* RS05 internal PD is off: H7 owns the unwrapped position error and retains the configured gains. */
     assert((last_motion[6][3]&0x0FU)==0U && last_motion[6][4]==0U);
     assert(last_motion[6][5]==0U && (last_motion[6][6]&0xF0U)==0U);
-    assert(g_arm_task.control.mit_gain[6].kp==configured_roll_kp);
+    assert(g_arm_task.control.joint_pid[6].kp==configured_roll_kp);
     g_arm_task.control.joint_target_rad[6]=30.0f;
     step(true,false,4U);
     assert(g_arm_task.control.applied_target_rad[6]==30.0f);
-    assert(g_arm_task.control.mit_gain[6].kp==configured_roll_kp);
+    assert(g_arm_task.control.joint_pid[6].kp==configured_roll_kp);
     /* Cross both ends of the periodic feedback without a turn-sized discontinuity. */
     reset_fixture(0xFFU); position_code[6]=65500U; activate();
     {
@@ -823,11 +881,11 @@ static void test_usb_zero(void)
     ArmTaskCommand_t input={.enabled=true};
     reset_fixture(0xFFU);activate();clock_ms=3U;
     usb_control(ARM_USB_CONTROL_STOP,1U,1U,0U);
-    ArmUsbSystem_TakeArmCommand(&input,clock_ms);
+    UsbTask_TakeArmCommand(&input,clock_ms);
     ArmTask_Notify(&input);arm_task_read_command(&input);
     arm_task_control_step(&input,arm_task_snapshot_feedback());
     clock_ms=4U;usb_control(ARM_USB_CONTROL_SET_ZERO,2U,2U,0x80U);
-    ArmUsbSystem_TakeArmCommand(&input,clock_ms);
+    UsbTask_TakeArmCommand(&input,clock_ms);
     assert(input.zero_request_mask==0x80U && input.target_update_mask==0U);
     assert(!input.application_request_update && input.enabled);
     assert(g_arm_usb.session.control_time_ms==3U && g_arm_usb.rx_data.control.action==ARM_USB_CONTROL_STOP);
@@ -835,7 +893,7 @@ static void test_usb_zero(void)
     arm_task_control_step(&input,arm_task_snapshot_feedback());
     assert(zero_count[7]==1U && zero_count[0]==0U);
     clock_ms=5U;usb_control(ARM_USB_CONTROL_SET_ZERO,2U,3U,0x80U);
-    ArmUsbSystem_TakeArmCommand(&input,clock_ms);
+    UsbTask_TakeArmCommand(&input,clock_ms);
     assert(input.zero_request_mask==0U);
     ArmTask_Notify(&input);arm_task_read_command(&input);
     arm_task_control_step(&input,arm_task_snapshot_feedback());
@@ -851,10 +909,10 @@ static void test_usb_independent_motors(void)
         ArmTaskCommand_t input={.enabled=true};
         reset_fixture((uint16_t)(1U<<selected));activate();clock_ms=3U;
         usb_control(ARM_USB_CONTROL_STOP,1U,1U,0U);
-        ArmUsbSystem_TakeArmCommand(&input,clock_ms);ArmTask_Notify(&input);arm_task_read_command(&input);
+        UsbTask_TakeArmCommand(&input,clock_ms);ArmTask_Notify(&input);arm_task_read_command(&input);
         arm_task_control_step(&input,arm_task_snapshot_feedback());
         clock_ms=4U;usb_control(ARM_USB_CONTROL_MOTOR_TARGET,2U,2U,(uint8_t)(1U<<selected));
-        ArmUsbSystem_TakeArmCommand(&input,clock_ms);
+        UsbTask_TakeArmCommand(&input,clock_ms);
         assert(input.application_motor_debug && !input.application_stop && !input.gripper_request_update);
         assert(input.target_update_mask==(uint8_t)(1U<<selected) && input.joint_target_rad[selected]==0.0f);
         ArmTask_Notify(&input);arm_task_read_command(&input);arm_task_control_step(&input,arm_task_snapshot_feedback());
@@ -863,7 +921,7 @@ static void test_usb_independent_motors(void)
         for(tick=5U; tick<20U; ++tick)
         {
             clock_ms=tick;reply(selected);
-            ArmUsbSystem_TakeArmCommand(&input,clock_ms);ArmTask_Notify(&input);arm_task_read_command(&input);
+            UsbTask_TakeArmCommand(&input,clock_ms);ArmTask_Notify(&input);arm_task_read_command(&input);
             arm_task_control_step(&input,arm_task_snapshot_feedback());
         }
         assert(g_arm_application.accepted && !g_arm_task.gripper.view.active);
@@ -876,13 +934,13 @@ static void test_usb_independent_motors(void)
         float held;
         reset_fixture(0xC0U);activate();held=g_arm_task.control.applied_target_rad[other];clock_ms=3U;
         usb_control(ARM_USB_CONTROL_STOP,1U,1U,0U);
-        ArmUsbSystem_TakeArmCommand(&input,clock_ms);ArmTask_Notify(&input);arm_task_read_command(&input);
+        UsbTask_TakeArmCommand(&input,clock_ms);ArmTask_Notify(&input);arm_task_read_command(&input);
         arm_task_control_step(&input,arm_task_snapshot_feedback());
         clock_ms=4U;usb_control(ARM_USB_CONTROL_MOTOR_TARGET,2U,2U,(uint8_t)(1U<<selected));
         for(tick=4U;tick<30U;++tick)
         {
             clock_ms=tick;reply(selected);reply(other);
-            ArmUsbSystem_TakeArmCommand(&input,clock_ms);ArmTask_Notify(&input);arm_task_read_command(&input);
+            UsbTask_TakeArmCommand(&input,clock_ms);ArmTask_Notify(&input);arm_task_read_command(&input);
             arm_task_control_step(&input,arm_task_snapshot_feedback());
             assert(g_arm_application.accepted && !g_arm_task.gripper.view.active);
             assert(g_arm_task.control.applied_target_rad[other]==held);
@@ -890,12 +948,12 @@ static void test_usb_independent_motors(void)
         assert(g_arm_task.control.applied_target_rad[selected]!=g_arm_task.joint_feedback[selected].angle_rad);
         /* STOP retains independent shaping until braking completes, without entering pair mode. */
         clock_ms=30U;usb_control(ARM_USB_CONTROL_STOP,3U,3U,0U);
-        ArmUsbSystem_TakeArmCommand(&input,clock_ms);ArmTask_Notify(&input);arm_task_read_command(&input);
+        UsbTask_TakeArmCommand(&input,clock_ms);ArmTask_Notify(&input);arm_task_read_command(&input);
         arm_task_control_step(&input,arm_task_snapshot_feedback());
         assert(g_arm_application.motor_debug && g_arm_application.stopping && !g_arm_task.gripper.view.active);
         /* Only a center-panel Roll3 action enables pair following again. */
         clock_ms=31U;usb_control(ARM_USB_CONTROL_TARGET,4U,4U,0x40U);
-        ArmUsbSystem_TakeArmCommand(&input,clock_ms);ArmTask_Notify(&input);arm_task_read_command(&input);
+        UsbTask_TakeArmCommand(&input,clock_ms);ArmTask_Notify(&input);arm_task_read_command(&input);
         arm_task_control_step(&input,arm_task_snapshot_feedback());
         assert(!g_arm_application.motor_debug && g_arm_task.gripper.view.active);
     }
@@ -1075,7 +1133,7 @@ static void test_stream_motor_owner_progress(void)
     g_arm_task.gripper.view.homed = true;
     clock_ms = 3U;
     usb_control(ARM_USB_CONTROL_STOP, 1U, 1U, 0U);
-    ArmUsbSystem_TakeArmCommand(&input, clock_ms);
+    UsbTask_TakeArmCommand(&input, clock_ms);
     ArmTask_Notify(&input);
     arm_task_read_command(&input);
     arm_task_control_step(&input, arm_task_snapshot_feedback());
@@ -1085,11 +1143,11 @@ static void test_stream_motor_owner_progress(void)
     uint8_t delta[18] = {0x78,0x56,0x34,0x12,2,0,0,0,1,0,0,0,20};
     uint8_t wire[82];
     size_t length = BoardLinkProtocol_Encode(ARM_USB_MESSAGE_DELTA,2U,delta,sizeof(delta),wire,sizeof(wire));
-    ArmUsbSystem_OnUsbRx(wire,(uint32_t)length);
-    ArmUsbSystem_Step();
+    UsbTask_OnRx(wire,(uint32_t)length);
+    usb_task_step();
     assert(g_arm_usb.stream.received == 0U && g_arm_application.request_id == 1U);
     length = BoardLinkProtocol_Encode(ARM_USB_MESSAGE_POINT,3U,key,sizeof(key),wire,sizeof(wire));
-    ArmUsbSystem_OnUsbRx(wire,(uint32_t)length);
+    UsbTask_OnRx(wire,(uint32_t)length);
     unsigned applied_requests = 0;
     for (clock_ms=4U; clock_ms<=175U; clock_ms++)
     {
@@ -1097,10 +1155,10 @@ static void test_stream_motor_owner_progress(void)
         if (clock_ms == 13U)
         {
             length = BoardLinkProtocol_Encode(ARM_USB_MESSAGE_POINT,4U,key,sizeof(key),wire,sizeof(wire));
-            ArmUsbSystem_OnUsbRx(wire,(uint32_t)length);
+            UsbTask_OnRx(wire,(uint32_t)length);
         }
-        ArmUsbSystem_Step();
-        ArmUsbSystem_TakeArmCommand(&input,clock_ms);
+        usb_task_step();
+        UsbTask_TakeArmCommand(&input,clock_ms);
         if (input.application_request_update) { applied_requests++; }
         ArmTask_Notify(&input);
         arm_task_read_command(&input);
@@ -1110,9 +1168,9 @@ static void test_stream_motor_owner_progress(void)
            g_arm_application.accepted && g_arm_application.timed_reference);
     usb_control(ARM_USB_CONTROL_STOP,4U,5U,0U);
     length = BoardLinkProtocol_Encode(ARM_USB_MESSAGE_POINT,6U,key,sizeof(key),wire,sizeof(wire));
-    ArmUsbSystem_OnUsbRx(wire,(uint32_t)length);
-    ArmUsbSystem_Step();
-    ArmUsbSystem_TakeArmCommand(&input,clock_ms);
+    UsbTask_OnRx(wire,(uint32_t)length);
+    usb_task_step();
+    UsbTask_TakeArmCommand(&input,clock_ms);
     assert(input.application_stop && input.application_request_id == 4U &&
            g_arm_usb.stream.phase == ARM_USB_STREAM_CLOSED);
 }
@@ -1164,8 +1222,13 @@ static void test_timed_stop_holds_all_axes(void)
         held[joint] = g_arm_task.control.applied_target_rad[joint];
         sends[joint] = axis_motion[joint];
     }
+    const float coordinate = g_arm_task.gripper.coordinate_target_rad;
     assert(fabsf(held[ARM_JOINT_PITCH2] - start[ARM_JOINT_PITCH2]) > 0.01f);
-    assert(fabsf(held[ARM_JOINT_GRIP] - start[ARM_JOINT_GRIP]) > 0.01f);
+    /* 定时轨迹期间夹爪按实测腕角联动：本夹具的实测腕角不跟随参考，夹爪位置目标因此
+     * 不随参考移动，而开度坐标 c=g-r 相对实测腕角保持不变。 */
+    assert(fabsf(held[ARM_JOINT_GRIP] - start[ARM_JOINT_GRIP]) < 0.0001f);
+    assert(fabsf(held[ARM_JOINT_GRIP] -
+        (g_arm_task.joint_feedback[ARM_JOINT_ROLL3].angle_rad + coordinate)) < 0.0001f);
 
     input.application_stop = input.application_request_update = input.gripper_request_update = true;
     input.application_timed_reference = false;
@@ -1182,6 +1245,13 @@ static void test_timed_stop_holds_all_axes(void)
         {
             assert(arm_task_axis_active(joint));
             assert(axis_motion[joint] > sends[joint]);
+            if (joint == ARM_JOINT_GRIP)
+            {
+                /* 保持期夹爪按实测腕角保持开度坐标 c=g-r，不再冻结绝对位置目标。 */
+                assert(fabsf(g_arm_task.control.applied_target_rad[ARM_JOINT_GRIP] -
+                    (g_arm_task.joint_feedback[ARM_JOINT_ROLL3].angle_rad + coordinate)) < 0.0001f);
+                continue;
+            }
             assert(fabsf(g_arm_task.control.applied_target_rad[joint] - held[joint]) < 0.0001f);
         }
     }
@@ -1203,7 +1273,139 @@ static void test_timed_stop_holds_all_axes(void)
     assert(fabsf(g_arm_task.joint_feedback[ARM_JOINT_GRIP].angle_rad - held[ARM_JOINT_GRIP]) > 0.10f);
     assert(g_arm_application.accepted && g_arm_application.timed_reference);
     for (uint32_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
-    { assert(fabsf(g_arm_task.control.applied_target_rad[joint] - held[joint]) < 0.0001f); }
+    {
+        if (joint == ARM_JOINT_GRIP)
+        {
+            /* 首帧夹爪目标按实测腕角重算，偏移量等于 Roll3 的跟踪误差；开度坐标不变。 */
+            assert(fabsf(g_arm_task.gripper.coordinate_target_rad - coordinate) < 0.0001f);
+            assert(fabsf(g_arm_task.control.applied_target_rad[ARM_JOINT_GRIP] -
+                (g_arm_task.joint_feedback[ARM_JOINT_ROLL3].angle_rad + coordinate)) < 0.0001f);
+            continue;
+        }
+        assert(fabsf(g_arm_task.control.applied_target_rad[joint] - held[joint]) < 0.0001f);
+    }
+}
+
+/** @brief 运动与保持期间外力顶偏 Roll3，夹爪按实测腕角联动，开度坐标保持不变。 */
+static void test_gripper_follows_measured_roll(void)
+{
+    ArmTaskCommand_t input = {.enabled = true, .application_control = true, .application_session = 1U,
+        .application_lease_valid = true, .gripper_lease_valid = true, .tcp_epoch = 24U};
+    float start[ARM_JOINT_COUNT];
+    float roll_before = NAN;
+    float coordinate = NAN;
+    float roll_after;
+    reset_fixture(0xFFU);
+    activate();
+    g_arm_task.gripper.view.homed = true;
+    input.application_stop = input.application_request_update = input.gripper_request_update = true;
+    input.application_request_id = 1U;
+    input.gripper_request = (ArmGripperRequest_t){.id = 1U, .action = ARM_GRIPPER_STOP};
+    clock_ms = 3U;
+    arm_task_control_step(&input, arm_task_snapshot_feedback());
+    assert(g_arm_application.completed);
+    input.application_stop = false;
+    for (uint32_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint)
+    { start[joint] = g_arm_task.control.applied_target_rad[joint]; }
+
+    /* 定时轨迹中顶偏 Roll3 实测角：夹爪目标同步偏移，开度坐标 c=g-r 不变。 */
+    for (clock_ms = 4U; clock_ms <= 34U; ++clock_ms)
+    {
+        uint32_t elapsed = clock_ms - 4U;
+        for (uint32_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint) { reply(joint); }
+        input.application_request_update = input.gripper_request_update = (elapsed % 10U) == 0U;
+        if (input.application_request_update)
+        {
+            input.application_request_id = elapsed / 10U + 2U;
+            input.application_timed_reference = true;
+            input.application_trajectory_time_ms = elapsed;
+            input.target_update_mask = 0x7FU;
+            memcpy(input.joint_target_rad, start, sizeof(start));
+            input.gripper_request = (ArmGripperRequest_t){
+                .id = input.application_request_id, .action = ARM_GRIPPER_ROLL, .roll_update = true,
+                .timed_roll = true, .roll_target_rad = input.joint_target_rad[ARM_JOINT_ROLL3]};
+        }
+        if (elapsed == 5U)
+        {
+            roll_before = g_arm_task.joint_feedback[ARM_JOINT_ROLL3].angle_rad;
+            coordinate = g_arm_task.gripper.coordinate_target_rad;
+        }
+        if (elapsed == 15U)
+        { position_code[ARM_JOINT_ROLL3] = (uint16_t)(position_code[ARM_JOINT_ROLL3] + 120U); }
+        arm_task_control_step(&input, arm_task_snapshot_feedback());
+        assert(g_arm_application.accepted && g_arm_application.timed_reference);
+    }
+    roll_after = g_arm_task.joint_feedback[ARM_JOINT_ROLL3].angle_rad;
+    assert(fabsf(roll_after - roll_before) > 0.001f);
+    assert(fabsf(g_arm_task.gripper.coordinate_target_rad - coordinate) < 0.0001f);
+    assert(fabsf(g_arm_task.control.applied_target_rad[ARM_JOINT_GRIP] -
+        (roll_after + coordinate)) < 0.0001f);
+    /* Roll3 仍是绝对参考，不因实测偏离释放位置环。 */
+    assert(fabsf(g_arm_task.control.applied_target_rad[ARM_JOINT_ROLL3] - start[ARM_JOINT_ROLL3]) < 0.0001f);
+
+    input.application_stop = input.application_request_update = input.gripper_request_update = true;
+    input.application_timed_reference = false;
+    input.application_request_id = 6U;
+    input.target_update_mask = 0U;
+    input.gripper_request = (ArmGripperRequest_t){.id = 6U, .action = ARM_GRIPPER_STOP};
+    for (clock_ms = 35U; clock_ms <= 40U; ++clock_ms)
+    {
+        for (uint32_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint) { reply(joint); }
+        arm_task_control_step(&input, arm_task_snapshot_feedback());
+        input.application_request_update = input.gripper_request_update = false;
+        assert(!g_arm_application.timed_reference && g_arm_application.completed);
+    }
+
+    /* 保持期再次顶偏 Roll3：同样保持开度坐标。 */
+    position_code[ARM_JOINT_ROLL3] = (uint16_t)(position_code[ARM_JOINT_ROLL3] + 90U);
+    for (clock_ms = 41U; clock_ms <= 43U; ++clock_ms)
+    {
+        for (uint32_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint) { reply(joint); }
+        arm_task_control_step(&input, arm_task_snapshot_feedback());
+    }
+    {
+        const float roll_hold = g_arm_task.joint_feedback[ARM_JOINT_ROLL3].angle_rad;
+        assert(fabsf(roll_hold - roll_after) > 0.001f);
+        assert(fabsf(g_arm_task.gripper.coordinate_target_rad - coordinate) < 0.0001f);
+        assert(fabsf(g_arm_task.control.applied_target_rad[ARM_JOINT_GRIP] -
+            (roll_hold + coordinate)) < 0.0001f);
+        assert(fabsf(g_arm_task.control.applied_target_rad[ARM_JOINT_ROLL3] - start[ARM_JOINT_ROLL3]) < 0.0001f);
+    }
+
+    /* 腕角刚变、上一帧夹爪目标尚未更新时，新轨迹首帧仍继承原开合坐标。 */
+    clock_ms = 44U;
+    position_code[ARM_JOINT_ROLL3] = (uint16_t)(position_code[ARM_JOINT_ROLL3] + 100U);
+    for (uint32_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint) { reply(joint); }
+    input.application_stop = false;
+    input.application_request_update = input.gripper_request_update = input.application_timed_reference = true;
+    input.application_request_id = 7U;
+    input.application_trajectory_time_ms = 0U;
+    input.target_update_mask = 0x7FU;
+    memcpy(input.joint_target_rad, start, sizeof(start));
+    input.gripper_request = (ArmGripperRequest_t){.id = 7U, .action = ARM_GRIPPER_ROLL,
+        .roll_update = true, .timed_roll = true, .roll_target_rad = start[ARM_JOINT_ROLL3]};
+    arm_task_control_step(&input, arm_task_snapshot_feedback());
+    assert(g_arm_application.accepted && g_arm_application.timed_reference);
+    assert(fabsf(g_arm_task.gripper.coordinate_target_rad - coordinate) < 0.0001f);
+    assert(fabsf(g_arm_applied_grip_coordinate_rad - coordinate) < 0.0001f);
+
+    /* 夹爪开度在两个定时点之间到达，H7 独立推进，腕速用完余量时暂停开合。 */
+    input.application_request_update = input.gripper_request_update = false;
+    input.host_load_id = 100U;
+    input.host_load_epoch = input.tcp_epoch;
+    input.host_opening = 0.65f;
+    for (clock_ms = 45U; clock_ms <= 54U; ++clock_ms)
+    {
+        for (uint32_t joint = 0U; joint < ARM_JOINT_COUNT; ++joint) { reply(joint); }
+        const uint32_t now = arm_task_snapshot_feedback();
+        if (clock_ms == 45U) { input.host_load_stamp = HAL_GetTick(); }
+        if (clock_ms >= 53U) { g_arm_task.joint_feedback[ARM_JOINT_ROLL3].velocity_rad_s = 0.5f; }
+        const float previous = g_arm_task.gripper.coordinate_target_rad;
+        arm_task_control_step(&input, now);
+        assert(g_arm_application.timed_reference && g_arm_application.request_id == 7U);
+        if (clock_ms < 53U) { assert(g_arm_task.gripper.coordinate_target_rad < previous); }
+        else { assert(g_arm_task.gripper.coordinate_target_rad == previous); }
+    }
 }
 
 /** @brief Per-axis normal motion cadence never throttles safety/zero; no catch-up bursts. */
@@ -1309,13 +1511,13 @@ static void test_fault_code_and_stop_latch(void)
     g_arm_application.session = command.application_session;
     g_arm_application.request_id = 9U;
     g_arm_application.fault_code = code;
-    arm_task_finish_cycle(&command);
+    arm_task_finish_cycle(&command, DWT_GetTimeMs());
     command.application_request_update = true;
     command.application_request_id = 10U;
     command.application_stop = true;
     bool recovery;
     (void)arm_task_update_application(&command, 4U, true, &recovery);
-    arm_task_finish_cycle(&command);
+    arm_task_finish_cycle(&command, DWT_GetTimeMs());
     ArmTask_ReadSnapshot(&snapshot);
     assert(snapshot.application_request_id == 10U && snapshot.application_fault_request_id == 9U &&
            snapshot.application_fault == code);
@@ -1353,9 +1555,10 @@ static void test_roll2_sweep_gravity_direction(void)
         assert(arm_task_send_motion(ARM_JOINT_ROLL2, false, torque[ARM_JOINT_ROLL2]) == FAULT_NONE);
         const uint8_t *frame = last_motion[ARM_JOINT_ROLL2];
         unsigned code = ((unsigned)(frame[6] & 15U) << 8) | frame[7];
-        float wire_nm = J4310_T_MIN + (float)code * (J4310_T_MAX - J4310_T_MIN) / 4095.0f;
+        const float torque_step = 25.0f / 4095.0f; /* Roll2 uses a signed 12.5 Nm mapping. */
+        float wire_nm = -12.5f + (float)code * torque_step;
         assert(wire_nm * poses[n].measured_nm > 0.0f);
-        assert(fabsf(wire_nm - torque[ARM_JOINT_ROLL2]) <= (J4310_T_MAX - J4310_T_MIN) / 4095.0f);
+        assert(fabsf(wire_nm - torque[ARM_JOINT_ROLL2]) <= torque_step);
     }
 }
 
@@ -1502,7 +1705,7 @@ static void test_hand_guiding(void)
 
     reset_fixture(0xFFU);
     activate();
-    kp = g_arm_task.control.mit_gain[joint].kp;
+    kp = g_arm_task.control.joint_pid[joint].kp;
     roll_start = g_arm_task.joint_feedback[ARM_JOINT_ROLL3].angle_rad;
     coordinate = g_arm_task.joint_feedback[ARM_JOINT_GRIP].angle_rad - roll_start;
     g_arm_task.gripper.view.homed = true;
@@ -1570,7 +1773,7 @@ static void test_hand_guiding(void)
             assert(!g_arm_hand_guiding.joint[joint].moving);
             assert(g_arm_hand_guiding.joint[joint].goal_rad == captured);
         }
-        assert(g_arm_task.control.mit_gain[joint].kp == kp);
+        assert(g_arm_task.control.joint_pid[joint].kp == kp);
         assert(g_arm_task.gripper.view.active);
         assert(fabsf(g_arm_task.control.joint_target_rad[ARM_JOINT_GRIP] -
                      g_arm_task.joint_feedback[ARM_JOINT_ROLL3].angle_rad - coordinate) < 0.00001f);
@@ -1954,7 +2157,7 @@ static void test_torque_observation_modes(void)
     };
     reset_fixture(0xFFU);
     activate();
-    const float gain = g_arm_task.control.mit_gain[ARM_JOINT_PITCH1].kp;
+    const float gain = g_arm_task.control.joint_pid[ARM_JOINT_PITCH1].kp;
     clock_ms = 3U;
     arm_task_control_step(&command, arm_task_snapshot_feedback());
     assert(g_arm_torque.mode == ARM_TORQUE_CLOSED_LOOP && g_arm_torque.valid == 0xFFU);
@@ -1969,7 +2172,7 @@ static void test_torque_observation_modes(void)
     assert((last_motion[ARM_JOINT_PITCH1][3] & 0x0FU) == 0U &&
            last_motion[ARM_JOINT_PITCH1][4] == 0U && last_motion[ARM_JOINT_PITCH1][5] == 0U &&
            (last_motion[ARM_JOINT_PITCH1][6] & 0xF0U) == 0U);
-    assert(g_arm_task.control.mit_gain[ARM_JOINT_PITCH1].kp == gain);
+    assert(g_arm_task.control.joint_pid[ARM_JOINT_PITCH1].kp == gain);
     /* Exercise all free selections through the application command and acknowledgement path. */
     for (unsigned int mask = 0U; mask < 16U; ++mask)
     {
@@ -2078,6 +2281,200 @@ static void test_rc_loss_hold(void)
     assert(!g_arm_input.enabled);
 }
 
+/** A frozen RC input and a USB timeout request the same hold but report distinct causes. */
+static void test_hold_fault_origin(void)
+{
+    for (unsigned mask = 1U; mask <= 3U; ++mask)
+    {
+        reset_fixture(0xFFU);
+        ArmTaskCommand_t cmd = {.enabled = true, .application_control = true,
+            .application_lease_valid = (mask & 1U) == 0U, .freeze_targets = (mask & 2U) != 0U};
+        bool recovery = false;
+        (void)arm_task_update_application(&cmd, 1U, true, &recovery);
+        FaultCode_t first = g_arm_application.fault_code;
+        assert(g_arm_application.stopping && !g_arm_application.accepted);
+        assert(FaultCode_Check(first) == ((mask & 1U) ? FAULT_CHECK_LEASE : FAULT_CHECK_PERMISSION));
+        assert(FaultCode_Condition(first) == ((mask & 1U) ? FAULT_CONDITION_TIMEOUT : FAULT_CONDITION_DENIED));
+        cmd.application_lease_valid = false;
+        cmd.freeze_targets = true;
+        (void)arm_task_update_application(&cmd, 2U, true, &recovery);
+        assert(g_arm_application.fault_code == first);
+    }
+}
+
+/** A golden packet from the Pi encoder traverses the production USB parser and H7 handoff. */
+static void test_host_load_mailbox(void)
+{
+    uint8_t wire[BOARD_LINK_FRAME_MAX];
+    uint8_t body[ARM_USB_EFFORT_BYTES] = {
+        0x78, 0x56, 0x34, 0x12, 0x02, 0, 0, 0, ARM_USB_CONTROL_HOST_LOAD, 0,
+        7, 0, 0, 0, 123, 0, 0, 0, 3, 0, 0, 0,
+        0x38, 0xff, 0x90, 0x01, 0x58, 0x02, 0x20, 0x03,
+        0xe8, 0x03, 0xb0, 0x04, 0x64, 0, 0xc4, 0x09,
+    };
+    ArmTaskCommand_t cmd = {.enabled=true};
+    reset_fixture(255U);
+    usb_control(ARM_USB_CONTROL_STOP,1U,10U,0U);
+    UsbTask_TakeArmCommand(&cmd,0U);
+    uint32_t lease = g_arm_usb.session.control_time_ms;
+    clock_ms = 123U;
+    g_arm_usb.tx_data.arm.tcp_epoch = 7U;
+    size_t length = BoardLinkProtocol_Encode(ARM_USB_MESSAGE_CONTROL,11,body,sizeof(body),wire,sizeof(wire));
+    assert(length > 0U);
+    UsbTask_OnRx(wire,(uint32_t)length);
+    usb_task_step();
+    UsbTask_TakeArmCommand(&cmd,123U);
+    assert(cmd.host_load_id==2U && cmd.host_load_epoch==7U && cmd.host_load_stamp==123U);
+    assert(cmd.host_load_nm[0]==-1.0f && cmd.host_load_nm[6]==0.5f && cmd.host_opening==0.25f);
+    assert(!cmd.application_request_update && !cmd.target_update_mask);
+    assert(g_arm_usb.session.control_time_ms == lease);
+    UsbTask_TakeArmCommand(&cmd,159U);
+    assert(cmd.host_load_id==0U);
+}
+
+/** Both wheel directions select once. A repeated edge cannot reset an active or faulted epoch. */
+static void test_tcp_switch(void)
+{
+    reset_fixture(255);
+    remote_ctrl.rc.s[REMOTE_SWITCH_SW1]=RC_SW_UP;
+    remote_ctrl.rc.s[REMOTE_SWITCH_SW2]=RC_SW_UP;
+    input_edges=RC_SWITCH_EDGE_TO_UP;
+    input_cycle();
+    input_edges=0;
+    remote_ctrl.rc.s[REMOTE_SWITCH_SW2]=RC_SW_MID;
+    for (unsigned attempt=0;attempt<2;++attempt) {
+        ++clock_ms;
+        input_iw_edges=attempt ? RC_IW_EDGE_ENTER_DOWN : RC_IW_EDGE_ENTER_UP;
+        input_cycle();
+        uint32_t epoch=g_arm_input.tcp_epoch;
+        assert(epoch && g_arm_input.enabled);
+        ++clock_ms;
+        input_iw_edges=RC_IW_EDGE_LEAVE_DOWN;
+        input_cycle();
+        assert(g_arm_input.tcp_epoch==epoch);
+        remote_ctrl.rc.s[REMOTE_SWITCH_SW1]=RC_SW_MID;
+        input_iw_edges=0;
+        input_cycle();
+        assert(!g_arm_input.tcp_epoch);
+        remote_ctrl.rc.s[REMOTE_SWITCH_SW1]=RC_SW_UP;
+    }
+}
+
+/** The actual motor dispatch must retain PD, record the applied load, and drop a stale sample. */
+static void test_host_load_owner(uint32_t offset_ms)
+{
+    reset_fixture(255U);
+    for (unsigned i = 0; i < 8U; ++i) { position_code[i] = 32768U; }
+    activate();
+    g_arm_task.control.motion_limit[ARM_JOINT_YAW] = initial_arm.control.motion_limit[ARM_JOINT_YAW];
+    g_arm_task.gripper.view.homed = true;
+    g_arm_task.gripper.view.closed_coordinate_rad = 0.0f;
+    hal_offset_ms = offset_ms;
+    ArmTaskCommand_t input = {.enabled=true,.application_control=true,.application_session=42U,
+        .application_lease_valid=true,.gripper_lease_valid=true,.tcp_epoch=24U,
+        .host_load_id=100U,.host_load_epoch=24U,.host_opening=-1.0f};
+    input.host_load_nm[0] = 1.0f;
+    for (clock_ms=3U; clock_ms<54U; ++clock_ms)
+    {
+        for (unsigned i=0; i<8; ++i) { reply(i); }
+        if (clock_ms==3U) { input.host_load_stamp=HAL_GetTick(); }
+        uint32_t now = arm_task_snapshot_feedback();
+        if (clock_ms==14U) { g_arm_task.joint_feedback[0].velocity_rad_s = 2.0f; }
+        arm_task_control_step(&input,now);
+        ArmTaskSnapshot_t snapshot;
+        ArmTask_ReadSnapshot(&snapshot);
+        if (clock_ms==13U)
+        {
+            assert(snapshot.host_load_receipt==100U && (snapshot.host_load_valid & 1U));
+            assert(fabsf(snapshot.host_load_applied[0]-1.0f) < 0.04f);
+            unsigned kp = ((unsigned)(last_motion[0][3]&15U)<<8U)|last_motion[0][4];
+            assert(kp != 0U);
+        }
+        if (clock_ms==14U)
+        {
+            assert((snapshot.host_load_limited & 1U) && host.extra_joint_nm[0]==0.0f);
+        }
+        if (clock_ms==39U) { assert(snapshot.host_load_receipt==0U && host.phase==HOST_WAIT); }
+    }
+    input.tcp_epoch=25U;
+    arm_task_control_step(&input,arm_task_snapshot_feedback());
+    assert(host.phase==HOST_WAIT && host.id==0U);
+}
+
+/** @brief Position-only grant uses H7 integral during a trajectory and clears it on revocation. */
+static void test_host_position_pid(void)
+{
+    reset_fixture(0xFFU);
+    for (unsigned i = 0U; i < ARM_JOINT_COUNT; ++i) { position_code[i] = 32768U; }
+    activate();
+    g_arm_task.gripper.view.homed = true;
+    ArmTaskCommand_t input = {.enabled = true, .application_control = true, .application_session = 42U,
+        .application_lease_valid = true, .gripper_lease_valid = true, .tcp_epoch = 24U,
+        .host_load_id = 20U, .host_load_epoch = 24U, .host_opening = -1.0f,
+        .host_load_revision = ARM_USB_HOST_LOAD_POSITION_PID, .application_request_update = true,
+        .application_request_id = 1U, .application_stop = true};
+    input.host_load_nm[0] = 9.0f; /* Revision 2 never imports Pi torque. */
+    clock_ms = 3U;
+    arm_task_control_step(&input, arm_task_snapshot_feedback());
+    assert(g_arm_application.completed);
+    input.application_stop = false;
+    for (clock_ms = 4U; clock_ms <= 45U; ++clock_ms)
+    {
+        for (unsigned j = 0U; j < ARM_JOINT_COUNT; ++j) { reply(j); }
+        input.host_load_stamp = HAL_GetTick();
+        input.application_request_update = (clock_ms - 4U) % 10U == 0U;
+        input.gripper_request_update = input.application_request_update;
+        if (input.application_request_update)
+        {
+            const uint32_t t = clock_ms - 4U;
+            input.application_request_id = 2U + t / 10U;
+            input.application_trajectory_time_ms = t;
+            input.application_timed_reference = true;
+            input.target_update_mask = 0x7FU;
+            if (t == 0U)
+            { memcpy(input.joint_target_rad, g_arm_task.control.applied_target_rad, sizeof(input.joint_target_rad)); }
+            else { input.joint_target_rad[ARM_JOINT_YAW] += .005f; }
+            input.gripper_request = (ArmGripperRequest_t){.id = input.application_request_id,
+                .action = ARM_GRIPPER_ROLL, .timed_roll = true, .roll_update = true,
+                .roll_target_rad = input.joint_target_rad[ARM_JOINT_ROLL3]};
+        }
+        arm_task_control_step(&input, arm_task_snapshot_feedback());
+        assert(g_arm_application.timed_reference);
+    }
+    assert(g_arm_task.control.applied_target_rad[ARM_JOINT_YAW] > g_arm_task.joint_feedback[ARM_JOINT_YAW].angle_rad + .015f);
+    assert(host.position_pid && host.sent_joint_nm[ARM_JOINT_YAW] > .005f && host.sent_joint_nm[ARM_JOINT_YAW] < .08f);
+    input.application_request_update = input.gripper_request_update = false;
+
+    /* Measured torque in either direction consumes the rated budget. */
+    PidController_t *yaw = &g_arm_task.control.joint_pid[ARM_JOINT_YAW];
+    const float feedback_nm[] = {4.5f, -8.0f, 9.0f, -10.0f, 7.0f};
+    const float integral_limit_nm[] = {4.5f, 1.0f, 0.0f, 0.0f, 2.0f};
+    yaw->kp = 0.0f;
+    yaw->ki = 500000.0f;
+    for (unsigned sample = 0U; sample < sizeof(feedback_nm) / sizeof(feedback_nm[0]); ++sample)
+    {
+        clock_ms = 46U + sample;
+        for (unsigned j = 0U; j < ARM_JOINT_COUNT; ++j) { reply(j); }
+        input.host_load_stamp = HAL_GetTick();
+        uint32_t now = arm_task_snapshot_feedback();
+        g_arm_task.motor_feedback[ARM_JOINT_YAW].torque_nm = feedback_nm[sample];
+        g_arm_task.motor_feedback[ARM_JOINT_ROLL3].torque_nm = 0.0f;
+        g_arm_task.motor_feedback[ARM_JOINT_GRIP].torque_nm = sample == 0U ? 1.1f : -1.6f;
+        arm_task_control_step(&input, now);
+        assert(yaw->i_output == integral_limit_nm[sample]);
+        /* The jaw motor can be the limiting motor for wrist rotation. */
+        const float wrist_limit = g_arm_task.control.joint_pid[ARM_JOINT_ROLL3].improvement.integral_limit;
+        assert(fabsf(wrist_limit - (sample == 0U ? 0.5f : 0.0f)) < .0001f);
+        assert(yaw->improvement.integral_limit == integral_limit_nm[sample]);
+        assert(fabsf(host.sent_joint_nm[ARM_JOINT_YAW] - 2.0f * integral_limit_nm[sample]) < .04f);
+    }
+
+    input.enabled = false;
+    ++clock_ms;
+    arm_task_control_step(&input, arm_task_snapshot_feedback());
+    assert(!host.position_pid && !g_arm_position_pid.seeded_mask && yaw->i_output == 0.0f);
+}
+
 int main(int argc, char **argv)
 {
     initial_arm=g_arm_task;
@@ -2089,19 +2486,28 @@ int main(int argc, char **argv)
     if (ARM_INPUT_SOURCE == ARM_INPUT_SOURCE_DEBUG_LINK) {
         test_independent_axes(); test_debug_configuration(); test_zero_requests();
     }
+    test_host_load_mailbox();
+    test_host_position_pid();
+    test_tcp_switch();
+    test_host_load_owner(0U);
+    test_host_load_owner(5000U);
+    test_host_load_owner(UINT32_MAX-10U); /* HAL wraps during active control. */
     test_usb_home_parameters();
     test_gripper_failure_does_not_disable_pair();
     test_usb_independent_motors();
     test_single_axis_replaces_previous_motion();
     test_motion_limit_switch();
     test_enable_holds_initial_position();
+    test_hold_fault_origin();
     test_stop_keeps_braked_target(false);
     test_stop_keeps_braked_target(true);
     test_timed_stop_holds_all_axes();
+    test_gripper_follows_measured_roll();
     test_stream_motor_owner_progress();
     test_motion_cadence();
     test_tick_wrap(); test_input_source_and_contract();
     test_transmission_and_continuous_roll();
+    test_dm_joint_mapping();
     test_rs05_pair_recovery();
     test_usb_application_control();
     test_roll2_sweep_gravity_direction();

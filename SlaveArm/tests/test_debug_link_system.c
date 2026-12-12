@@ -257,8 +257,8 @@ static void test_receive(void)
             assert(update.kp_update_mask == (parameter == 1U ? bit : 0U));
             assert(update.kd_update_mask == (parameter == 2U ? bit : 0U));
             if (parameter == 0U) { assert(update.joint_target_rad[joint] == -1.25f); }
-            if (parameter == 1U) { assert(update.mit_gain[joint].kp == -1.25f); }
-            if (parameter == 2U) { assert(update.mit_gain[joint].kd == -1.25f); }
+            if (parameter == 1U) { assert(update.kp[joint] == -1.25f); }
+            if (parameter == 2U) { assert(update.kd[joint] == -1.25f); }
         }
         (void)snprintf(line, sizeof(line), "{\"type\":\"set\",\"name\":\"arm.%s.set_zero\",\"value\":1}\n", joints[joint]);
         inject_bytes(line, strlen(line)); inject_bytes(line, strlen(line)); DebugLinkSystem_Step();

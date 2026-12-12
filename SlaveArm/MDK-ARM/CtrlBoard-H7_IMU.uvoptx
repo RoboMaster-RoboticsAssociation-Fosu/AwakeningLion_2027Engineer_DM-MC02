@@ -1023,8 +1023,8 @@
       <tvExp>0</tvExp>
       <tvExpOptDlg>0</tvExpOptDlg>
       <bDave2>0</bDave2>
-      <PathWithFileName>..\User\APP\arm_usb_system.c</PathWithFileName>
-      <FilenameWithoutPath>arm_usb_system.c</FilenameWithoutPath>
+      <PathWithFileName>..\User\APP\usb_task.c</PathWithFileName>
+      <FilenameWithoutPath>usb_task.c</FilenameWithoutPath>
       <RteFlg>0</RteFlg>
       <bShared>0</bShared>
     </File>

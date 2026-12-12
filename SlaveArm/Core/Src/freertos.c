@@ -29,6 +29,7 @@
 #include "arm_task.h"
 #include "input_task.h"
 #include "service_task.h"
+#include "usb_task.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -50,6 +51,13 @@
 /* USER CODE BEGIN Variables */
 /* ArmTask 的 1024-word 栈由 CubeMX 配置，包含夹爪调用链与浮点任务切换余量。 */
 /* USER CODE END Variables */
+/* Definitions for usbTask */
+osThreadId_t usbTaskHandle;
+const osThreadAttr_t usbTask_attributes = {
+  .name = "usbTask",
+  .stack_size = 512 * 4,
+  .priority = (osPriority_t) osPriorityAboveNormal,
+};
 /* Definitions for serviceTask */
 osThreadId_t serviceTaskHandle;
 const osThreadAttr_t serviceTask_attributes = {
@@ -76,6 +84,7 @@ const osThreadAttr_t armTask_attributes = {
 /* USER CODE BEGIN FunctionPrototypes */
 /* USER CODE END FunctionPrototypes */
 
+void StartUsbTask(void *argument);
 void StartServiceTask(void *argument);
 void StartInputTask(void *argument);
 void StartArmTask(void *argument);
@@ -110,6 +119,9 @@ void MX_FREERTOS_Init(void) {
   /* USER CODE END RTOS_QUEUES */
 
   /* Create the thread(s) */
+  /* creation of usbTask */
+  usbTaskHandle = osThreadNew(StartUsbTask, NULL, &usbTask_attributes);
+
   /* creation of serviceTask */
   serviceTaskHandle = osThreadNew(StartServiceTask, NULL, &serviceTask_attributes);
 
@@ -128,6 +140,24 @@ void MX_FREERTOS_Init(void) {
 
 }
 
+/* USER CODE BEGIN Header_StartUsbTask */
+/**
+  * @brief  Function implementing the usbTask thread.
+  * @param  argument: Not used
+  * @retval None
+  */
+/* USER CODE END Header_StartUsbTask */
+void StartUsbTask(void *argument)
+{
+  /* init code for USB_DEVICE */
+  MX_USB_DEVICE_Init();
+  /* USER CODE BEGIN StartUsbTask */
+  (void)argument;
+  UsbTask_Run();
+  osThreadExit();
+  /* USER CODE END StartUsbTask */
+}
+
 /* USER CODE BEGIN Header_StartServiceTask */
 /**
   * @brief  Function implementing the serviceTask thread.
@@ -137,8 +167,6 @@ void MX_FREERTOS_Init(void) {
 /* USER CODE END Header_StartServiceTask */
 void StartServiceTask(void *argument)
 {
-  /* init code for USB_DEVICE */
-  MX_USB_DEVICE_Init();
   /* USER CODE BEGIN StartServiceTask */
   (void)argument;
   ServiceTask_Run();

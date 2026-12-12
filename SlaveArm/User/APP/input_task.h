@@ -21,6 +21,7 @@
 /** @brief 上电锁定；从臂直接接收 DBUS。 */
 typedef struct
 {
+    uint32_t tcp_epoch; /* One selection token per physical admission. */
     bool locked;
     bool handover_hold; /* 已使能的臂在换源后维持承重，等待真实的拨杆操作。 */
     RC_EdgeCursor_t remote_edge_cursor;

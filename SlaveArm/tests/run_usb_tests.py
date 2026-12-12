@@ -18,7 +18,7 @@ def main():
     root = board.parent
     output = board / 'build/arm_usb/tests'
     output.mkdir(parents=True, exist_ok=True)
-    for relative, name in [('User/APP/arm_usb_system.c', 'arm_usb_system_production.inc'),
+    for relative, name in [('User/APP/usb_task.c', 'usb_task_production.inc'),
                            ('User/Bsp/bsp_usb.c', 'bsp_usb_production.inc')]:
         source = (board / relative).read_text(encoding='utf-8')
         source = re.sub(r'^#include[^\n]*\n', '', source, flags=re.MULTILINE)
