@@ -1,5 +1,6 @@
 {
     "folders": [
+        { "path": "Test" },
         { "path": "SlaveArm" },
         { "path": "Chassis" },
         { "path": "MasterArm" },

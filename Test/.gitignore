@@ -1,0 +1,5 @@
+/MDK-ARM/ProximitySwitch/
+/MDK-ARM/*.uvguix.*
+/MDK-ARM/DebugConfig/
+/MDK-ARM/RTE/
+/MDK-ARM/*.lst

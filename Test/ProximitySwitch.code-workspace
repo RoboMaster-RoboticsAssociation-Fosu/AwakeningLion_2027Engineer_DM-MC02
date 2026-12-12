@@ -1,0 +1,8 @@
+{
+    "folders": [
+        { "path": "." }
+    ],
+    "settings": {
+        "EIDE.Option.EnableClangdConfigGenerator": false
+    }
+}
