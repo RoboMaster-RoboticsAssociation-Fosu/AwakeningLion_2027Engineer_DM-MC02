@@ -106,7 +106,8 @@ Rectangle {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             text: (root.busy && motion.phase === "waiting" ? motion.message :
-                   (experiment.message || "固定夹爪中间开度后，准备自动采样会带动机械臂。"))
+                   (experiment.message || "确认工作区后，准备自动采样会带动机械臂。"))
+                + (experiment.warning ? "  提示：" + experiment.warning : "")
                 + (experiment.poses && experiment.phase !== "positioning"
                    ? "  姿态 " + (experiment.done || 0) + " / " + experiment.poses : "")
         }

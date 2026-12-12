@@ -2,10 +2,11 @@
   "plugin_api": 3,
   "id": "user.arm.focus_gravity_sampling",
   "name": "重补薄弱区采样",
-  "version": "1.0.5",
+  "version": "1.0.7",
   "description": "空夹 Pitch1、Roll1 与 Roll2 分工况双向停稳采样和重补残差",
   "code_file": "gravity_client.py",
   "resource_files": [
+        "h7_history.py",
     "GravityArm.qml",
     "GravityIdentification.qml",
     "gravity_sampling.py",
@@ -14,6 +15,7 @@
     "ros_adapter/show_wslg.ps1",
     "ros_adapter/run_owned_ros.py",
     "ros_adapter/h7_bringup.launch.py",
+    "ros_adapter/h7_control_common.py",
     "ros_adapter/h7_control.py",
     "ros_adapter/h7_feedback_health.py",
     "ros_adapter/h7_observer.py"

@@ -18,7 +18,6 @@ else:
 
 WORKSPACE = '/home/xuyan/workspace/vr_right_arm_ws'
 MODEL = 'install/right_arm/arm_v2_cat_description/share/arm_v2_cat_description/urdf/right_arm.urdf.xacro'
-STEP_RAD = .02
 START_ERROR_RAD = .012
 OPENING_ERROR = .015
 # Operator-selected setup pose in model joint order: Yaw, Pitch1, Roll1,
@@ -67,8 +66,6 @@ def feedback_values(feedback, *, home=False):
         raise ValueError('采样反馈存在非有限值')
     if not 0. <= q[7] <= 1.:
         raise ValueError('夹爪实测开度超出已标定的 0～1 范围')
-    if not home and not .1 <= q[7] <= .9:
-        raise ValueError('自动采样须固定在 0.1～0.9 的中间开度')
     return q[:7], dq[:7], q[7]
 
 
@@ -174,8 +171,6 @@ def _check_routes(anchor, opening, routes, mode="sampling"):
     # This experiment permits single-axis trips that return to its prescribed endpoint.
     if mode not in ('home', 'sampling') or not 0 <= opening <= 1:
         raise ValueError('无效的运动类型或夹爪开度')
-    if mode == 'sampling' and not .1 <= opening <= .9:
-        raise ValueError('自动采样需要夹爪处于中间开度')
     if len(anchor) != 7 or not all(math.isfinite(x) for x in anchor) or not 1 <= len(routes) <= 40:
         raise ValueError('无效的准备姿态或路线数量')
     goal = list(anchor)
@@ -251,16 +246,16 @@ def home_plan(anchor, opening):
 class SamplingRun:
     """Wait for execution completion and collect fresh, stationary H7 feedback."""
 
-    def __init__(self, anchor, opening, session, program, home=False, ros=False, *,
+    def __init__(self, anchor, opening, session, program, home=False, *,
                  model_xml=None, setup=False):
         self.anchor = list(anchor)
         self.opening = opening
+        self.warning = ""
         self.session = session
         self.program = program
         self.home = home
         self.setup = setup
         self.model_xml = model_xml
-        self.ros = ros
         self.awaiting_ros = False
         self.steps = deque()
         self.active = None
@@ -273,7 +268,7 @@ class SamplingRun:
         self._make_steps()
 
     def _make_steps(self):
-        if self.ros and self.home:
+        if self.home:
             self.steps.append((self.anchor, [0.0] * 7, None, 0, None))
             return
         if self.setup:
@@ -282,6 +277,7 @@ class SamplingRun:
         prev = self.anchor
         for i, (_, role, path) in enumerate(self.program, 1):
             if i <= self.completed:
+                if path: prev = path[-1][0]
                 continue
             if not self.home:
                 self.pairs.append({'id': f'pose-{i}', 'role': role})
@@ -290,24 +286,13 @@ class SamplingRun:
                 if len(axes) != 1:
                     raise ValueError('采样路线必须逐轴连续')
                 axis = axes[0]
-                if self.ros:
-                    self.steps.append((prev, end, axis, i, sample))
-                    prev = end
-                    continue
-                delta = end[axis] - prev[axis]
-                n = math.ceil(abs(delta) / STEP_RAD)
-                origin = prev[:]
-                for k in range(1, n + 1):
-                    point = prev[:]
-                    point[axis] = end[axis] if k == n else prev[axis] + delta * k / n
-                    self.steps.append((origin, point, axis, i, sample if k == n else None))
-                    origin = point
+                self.steps.append((prev, end, axis, i, sample))
                 prev = end
 
     def begin(self, request, now):
         self.awaiting_ros = False
         self.request_id = request('stop', {})
-        self.deadline = now + (5.0 if self.ros else 3.0)
+        self.deadline = now + 5.0
         self.active = (self.anchor, self.anchor, None, 0, None)
 
     def suspend(self):
@@ -330,27 +315,21 @@ class SamplingRun:
             return True
         self.active = self.steps.popleft()
         start, target, axis, pose, direction = self.active
-        if self.ros:
-            if self.home:
-                payload = {'named_state': 'initial'}
-            elif axis is None:
-                payload = {'joint_rad': target}
-            else:
-                if 1 <= pose <= len(PITCH_LEVELS):
-                    if axis == 1 and abs(measured[3] - PITCH1_ELBOW_RAD) > PITCH_SWITCH_TOLERANCE_RAD:
-                        raise ValueError('Pitch2 实测角尚未到达展开位置，停止 Pitch1 扫角')
-                    if axis == 3 and abs(measured[1] - self.anchor[1]) > PITCH_SWITCH_TOLERANCE_RAD:
-                        raise ValueError('Pitch1 实测角尚未回到准备位置，停止 Pitch2 动作')
-                self.active = (list(measured), target, axis, pose, direction)
-                payload = {'joint': axis, 'value': target[axis]}
-            self.request_id = request('ros_move', payload)
-            self.awaiting_ros = True
-            self.deadline = now + (125.0 if axis is None else 20.0)
+        if self.home:
+            payload = {'named_state': 'initial'}
+        elif axis is None:
+            payload = {'joint_rad': target}
         else:
-            self.request_id = request('sample_waypoint', {'joint': axis, 'value': target[axis],
-                                                          'start': start, 'opening': self.opening,
-                                                          'mode': 'home' if self.home else 'sampling'})
-            self.deadline = now + 3.0
+            if 1 <= pose <= len(PITCH_LEVELS):
+                if axis == 1 and abs(measured[3] - PITCH1_ELBOW_RAD) > PITCH_SWITCH_TOLERANCE_RAD:
+                    self.warning = 'Pitch2 实测角偏离展开位置，ROS 将复核本段'
+                if axis == 3 and abs(measured[1] - self.anchor[1]) > PITCH_SWITCH_TOLERANCE_RAD:
+                    self.warning = 'Pitch1 实测角偏离准备位置，ROS 将复核本段'
+            self.active = (list(measured), target, axis, pose, direction)
+            payload = {'joint': axis, 'value': target[axis]}
+        self.request_id = request('ros_move', payload)
+        self.awaiting_ros = True
+        self.deadline = now + (125.0 if axis is None else 20.0)
         return False
 
     def _append_stationary_sample(self, frame, stamp):
@@ -359,6 +338,12 @@ class SamplingRun:
             self.window.clear()
         keys = ('session', 'sample_time_s', 'sample_fresh', 'joints_still', 'position', 'velocity_rad_s',
                 'feedback_torque_nm', 'flags', 'motion_feedback_mask', 'valid_mask')
+        # Fit only a stationary plateau. A changing grip or moving joint restarts
+        # this window while earlier poses and the current motion receipt survive.
+        if any(any(abs(a-b) > (.02 if i==7 else .015)
+                   for i,(a,b) in enumerate(zip(old['position'],frame['position']))) for old in self.window):
+            self.window.clear()
+            self.warning = '停稳窗内实测角或开度仍在变化，继续等待本方向'
         self.window.append({key: frame[key] for key in keys})
         return len(self.window) >= 10 and stamp - self.window[0]['sample_time_s'] >= .45
 
@@ -373,11 +358,9 @@ class SamplingRun:
             raise ValueError(motion.get('message') or 'ROS 轨迹失败')
         q, _, opening = feedback_values(feedback, home=self.home)
         if abs(opening - self.opening) > OPENING_ERROR:
-            raise ValueError('采样中夹爪开度变化')
+            self.warning = f'实测开度 {opening:.3f}，准备时 {self.opening:.3f}；已记录实测值'
         start, end, axis, pose, direction = self.active
         # ROS validates the actual pose to each timed reference in its collision scene.
-        if not self.ros and any(x < min(a, b) - .018 or x > max(a, b) + .018 for x, a, b in zip(q, start, end)):
-            raise ValueError('机械臂偏离碰撞检查过的单轴路径')
         stamp = feedback.get('sample_time_s')
         if type(stamp) not in (int, float) or not math.isfinite(stamp):
             raise ValueError('采样时钟无效')
@@ -409,25 +392,21 @@ class SamplingRun:
                     raise ValueError(f"H7 拒绝或中断采样指令（0x{fault['code']:08X}）")
             accepted = feedback.get('flags', 0) & 96 == 96
         still = feedback.get('joints_still') is True
-        if self.ros:
-            # The bridge admits the next goal. CoRig requires stillness when
-            # consuming data or establishing the measured preparation pose.
-            valid = accepted and (still or (direction is None and not self.setup and not self.home))
-        else:
-            valid = accepted and still and max(abs(actual - target) for actual, target in zip(q, end)) <= .009
+        # The bridge admits the next goal. CoRig requires stillness when
+        # consuming data or establishing the measured preparation pose.
+        valid = accepted and (still or (direction is None and not self.setup and not self.home))
         if not valid:
             self.window.clear()
             return False
         if direction is None:
             return self._advance(request, now, q)
-        if self.ros:
-            dispatched = motion.get('start_joint_rad')
-            if isinstance(dispatched, list) and len(dispatched) == 7:
-                start = dispatched
-            sign = 1 if direction == 'positive' else -1
-            if sign * (q[axis] - start[axis]) <= SAMPLE_DIRECTION_MIN_RAD:
-                side = '正向' if sign > 0 else '反向'
-                raise ValueError(f'姿态 {pose} 的{side}行程太小或方向不符，无法成对采样')
+        dispatched = motion.get('start_joint_rad')
+        if isinstance(dispatched, list) and len(dispatched) == 7:
+            start = dispatched
+        sign = 1 if direction == 'positive' else -1
+        if sign * (q[axis] - start[axis]) <= SAMPLE_DIRECTION_MIN_RAD:
+            side = '正向' if sign > 0 else '反向'
+            raise ValueError(f'姿态 {pose} 的{side}行程太小或方向不符，无法成对采样')
         if self._append_stationary_sample(frame=feedback, stamp=stamp):
             pair = self.pairs[pose-1]
             if direction == 'negative':

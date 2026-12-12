@@ -2,10 +2,11 @@
   "plugin_api": 3,
   "id": "user.arm.gravity_tuning",
   "name": "单臂重补调试",
-  "version": "2.2.22",
+  "version": "2.2.25",
   "description": "CoRig 采集 H7 关节反馈，标零、夹爪和 ROS 实机规划",
   "code_file": "gravity_client.py",
   "resource_files": [
+        "h7_history.py",
     "GravityArm.qml",
     "GravityIdentification.qml",
     "gravity_identification.py",
@@ -13,6 +14,7 @@
     "ros_adapter/start_h7_control.sh",
     "ros_adapter/run_owned_ros.py",
     "ros_adapter/h7_bringup.launch.py",
+    "ros_adapter/h7_control_common.py",
     "ros_adapter/h7_control.py",
     "ros_adapter/h7_feedback_health.py",
     "ros_adapter/h7_observer.py"

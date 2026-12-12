@@ -107,6 +107,7 @@ Rectangle {
             wrapMode: Text.Wrap
             text: (root.busy && motion.phase === "waiting" ? motion.message :
                    (experiment.message || "采集 Pitch1、Pitch2 正向大角度及 Pitch3 双向大角度的停稳力矩。"))
+                + (experiment.warning ? "  提示：" + experiment.warning : "")
                 + (experiment.poses && experiment.phase !== "positioning"
                    ? "  姿态 " + (experiment.done || 0) + " / " + experiment.poses : "")
         }

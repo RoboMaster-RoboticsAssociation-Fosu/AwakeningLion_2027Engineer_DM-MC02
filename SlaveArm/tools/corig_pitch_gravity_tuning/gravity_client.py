@@ -18,6 +18,11 @@ import threading
 import time
 from collections import deque
 
+try:
+    from .h7_history import append_sample  # Standalone embedded plugin.
+except ImportError:
+    from h7_history import append_sample  # Source checkout, shared tools directory.
+
 _socket = None
 _connecting = False
 _connected_via_ros = False
@@ -148,12 +153,10 @@ def _poll(state):
                 feedback = packet.get('feedback')
                 if not isinstance(feedback, dict):
                     raise ValueError('历史样本格式无效')
-                if len(_samples) >= 1024:
-                    raise ValueError('历史样本发布阻塞，记录流中断')
                 if (state.get('transport') or {}).get('feedback_in_samples') and (
                         state['transport'].get('usb_feedback_live') and feedback.get('sample_fresh')):
                     state['feedback'] = feedback
-                _samples.append(feedback)
+                append_sample(_samples, feedback)
         if now - _last_feedback > 1.0:
             raise OSError('本机 ROS 适配器状态超时' if _connected_via_ros else '泰山派 TCP 状态超时')
     except (OSError, ValueError, TypeError, UnicodeError) as error:
@@ -172,7 +175,7 @@ def _sample_output(feedback):
         raise ValueError('历史样本缺少有效采样时间')
     now = time.monotonic()
     reconnect = _interrupted or (_last_identity is not None and identity[0] != _last_identity[0])
-    gap = reconnect or (_last_device_time is not None and stamp - _last_device_time > .06)
+    gap = feedback.get('history_gap', False) or reconnect or (_last_device_time is not None and stamp - _last_device_time > .06)
     if _last_device_time is None:
         _plot_offset = _engine_time - stamp
     elif reconnect and stamp + _plot_offset <= _last_plot_time:
@@ -593,9 +596,9 @@ def _sample_experiment(feedback):
     try:
         done = current.observe(feedback, _sampling_request, time.monotonic(), _current.get('transport'))
     except (ValueError, TypeError, KeyError) as error:
-        _abort_sampling(str(error))
+        _abort_sampling(str(error), recoverable=feedback.get('session') == current.session)
         return
-    _current['sampling']['done'] = current.completed
+    _current['sampling'].update(done=current.completed, warning=current.warning)
     if current.active is not None:
         _, _, _, pose, direction = current.active
         _current['sampling'].update(pose=pose, direction=direction)
@@ -681,7 +684,7 @@ def _prepare_experiment(anchor, opening, session, generation):
     try:
         anchor = planning_angles(anchor)
         program, rank, model_xml = _compute_sampling('prepare', [anchor, opening], 90)
-        experiment = SamplingRun(anchor, opening, session, program, ros=True, model_xml=model_xml)
+        experiment = SamplingRun(anchor, opening, session, program, model_xml=model_xml)
         coverage = []
         for axis, limit in PITCH_SWEEPS:
             direction = '正向' if limit > 0 else '反向'
@@ -696,9 +699,11 @@ def _prepare_experiment(anchor, opening, session, generation):
             if generation != _experiment_generation:
                 return
             q, current_opening, current_session = _preflight()
-            if (current_session != session or abs(current_opening-opening) > OPENING_ERROR or
-                    max(abs(a-b) for a,b in zip(q,anchor)) > START_ERROR_RAD):
-                raise ValueError('准备期间姿态、夹爪开度或 USB 会话发生变化')
+            if current_session != session:
+                raise ValueError('准备期间 H7 USB 会话发生变化')
+            if abs(current_opening-opening) > OPENING_ERROR or max(abs(a-b) for a,b in zip(q,anchor)) > START_ERROR_RAD:
+                experiment.warning = '准备期间实测角或开度变化，ROS 将从当前状态规划下一段'
+                message += '。' + experiment.warning
             _experiment = experiment
             _current['sampling'] = {'phase':'ready', 'message': message,
                                     'poses': len(program), 'rank': rank, 'done':0}
@@ -720,7 +725,7 @@ def _request_experiment(inputs, state, home):
             raise ValueError('请先停止当前机械臂动作')
         try:
             anchor, opening, session = _preflight(home=home)
-            experiment = SamplingRun(anchor, opening, session, [], home=home, ros=True, setup=not home)
+            experiment = SamplingRun(anchor, opening, session, [], home=home, setup=not home)
             experiment.begin(_sampling_request, time.monotonic())
         except (ValueError, KeyError, TypeError) as error:
             _cancel_sampling(str(error))
@@ -756,9 +761,10 @@ def action_start_sampling(inputs, state):
                     'outputs': {'status': copy.deepcopy(_current)}}
         try:
             q, opening, session = _preflight()
-            if (session != _experiment.session or abs(opening - _experiment.opening) > OPENING_ERROR or
-                    max(abs(a-b) for a,b in zip(q,_experiment.anchor)) > START_ERROR_RAD):
-                raise ValueError('起始姿态、夹爪开度或 USB 会话已变化，请重新准备')
+            if session != _experiment.session:
+                raise ValueError('起始 USB 会话已变化，请重新准备')
+            if abs(opening - _experiment.opening) > OPENING_ERROR or max(abs(a-b) for a,b in zip(q,_experiment.anchor)) > START_ERROR_RAD:
+                _experiment.warning = '实测起点偏离准备值，ROS 将从当前状态规划下一段'
             _experiment.begin(_sampling_request, time.monotonic())
             _current.update(fit_report=None, fit_error=None)
             _current['sampling'].update(phase='running', message='执行双向停稳采样')
@@ -779,8 +785,10 @@ def action_resume_sampling(inputs, state):
         if _experiment is None or _current.get('sampling', {}).get('phase') != 'suspended':
             raise ValueError('没有暂停的采样任务')
         _, opening, session = _preflight()
-        if session != _experiment.session or abs(opening - _experiment.opening) > OPENING_ERROR:
-            raise ValueError('H7 USB 会话或夹爪开度已变化，请重新准备采样')
+        if session != _experiment.session:
+            raise ValueError('H7 USB 会话已变化，请重新准备采样')
+        if abs(opening - _experiment.opening) > OPENING_ERROR:
+            _experiment.warning = '续采时开度变化，按当前实测开度规划'
         _experiment.begin(_sampling_request, time.monotonic())
         _current['sampling'].update(phase='running', message='正在重新规划并继续采样')
         state.update(copy.deepcopy(_current))

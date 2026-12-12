@@ -2,10 +2,11 @@
   "plugin_api": 3,
   "id": "user.arm.roll_gravity_tuning",
   "name": "Roll 轴重补调试",
-  "version": "2.2.22",
+  "version": "2.2.25",
   "description": "通过 ROS 规划 Roll1、Roll2、Roll3 的双向停稳采样并拟合重补参数",
   "code_file": "gravity_client.py",
   "resource_files": [
+        "h7_history.py",
     "GravityArm.qml",
     "GravityIdentification.qml",
     "gravity_identification.py",
@@ -13,6 +14,7 @@
     "ros_adapter/start_h7_control.sh",
     "ros_adapter/run_owned_ros.py",
     "ros_adapter/h7_bringup.launch.py",
+    "ros_adapter/h7_control_common.py",
     "ros_adapter/h7_control.py",
     "ros_adapter/h7_feedback_health.py",
     "ros_adapter/h7_observer.py"

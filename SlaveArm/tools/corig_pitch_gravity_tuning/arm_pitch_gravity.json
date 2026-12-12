@@ -2,10 +2,11 @@
   "plugin_api": 3,
   "id": "user.arm.pitch_gravity_tuning",
   "name": "Pitch 轴重补调试",
-  "version": "1.0.2",
+  "version": "1.0.5",
   "description": "对 Pitch1、Pitch2 正向大角度和 Pitch3 双向大角度采集停稳力矩",
   "code_file": "gravity_client.py",
   "resource_files": [
+        "h7_history.py",
     "GravityArm.qml",
     "GravityIdentification.qml",
     "gravity_identification.py",
@@ -14,6 +15,7 @@
     "ros_adapter/start_h7_control.sh",
     "ros_adapter/run_owned_ros.py",
     "ros_adapter/h7_bringup.launch.py",
+    "ros_adapter/h7_control_common.py",
     "ros_adapter/h7_control.py",
     "ros_adapter/h7_feedback_health.py",
     "ros_adapter/h7_observer.py"

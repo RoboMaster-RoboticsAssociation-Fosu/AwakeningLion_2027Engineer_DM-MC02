@@ -107,6 +107,7 @@ Rectangle {
             wrapMode: Text.Wrap
             text: (root.busy && motion.phase === "waiting" ? motion.message :
                    (experiment.message || "准备动作到位后，自动采样仅移动 Roll1、Roll2、Roll3，优先补充 Roll1。"))
+                + (experiment.warning ? "  提示：" + experiment.warning : "")
                 + (experiment.poses && experiment.phase !== "positioning"
                    ? "  姿态 " + (experiment.done || 0) + " / " + experiment.poses : "")
         }

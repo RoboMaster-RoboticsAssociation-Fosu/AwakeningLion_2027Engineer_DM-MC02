@@ -18,6 +18,11 @@ import threading
 import time
 from collections import deque
 
+try:
+    from .h7_history import append_sample  # Standalone embedded plugin.
+except ImportError:
+    from h7_history import append_sample  # Source checkout, shared tools directory.
+
 _socket = None
 _connecting = False
 _connected_via_ros = False
@@ -148,12 +153,10 @@ def _poll(state):
                 feedback = packet.get('feedback')
                 if not isinstance(feedback, dict):
                     raise ValueError('历史样本格式无效')
-                if len(_samples) >= 1024:
-                    raise ValueError('历史样本发布阻塞，记录流中断')
                 if (state.get('transport') or {}).get('feedback_in_samples') and (
                         state['transport'].get('usb_feedback_live') and feedback.get('sample_fresh')):
                     state['feedback'] = feedback
-                _samples.append(feedback)
+                append_sample(_samples, feedback)
         if now - _last_feedback > 1.0:
             raise OSError('本机 ROS 适配器状态超时' if _connected_via_ros else '泰山派 TCP 状态超时')
     except (OSError, ValueError, TypeError, UnicodeError) as error:
@@ -172,7 +175,7 @@ def _sample_output(feedback):
         raise ValueError('历史样本缺少有效采样时间')
     now = time.monotonic()
     reconnect = _interrupted or (_last_identity is not None and identity[0] != _last_identity[0])
-    gap = reconnect or (_last_device_time is not None and stamp - _last_device_time > .06)
+    gap = feedback.get('history_gap', False) or reconnect or (_last_device_time is not None and stamp - _last_device_time > .06)
     if _last_device_time is None:
         _plot_offset = _engine_time - stamp
     elif reconnect and stamp + _plot_offset <= _last_plot_time:
@@ -779,7 +782,7 @@ def _series_dir(series, host):
 def _prepare_experiment(anchor, opening, session, generation, group, series, host):
     """Plan at the attained setup and reload only complete, matching on-disk pairs."""
     global _experiment
-    from .gravity_sampling import (SamplingRun, START_WARNING_RAD, POSE_WARNING_RAD, OPENING_ERROR, GROUPS,
+    from .gravity_sampling import (SamplingRun, START_WARNING_RAD, POSE_WARNING_RAD, GROUPS,
                                    pair_path, pose_warning, setup_pose)
     from .ros_adapter.h7_feedback_health import planning_angles
     try:
@@ -807,9 +810,9 @@ def _prepare_experiment(anchor, opening, session, generation, group, series, hos
         with _lock:
             if generation != _experiment_generation:
                 return
-            q, current_opening, current_session = _preflight()
-            if current_session != session or abs(current_opening-opening) > OPENING_ERROR:
-                raise ValueError('准备期间夹爪开度或 USB 会话发生变化，请按当前反馈重新准备')
+            q, _, current_session = _preflight()
+            if current_session != session:
+                raise ValueError('USB 会话已变化，请重新准备。已存点保留')
             start_error = pose_warning([q], anchor, START_WARNING_RAD)
             _experiment = experiment if remaining else None
             message = ('已核对路线与历史，等待开始' if remaining else
@@ -869,7 +872,7 @@ def action_arm_home(inputs, state):
 
 def action_start_sampling(inputs, state):
     """Require a prepared route and a matching current snapshot before any waypoint."""
-    from .gravity_sampling import START_WARNING_RAD, OPENING_ERROR, pose_warning
+    from .gravity_sampling import START_WARNING_RAD, pose_warning
     if inputs.get('args', {}).get('confirmed') is not True:
         raise ValueError('请确认机械臂与工作区已核对')
     with _lock:
@@ -878,8 +881,8 @@ def action_start_sampling(inputs, state):
                     'outputs': {'status': copy.deepcopy(_current)}}
         try:
             q, opening, session = _preflight()
-            if session != _experiment.session or abs(opening - _experiment.opening) > OPENING_ERROR:
-                raise ValueError('夹爪开度或 USB 会话已变化，请按当前反馈重新准备')
+            if session != _experiment.session:
+                raise ValueError('USB 会话已变化，请重新准备。已存点保留')
             # ROS snapshots live joints and collision-checks the actual approach to each saved target.
             _current['sampling']['start_warning'] = pose_warning([q], _experiment.anchor, START_WARNING_RAD)
             _experiment.begin(_sampling_request, time.monotonic())
@@ -894,7 +897,6 @@ def action_start_sampling(inputs, state):
 
 def action_resume_sampling(inputs, state):
     """Explicitly restart the unfinished pair after a fresh settled preflight."""
-    from .gravity_sampling import OPENING_ERROR
     if inputs.get('args', {}).get('confirmed') is not True:
         raise ValueError('请确认机械臂与工作区已核对')
     with _lock:
@@ -902,8 +904,8 @@ def action_resume_sampling(inputs, state):
             return {'result': {'ok':False, 'error':'没有暂停的采样任务'}, 'outputs':{'status':dict(_current)}}
         try:
             _, opening, session = _preflight()
-            if session != _experiment.session or abs(opening - _experiment.opening) > OPENING_ERROR:
-                raise ValueError('会话或夹爪几何已改变，请重新准备。已存点保留')
+            if session != _experiment.session:
+                raise ValueError('USB 会话已变化，请重新准备。已存点保留')
             _experiment.begin(_sampling_request, time.monotonic())
         except (ValueError, TypeError, KeyError) as error:
             _current['sampling']['message'] = str(error)

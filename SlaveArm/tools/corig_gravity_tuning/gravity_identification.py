@@ -152,6 +152,7 @@ def fit_pairs(data, model_path, *, require_holdout=True, acquisition_tolerances=
     poses = []
     ids = set()
     openings = []
+    warnings = []
     samples = 0
     for entry in data['pairs']:
         name, role = entry.get('id'), entry.get('role')
@@ -161,7 +162,10 @@ def fit_pairs(data, model_path, *, require_holdout=True, acquisition_tolerances=
         q1, t1, opening1, n1 = static_window(entry['positive'], name + ' 正向', np)
         q2, t2, opening2, n2 = static_window(entry['negative'], name + ' 反向', np)
         tolerance = (acquisition_tolerances or {}).get(name, PAIR_TOLERANCE_RAD)
-        check_pair_pose(q1, q2, name, tolerance)
+        try:
+            check_pair_pose(q1, q2, name, tolerance)
+        except SamplePoseMismatch as error:
+            warnings.append(str(error))
         q = .5 * (q1 + q2)
         for old_q, old_role in poses:
             if old_role != role and np.max(np.abs(q - old_q)) < .025:
@@ -169,13 +173,13 @@ def fit_pairs(data, model_path, *, require_holdout=True, acquisition_tolerances=
         poses.append((q, role))
         openings.extend((opening1, opening2))
         samples += n1 + n2
-        (train if role == 'fit' else validation).append((regressor(q), .5 * (t1 + t2)))
+        (train if role == 'fit' else validation).append((.5 * (regressor(q1) + regressor(q2)), .5 * (t1 + t2)))
     if len(train) < 5:
         raise ValueError('至少需要 5 个拟合姿态')
     if require_holdout and len(validation) < 2:
         raise ValueError('离线验证至少需要 2 个独立姿态')
     if np.ptp(openings) > .02:
-        raise ValueError('数据中夹爪开度不一致')
+        warnings.append(f'夹爪开度跨度 {np.ptp(openings):.3f}')
     A = np.vstack([item[0] for item in train])
     y = np.concatenate([item[1] for item in train])
     parameters, _, rank, singular = np.linalg.lstsq(A, y, rcond=1e-6)
@@ -187,7 +191,7 @@ def fit_pairs(data, model_path, *, require_holdout=True, acquisition_tolerances=
         'fit_poses': len(train), 'validation_poses': len(validation), 'samples': samples,
         'rank': int(rank), 'condition': float(singular[0] / singular[rank - 1]),
         'fit_rmse_nm': errors(train).tolist(), 'validation_rmse_nm': errors(validation).tolist() if validation else [],
-        'parameters': parameters.tolist(), 'opening': float(np.mean(openings)),
+        'warnings': warnings, 'parameters': parameters.tolist(), 'opening': float(np.mean(openings)),
     }
     if acquisition_tolerances:
         report['pair_tolerances_rad'] = acquisition_tolerances

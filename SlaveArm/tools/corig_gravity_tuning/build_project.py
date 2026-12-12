@@ -1,9 +1,14 @@
 """Save the standalone CoRig single-arm gravity project with its bundled user plugin."""
 import argparse
+import sys
 import json
 from pathlib import Path
 import subprocess
 import tempfile
+
+# Build-time dependency. The saved project contains all runtime resources.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from package_arm_plugin import package_arm_plugin
 
 
 def main():
@@ -34,7 +39,8 @@ def main():
         raise RuntimeError('请先停止该工程')
     api('preferences.set', {'python': args.python})
     api('project.new', {'name': name, 'discard': False})
-    api('plugin.import', {'path': str(root / 'arm_gravity.json')})
+    package = package_arm_plugin(root, 'arm_gravity.json')
+    api('plugin.import', {'path': str(package)})
     api('graph.node.add', {'id': 'arm', 'plugin': 'user.arm.gravity_tuning',
                            'title': '单臂重补调试', 'position': [100, 100]})
     api('ui.item.patch', {'id': 'root', 'properties': {'width': 1920, 'height': 1000, 'grid_size': 8}})

@@ -175,7 +175,7 @@ def main():
             raise AssertionError((last.get('sampling') or last.get('message'), errors, commands[-3:]))
 
         project = api('app.state')
-        assert project['project'] == '单臂重补调试 V2' and not project['dirty']
+        assert Path(project['path']).name == 'arm_gravity_v2.crpj' and not project['dirty']
         assert Path(project['path']).resolve().parent == root
         assert not project['runtime']['active']
         listener.bind(('127.0.0.1', 0))
@@ -192,10 +192,6 @@ def main():
             api('controls.click', {'id':'gravity.armHome','page':'runtime'})
             home = wait_for(lambda s: s.get('sampling', {}).get('phase') == 'completed', 30)
             assert '1.1°' in home['sampling']['message'] and measured == [.020] + [0.] * 6, home
-            blocked = action('prepare_sampling', {'confirmed': True})
-            assert not blocked['ok'] and '中间开度' in blocked['error'], blocked
-            opening = .5
-            wait_for(lambda s: (s.get('feedback') or {}).get('position', [None]*8)[7] == .5, allow_cancelled=True)
             before_prepare = len(commands)
             api('controls.click', {'id':'gravity.prepareSampling','page':'runtime'})
             wait_for(lambda s: s.get('sampling', {}).get('phase') == 'positioning')
@@ -208,6 +204,11 @@ def main():
             moves = [command for command in commands[before_prepare:] if command['action'] == 'ros_move']
             assert len(moves) == 1 and moves[0]['joint_rad'] == setup_target, moves
             assert measured == reached_setup, measured
+            # The earlier opening was 0.016. Change the opening and measured start
+            # after planning, then keep the qualified stationary windows.
+            opening=.5
+            measured[0]+=.018
+            wait_for(lambda st: (st.get('feedback') or {}).get('position', [None]*8)[7] == opening)
             before = len(commands)
             api('controls.click', {'id':'gravity.startSampling','page':'runtime'})
             wait_for(lambda s: (s.get('sampling', {}).get('done') or 0) >= 1)
@@ -217,33 +218,16 @@ def main():
             after_stop = len(commands)
             time.sleep(.20)
             assert not any(c['action'] == 'ros_move' for c in commands[after_stop:])
-            for previous_limit, next_limit in (('0.025', '0.035'), ('0.035', '0.045')):
-                mismatch.set()
-                api('controls.click', {'id':'gravity.startSampling','page':'runtime'})
-                wait_for(lambda s: s.get('sampling', {}).get('phase') == 'running')
-                bad_pair = wait_for(lambda s: s.get('sampling', {}).get('phase') == 'suspended')
-                assert bad_pair['sampling']['done'] == 1
-                diagnostic = bad_pair['sampling']['message']
-                assert '姿态 2 正反向停稳姿态不一致' in diagnostic
-                assert 'Roll2' in diagnostic and '0.040000 rad' in diagnostic
-                assert f'上限 {previous_limit} rad' in diagnostic
-                assert f'下次补采容差 {next_limit} rad' in diagnostic
-                assert not mismatch.is_set()
-            after_mismatch = len(commands)
-            time.sleep(.20)
-            assert not any(c['action'] == 'ros_move' for c in commands[after_mismatch:])
             mismatch.set()
             api('controls.click', {'id':'gravity.startSampling','page':'runtime'})
             final = wait_for(lambda s: s.get('sampling', {}).get('phase') == 'completed'
                              and s.get('fit_report'), 85)
             result = final['fit_report']
             assert result['fit_poses'] == 8 and result['validation_poses'] == 0
-            assert result['pair_tolerances_rad'] == {'pose-2': .045}
+            assert any('Roll2' in warning and '0.040000' in warning for warning in result['warnings']),result['warnings']
             assert not mismatch.is_set() and max(result['fit_rmse_nm']) < .001
             restart = [c for c in commands[after_stop:] if c['action'] == 'ros_move']
             assert restart and restart[0]['joint_rad'] == reached_setup
-            retry = [c for c in commands[after_mismatch:] if c['action'] == 'ros_move']
-            assert retry and retry[0]['joint_rad'] == reached_setup and 'joint' in retry[1]
             assert any(c.get('joint') == ROLL2_AXIS for c in commands[before:after_stop])
             assert any(abs(max(abs(a-b) for a,b in zip(start,end)) - .5) < 1e-9
                        for start,end in zip(sampling_targets,sampling_targets[1:]))
@@ -252,10 +236,12 @@ def main():
                            for start, end in zip(sampling_targets, sampling_targets[1:])]
             assert any(abs(step - roll2_travel) < 1e-9 for step in roll2_steps)
             assert any(abs(step + roll2_travel) < 1e-9 for step in roll2_steps)
-            assert measured == reached_setup, measured
-            export = temp / 'parameters.json'
+            assert max(abs(x-y) for x,y in zip(measured,reached_setup))<.05, measured
+            # The sandboxed plugin can write in the isolated instance's data directory.
+            export = Path(args.data_dir) / (temp.name + '-parameters.json')
             action('export_fit', {'path': str(export)})
             document = json.loads(export.read_text(encoding='utf-8'))
+            export.unlink()
             assert document['format'] == 'corig-gravity-fit' and len(document['parameters']) == 28
             assert not errors, errors
             print(json.dumps({'home': True, 'poses': 8, 'observable_rank': result['rank'],

@@ -1,10 +1,14 @@
 """Save the standalone CoRig single-arm gravity project with its bundled user plugin."""
 import argparse
+import sys
 import json
 from pathlib import Path
 import subprocess
 import tempfile
-import zipfile
+
+# Build-time dependency. The saved project contains all runtime resources.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from package_arm_plugin import package_arm_plugin
 
 
 def main():
@@ -35,15 +39,7 @@ def main():
         raise RuntimeError('请先停止该工程')
     api('preferences.set', {'python': args.python})
     api('project.new', {'name': name, 'discard': False})
-    plugin = json.loads((root / 'arm_focus_gravity.json').read_text(encoding='utf-8'))
-    manifest = dict(format='corig-plugin', package_api=1, id=plugin['id'], name=plugin['name'],
-                    version=plugin['version'], implementation='python', plugins=[plugin])
-    package = root.parents[1] / 'build' / 'corig_focus_gravity' / 'focus_gravity.crpl'
-    package.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(package, 'w', zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr('plugin.json', json.dumps(manifest, ensure_ascii=False))
-        for path in [plugin['code_file'], *plugin['resource_files']]:
-            archive.write(root / path, path)
+    package = package_arm_plugin(root, 'arm_focus_gravity.json')
     api('plugin.import', {'path': str(package)})
     api('graph.node.add', {'id': 'arm', 'plugin': 'user.arm.focus_gravity_sampling',
                            'title': '重补薄弱区采样', 'position': [100, 100]})

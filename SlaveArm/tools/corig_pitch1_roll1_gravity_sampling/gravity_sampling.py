@@ -15,7 +15,7 @@ else:
 WORKSPACE = '/home/xuyan/workspace/vr_right_arm_ws'
 START_WARNING_RAD = .012
 POSE_WARNING_RAD = .052
-OPENING_ERROR = .015
+OPENING_WARNING = .015
 SAMPLE_DIRECTION_MIN_RAD = .003
 LEG_MAX_RAD = .40
 APPROACH_RAD = math.radians(5)
@@ -275,12 +275,16 @@ class SamplingRun:
         if self.awaiting_ros and motion.get('id') == self.request_id and motion.get('phase') == 'failed':
             raise ValueError(motion.get('message') or 'ROS 轨迹失败')
         q, _, opening = feedback_values(feedback)
-        if abs(opening - self.opening) > OPENING_ERROR:
-            raise ValueError('夹爪几何已改变，请用当前实测开度重新准备路线，已存点保留')
+        opening_warning = (f'当前开度 {opening:.3f}，准备开度 {self.opening:.3f}'
+                           if abs(opening - self.opening) > OPENING_WARNING else '')
+        if opening_warning:
+            self.sample_warning = opening_warning
         start, end, axis, pose, direction = self.active
         stamp = feedback.get('sample_time_s')
         if type(stamp) not in (int, float) or not math.isfinite(stamp):
             raise ValueError('采样时钟无效')
+        if feedback.get('history_gap'):
+            self.window.clear()
         if self.last_stamp is not None:
             elapsed = stamp - self.last_stamp
             if elapsed == 0.0:
@@ -330,7 +334,9 @@ class SamplingRun:
             if warning:
                 side = '正向' if direction == 'positive' else '反向'
                 pair.setdefault('pose_warnings', {})[direction] = f'{pair["angle_deg"]}° {side}：{warning}'
-            self.sample_warning = '；'.join(pair.get('pose_warnings', {}).values())
+            openings = [row['position'][7] for row in self.window]
+            pair.setdefault('measured_opening_range', {})[direction] = [min(openings), max(openings)]
+            self.sample_warning = '；'.join(filter(None, [opening_warning, *pair.get('pose_warnings', {}).values()]))
             if direction == 'negative':
                 setup_error = pose_warning([self.anchor], setup_pose(self.group), POSE_WARNING_RAD)
                 if setup_error:
