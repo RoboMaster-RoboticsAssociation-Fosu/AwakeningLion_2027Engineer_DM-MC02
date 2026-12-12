@@ -3,7 +3,7 @@
   "package_api": 1,
   "id": "user.arm.dynamics_capture",
   "name": "七轴动态采集",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "implementation": "python",
   "plugins": [
     {
@@ -11,11 +11,13 @@
       "name": "七轴动态采集",
       "code_file": "capture.py",
       "resource_files": [
+        "h7_history.py",
         "Dynamics.qml",
         "transport.py",
         "records.py",
         "ros_adapter/bench_floor.py",
         "ros_adapter/h7_bringup.launch.py",
+        "ros_adapter/h7_control_common.py",
         "ros_adapter/h7_control.py",
         "ros_adapter/h7_feedback_health.py",
         "ros_adapter/h7_observer.py",

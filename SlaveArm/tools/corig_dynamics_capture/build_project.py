@@ -1,10 +1,14 @@
 """Build the weighing plugin from source and embed it in a standalone CoRig project."""
 import argparse
+import sys
 import json
 from pathlib import Path
 import subprocess
 import tempfile
-import zipfile
+
+# Build-time dependency. The saved project contains all runtime resources.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from package_arm_plugin import package_arm_plugin
 
 
 def main():
@@ -34,13 +38,7 @@ def main():
         raise RuntimeError('使用独立且已停止的动态采集构建实例')
     call('preferences.set', {'python': args.python})
     call('project.new', {'name': '七轴动态采集'})
-    package = root.parents[1] / 'build' / 'corig_dynamics_capture' / 'dynamics.crpl'
-    package.parent.mkdir(parents=True, exist_ok=True)
-    plugin = json.loads((root / 'plugin.json').read_text(encoding='utf-8'))['plugins'][0]
-    with zipfile.ZipFile(package, 'w', zipfile.ZIP_DEFLATED) as archive:
-        for name in ['plugin.json', plugin['code_file'], *plugin['resource_files']]:
-            local = root / name
-            archive.write(local, name)
+    package = package_arm_plugin(root, 'plugin.json')
     call('plugin.import', {'path': str(package)})
     call('graph.node.add', {'id':'dynamics','plugin':'user.arm.dynamics_capture','title':'七轴动态采集','position':[96,96]})
     call('ui.item.patch', {'id':'root','properties':{'width':1136,'height':800,'grid_size':8,'background':'#101820'}})

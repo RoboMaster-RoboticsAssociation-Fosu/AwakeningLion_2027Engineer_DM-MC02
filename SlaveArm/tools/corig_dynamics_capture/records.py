@@ -63,7 +63,7 @@ class Attempt:
         """Log raw frames and their quality. A timing discontinuity only splits a derivative window."""
         stamp = f.get('sample_time_s')
         dt = (stamp-self.prev) if isinstance(stamp,(int,float)) and self.prev is not None else None
-        contiguous = dt is not None and 0 < dt <= .0300001
+        contiguous = not f.get('history_gap') and dt is not None and 0 < dt <= .0300001
         if dt is not None and not contiguous:
             self.gaps += 1
         ordered = dt is None or dt > 0

@@ -10,6 +10,11 @@ from pathlib import Path
 import threading
 import time
 from collections import deque
+
+try:
+    from .h7_history import append_sample  # Standalone embedded plugin.
+except ImportError:
+    from h7_history import append_sample  # Source checkout, shared tools directory.
 _socket = None
 _connecting = False
 _connected_via_ros = False
@@ -117,12 +122,10 @@ def _poll(state):
                 feedback = packet.get('feedback')
                 if not isinstance(feedback, dict):
                     raise ValueError('历史样本格式无效')
-                if len(_samples) >= 1024:
-                    raise ValueError('历史样本发布阻塞，记录流中断')
                 if (state.get('transport') or {}).get('feedback_in_samples') and (
                         state['transport'].get('usb_feedback_live') and feedback.get('sample_fresh')):
                     state['feedback'] = feedback
-                _samples.append(feedback)
+                append_sample(_samples, feedback)
         if now - _last_feedback > 1.0:
             raise OSError('本机 ROS 适配器状态超时' if _connected_via_ros else '泰山派 TCP 状态超时')
     except (OSError, ValueError, TypeError, UnicodeError) as error:
