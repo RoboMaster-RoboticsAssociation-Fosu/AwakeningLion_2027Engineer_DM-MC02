@@ -1,0 +1,25 @@
+{
+  "hostname": "rk3566-tablet",
+  "arch": "aarch64",
+  "native_fk": true,
+  "archived_frames": 337,
+  "iterations": 3000,
+  "fast_control": {
+    "p50_ms": 2.5066,
+    "p95_ms": 3.8296,
+    "p99_ms": 4.4244,
+    "max_ms": 91.9581
+  },
+  "posture_update": null,
+  "posture_search": null,
+  "serial_total": {
+    "p50_ms": 2.5134,
+    "p95_ms": 3.8391,
+    "p99_ms": 4.4377,
+    "max_ms": 91.9648
+  },
+  "fast_over_5_ms": 12,
+  "serial_over_5_ms": 12,
+  "qp_solves_including_warmup": 3128,
+  "collision_geometry_in_timing": false
+}

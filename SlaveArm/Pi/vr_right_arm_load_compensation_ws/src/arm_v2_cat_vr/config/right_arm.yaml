@@ -1,0 +1,24 @@
+# Local right-arm simulation; distances in metres, angles in radians.
+# Simulation speed experiment: 1 restores exported 5 rad/s, 20 gives 100 rad/s.
+simulation_speed_multiplier: 1.0
+# New CAD directions: +15 degrees opens, negative rotation closes both fingers.
+# Closure is checked against the actual finger meshes before final acceptance.
+gripper_open_rad: 0.261799387799
+gripper_closed_rad: -0.261799387799
+# Bind only the WSL host. Windows connects through WSL localhost forwarding.
+tcp_host: 127.0.0.1
+tcp_port: 18792
+input_timeout_ms: 150
+double_click_ms: 300
+long_press_ms: 1000
+# Repeat bounded short haptic pulses while collision blocks an attempted step.
+haptic_interval_ms: 150
+haptic_pulse_us: 1800
+
+# Conservative simulation policy shared by VR and planned execution; not motor ratings.
+motion:
+  max_velocity_rad_s: 1.2
+  max_acceleration_rad_s2: 1.5
+  max_jerk_rad_s3: 6.0
+  joint_margin_rad: 0.25
+  trajectory_lead_rad: 0.15

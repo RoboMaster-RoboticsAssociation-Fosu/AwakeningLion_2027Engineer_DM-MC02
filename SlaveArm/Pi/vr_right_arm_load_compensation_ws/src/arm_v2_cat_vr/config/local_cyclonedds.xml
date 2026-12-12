@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CycloneDDS>
+  <Domain>
+    <General>
+      <Interfaces>
+        <NetworkInterface address="127.0.0.1"/>
+      </Interfaces>
+      <AllowMulticast>false</AllowMulticast>
+      <!-- BEGIN TEMPORARY WORKAROUND: Large local DDS datagrams stall dynamic TF in WSL.
+           Remove these limits when the default transport passes sustained TF delivery
+           and initializes both endpoint markers through the regular ROS launch. -->
+      <FragmentSize>512B</FragmentSize>
+      <MaxMessageSize>1200B</MaxMessageSize>
+      <!-- END TEMPORARY WORKAROUND. -->
+    </General>
+    <Discovery>
+      <Peers>
+        <Peer Address="127.0.0.1"/>
+      </Peers>
+      <ParticipantIndex>auto</ParticipantIndex>
+    </Discovery>
+  </Domain>
+</CycloneDDS>

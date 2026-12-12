@@ -1,0 +1,302 @@
+#!/usr/bin/python3
+"""Keep ROS resident and forward positions and opening during a live H7 selection."""
+import json
+import math
+import os
+import socket
+import struct
+import time
+
+from h7_control_common import H7Control, run
+from h7_feedback_health import held_angles
+from std_msgs.msg import Empty, Float64, String, UInt64
+
+SIGNED_RATIO = (2., 1., 1., -1., 1., -1., -2., -1.)
+# Private bridge IPC follows arm_bridge_ipc.hpp. Revision 2 carries opening only
+# and selects the H7 position PID. Older firmware safely receives zero effort.
+STATE_BYTES = 8 + 86 + 78
+STATE_HEADER = struct.Struct('<QIIIBB')
+# Revision 2 reserves the former effort fields; their wire bytes are zero.
+OPENING = struct.Struct('<IIBBIII14xH')
+SELECTION = struct.Struct('<QII')
+CREDENTIALS = struct.Struct('3i')
+SELECTION_TTL_US = 120000
+NO_SELECTION = (0, 0)
+POSITION_PID_REVISION = 2
+SOURCE_TTL_US = 35000
+RELEASE_HOST_OPENING = -1.0
+REFERENCE_STOP_PENDING = 0x04
+REFERENCE_STOP_ACK = 0x08
+
+
+class HostControl(H7Control):
+    def __init__(self):
+        super().__init__()
+        self.session, self.epoch = NO_SELECTION
+        self.selection_at = 0
+        port = self.get_parameter('pi_port').value
+        self.selection_link = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM | socket.SOCK_NONBLOCK)
+        self.selection_link.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
+        self.selection_link.bind(f'\0arm.bridge.selection.{os.getuid()}.{port}')
+        self.opening_address = f'\0arm.bridge.effort.{os.getuid()}.{port}'
+        self.opening_link = None
+        self.opening_retry_at = self.opening_last_state = 0.
+        self.hold_request = None
+        self.hold_requested_at = 0.
+        self.hold_confirmed = False
+        self.reference_stop_pending = False
+        self.reference_stop_ack = False
+        self.last_reason = None
+        self.opening_id = 0
+        self.opening_stamp = None
+        self.opening = 65535
+        self.grant_out = self.create_publisher(UInt64, '/right_arm/host_grant', 1)
+        self.create_subscription(Float64, '/right/host_opening', self.update_opening, 1)
+        self.create_subscription(Empty, '/right/desktop_disconnected', self.release_opening, 1)
+        self.create_timer(.005, self.forward_opening, clock=self.steady_clock)
+        self.snapshot = self.create_publisher(String, '/right/local_snapshot', 1)
+        self.notice = self.create_publisher(String, '/right/comparison_notice', 1)
+        self.payload = 0.
+        self.create_subscription(Float64, '/right/known_payload', self.update_payload, 1)
+        self.create_timer(.025, self.observe)
+
+    def set_selection(self, identity, now):
+        """Discard old motion and ownership when the physical selection changes."""
+        if identity == (self.session, self.epoch):
+            return
+        self.lose_pi(now, 'H7 选择已改变')
+        self.ros_motion = None
+        self.retry_at = now
+        self.session, self.epoch = identity
+        self.grant_out.publish(UInt64(data=0))
+        if self.epoch:
+            self.get_logger().info(f'H7 已授权位置通道 session={self.session} epoch={self.epoch}')
+
+    def lose_pi(self, now, reason):
+        # No motion or opening survives the loss of either local channel.
+        if self.opening_link is not None:
+            self.opening_link.close()
+            self.opening_link = None
+        self.opening_retry_at = now
+        self.opening_last_state = 0.
+        self.opening_id = 0
+        self.opening_stamp = None
+        self.opening = 65535
+        self.hold_request = None
+        self.hold_confirmed = False
+        self.reference_stop_pending = False
+        super().lose_pi(now, reason)
+        self.retry_at = now + .05  # Both endpoints are local; retries never replay motion.
+
+    def hold_position(self, feedback):
+        """Use the H7 accepted hold without a second measured-stillness gate."""
+        if self.hold_confirmed or (self.hold_request is not None and
+                                   feedback.get('session') == self.session and
+                                   feedback.get('request_id') == self.hold_request and
+                                   not feedback.get('bridge_rejection')):
+            return held_angles(feedback, require_still=False)
+        return None
+
+    def on_feedback(self, packet, now):
+        previous = self.sample_id
+        super().on_feedback(packet, now)
+        if self.hold_request is not None and self.sample_id != previous and self.opening_last_state:
+            if (self.feedback.get('session') == self.session and
+                    self.feedback.get('request_id') == self.hold_request and
+                    not self.feedback.get('bridge_rejection') and self.hold_position(self.feedback) is not None):
+                self.hold_request = None
+                self.hold_confirmed = True
+                if self.reference_stop_pending:
+                    self.reference_stop_pending = False
+                    self.reference_stop_ack = not self.reference_stop_ack
+
+    def pi_tick(self, now):
+        """Admit an ordered, recent announcement from the local USB bridge."""
+        identity = (self.session, self.epoch)
+        clock_us = time.monotonic_ns() // 1000
+        for _ in range(16):
+            try:
+                packet, control, _, _ = self.selection_link.recvmsg(
+                    SELECTION.size + 1, socket.CMSG_SPACE(CREDENTIALS.size))
+            except BlockingIOError:
+                break
+            trusted = any(level == socket.SOL_SOCKET and kind == socket.SCM_CREDENTIALS and
+                          CREDENTIALS.unpack(data)[1] == os.getuid()
+                          for level, kind, data in control)
+            if trusted and len(packet) == SELECTION.size:
+                received, session, epoch = SELECTION.unpack(packet)
+                age_us = time.monotonic_ns() // 1000 - received
+                if self.selection_at < received and 0 <= age_us <= SELECTION_TTL_US:
+                    self.selection_at = received
+                    identity = (session, epoch)
+        if clock_us - self.selection_at > SELECTION_TTL_US:
+            identity = NO_SELECTION
+        self.set_selection(identity, now)
+        if self.epoch:
+            super().pi_tick(now)
+            if self.pi is not None and not self.connecting and self.opening_last_state and not self.hold_confirmed:
+                if self.hold_request is None or now - self.hold_requested_at >= 1.:
+                    self.hold_request = self.send('stop')
+                    self.hold_requested_at = now
+                    if self.reference_stop_pending:
+                        self.manual_id = self.hold_request
+
+    def reference(self, msg):
+        if msg.positions:
+            if self.reference_at is None and self.hold_position(self.feedback or {}) is None:
+                return  # A new first point uses the H7-confirmed applied start.
+            super().reference(msg)
+            return
+
+        now = time.monotonic()
+        if self.reference_stop_pending or (self.reference_at is None and not self.ready(now)):
+            return
+        # A planner STOP gets a matching H7 hold even if the adapter never accepted
+        # its first timed point. No new stream can precede that acknowledgement.
+        try:
+            self.reference_at = None
+            self.hold_request = self.manual_id = self.send('stop')
+            self.hold_requested_at = now
+            self.hold_confirmed = False
+            self.reference_stop_pending = True
+        except (OSError, ValueError) as error:
+            self.lose_pi(now, str(error))
+
+    def handoff_error(self, now):
+        if self.reference_stop_pending:
+            return '正在等待 H7 确认轨迹停止'
+        return super().handoff_error(now)
+
+    def transport_mode(self, now):
+        """Bit 2 marks a healthy STOP handoff; bit 3 toggles on its H7 acknowledgement."""
+        mode = super().transport_mode(now)
+        if self.reference_stop_pending and not self.feedback_error(now):
+            mode |= REFERENCE_STOP_PENDING
+        return mode | (REFERENCE_STOP_ACK if self.reference_stop_ack else 0)
+
+    def update_opening(self, message):
+        # Release is ordered with commands and takes effect even during a handoff.
+        if message.data == RELEASE_HOST_OPENING:
+            self.opening = 65535
+        elif self.ready(time.monotonic()) and math.isfinite(message.data) and 0. <= message.data <= 1.:
+            self.opening = round(message.data * 10000.)
+
+    def release_opening(self, _message):
+        """Release the old desk command even while the local H7 selection stays valid."""
+        self.opening = 65535
+
+    def forward_opening(self):
+        """Forward one current opening from a fresh, matching H7 sample."""
+        now = time.monotonic()
+        if not self.epoch:
+            return
+        if self.opening_link is None:
+            if now < self.opening_retry_at:
+                return
+            self.opening_retry_at = now + .04
+            peer = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET | socket.SOCK_NONBLOCK)
+            try:
+                peer.connect(self.opening_address)
+                peer.sendall(struct.pack('<III', self.session, self.epoch, POSITION_PID_REVISION))
+            except OSError:
+                peer.close()
+                return
+            self.opening_link = peer
+            self.opening_last_state = 0.
+        latest = None
+        try:
+            for _ in range(16):
+                try:
+                    packet = self.opening_link.recv(STATE_BYTES + 1)
+                except BlockingIOError:
+                    break
+                if not packet:
+                    raise ConnectionError('H7 selection released')
+                if len(packet) == STATE_BYTES:
+                    latest = packet
+            if now - max(self.opening_last_state, self.opening_retry_at) >= .10:
+                raise TimeoutError('等待 H7 位置通道确认超时')
+            if latest is None:
+                return
+            received, stamp, session, epoch, phase, valid = STATE_HEADER.unpack_from(latest)
+            if ((session, epoch) != (self.session, self.epoch) or phase not in (0x81, 0x82)
+                    or valid != 0xff or time.monotonic_ns() // 1000 - received > SOURCE_TTL_US):
+                self.opening = 65535
+                return
+            self.opening_last_state = now
+            if self.opening_stamp is not None:
+                advance = (stamp - self.opening_stamp) & 0xffffffff
+                if not 0 < advance < 0x80000000:
+                    return
+                if advance > SOURCE_TTL_US // 1000:
+                    self.opening = 65535
+            request = (self.opening_id + 1) & 0xffffffff or 1
+            opening = self.opening if self.ready(now) else 65535
+            frame = OPENING.pack(self.session, request, 13, 0, self.epoch, stamp,
+                                 POSITION_PID_REVISION, opening)
+            if self.opening_link.send(frame) == len(frame):
+                self.opening_id = request
+                self.opening_stamp = stamp
+        except BlockingIOError:
+            pass  # Next cycle uses a new feedback stamp and the latest opening.
+        except OSError as exc:
+            self.lose_pi(now, '位置通道断开，正在重新握手：' + str(exc))
+
+    def close(self):
+        self.selection_link.close()
+        if self.opening_link is not None:
+            self.opening_link.close()
+        super().close()
+
+    def update_payload(self, message):
+        if message.data in (0., .4):
+            self.payload = message.data
+
+    def feedback_error(self, now):
+        if not self.epoch:
+            return '等待 H7 授权上位机控制'
+        error = super().feedback_error(now)
+        if error:
+            return error
+        if self.feedback.get('web_backoff'):
+            return '等待网页遥控心跳恢复'
+        if not self.opening_last_state:
+            return '等待 Pi 位置通道握手'
+        load = self.feedback.get('host_load') or {}
+        if (load.get('session'), load.get('epoch')) != (self.session, self.epoch):
+            return '等待 H7 确认本次上位机控制模式'
+        return ''
+
+    def observe(self):
+        feedback = self.feedback or {}
+        mode = feedback.get('cartesian') or {}
+        load = feedback.get('host_load') or {}
+        stamp = feedback.get('time_ms', 0)
+        reason = self.feedback_error(time.monotonic())
+        ready = not reason
+        if reason != self.last_reason:
+            self.last_reason = reason
+            self.get_logger().info(f'位置链 session={self.session} epoch={self.epoch} {reason or "传输就绪"}')
+        sent = mode.get('sent', [])
+        peak = mode.get('cap', [])
+        drive = [v*ratio if isinstance(v, (float, int)) and math.isfinite(v) else None
+                 for v,ratio in zip(sent, SIGNED_RATIO)]
+        command = drive.copy()
+        if len(command) == 8 and command[6] is not None and command[7] is not None:
+            command[6] += command[7]
+        cap = [abs(v*ratio) for v,ratio in zip(peak,SIGNED_RATIO)] if len(peak) == 8 else []
+        grant = (self.session << 32) | self.epoch if ready else 0
+        controller = 'H7 关节 PID' if mode.get('revision') == POSITION_PID_REVISION else 'H7 关节闭环'
+        message = f'上位机控制模式 · {controller}' if ready else self.feedback_error(time.monotonic())
+        self.grant_out.publish(UInt64(data=grant))
+        self.notice.publish(String(data=message))
+        self.snapshot.publish(String(data=json.dumps(dict(
+            session=self.session, stamp=stamp, grant=grant, fresh=ready, message=message,
+            payload_kg=self.payload, mode=mode, host_load=load or None,
+            drive=drive, command=command, measured=feedback.get('feedback_torque_nm'),
+            motor_peak=peak, joint_cap=cap, remote_backoff=feedback.get('web_backoff'),
+        ), ensure_ascii=False, allow_nan=False)))
+
+
+if __name__ == '__main__':
+    run(HostControl)

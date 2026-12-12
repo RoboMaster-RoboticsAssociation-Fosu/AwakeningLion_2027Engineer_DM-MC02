@@ -1,0 +1,384 @@
+#!/usr/bin/python3
+"""Live comparison. Plan from real joints, deliver only post-admission checked references."""
+import ipaddress
+import json
+import math
+import logging
+from collections import deque
+import os
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
+from queue import Queue, Full
+import threading
+import time
+from urllib.request import build_opener, ProxyHandler
+
+import numpy as np
+import rclpy
+from rclpy.node import Node
+from rclpy.qos import QoSProfile, DurabilityPolicy, qos_profile_sensor_data
+from rclpy.logging import get_logging_directory
+from rclpy.executors import ExternalShutdownException
+from scipy.spatial.transform import Rotation
+from sensor_msgs.msg import JointState
+from trajectory_msgs.msg import JointTrajectoryPoint
+from std_msgs.msg import String, UInt64, Float64
+from visualization_msgs.msg import InteractiveMarkerFeedback
+from statics import Arm,NAMES
+from live_controller import EFFORT_TTL_MS
+from pi_controller import WiredPiController
+from pi_wired_impedance import WiredLoop
+import struct
+
+CONTROLLER_VERSION = 'pi-wired-mpc-qp-momentum'
+JOINTS=NAMES+['right_link_009_1_joint','right_link_009_2_joint']
+CONTROL_LEASE_MS=200
+EFFORT_PERIOD_MS=10
+PLANNER_MOTION_TTL_S=.12
+
+
+class SessionEnded(Exception):
+    """A terminal observation for this physical IW selection."""
+
+
+class SelectionEnded(SessionEnded):
+    """A terminal H7 phase. The fast state carries no diagnostic reason."""
+    def __init__(self,session,mode):
+        self.identity=(session,mode.get('epoch'),mode.get('phase'))
+        code=mode.get('reason')
+        self.awaiting_reason=self.identity[2]==3 and code is None
+        descriptions={1:'停止、失能或控制租约失效',2:'H7 控制循环间隔过长',
+            3:'驱动、反馈或夹爪状态异常',4:'接管时速度或力矩超出条件',
+            5:f'未收到有效力矩帧或上一帧已过期（{EFFORT_TTL_MS} ms）',
+            6:'关节速度或行程越界'}
+        detail='等待同次保持诊断' if code is None else f'reason={code}'
+        if code in descriptions:detail+='，'+descriptions[code]
+        trip=mode.get('trip') or {}
+        if code==6 and isinstance(trip.get('axis'),int) and 0<=trip['axis']<8 and trip.get('kind') in (2,3,4,5):
+            axis=('Yaw','Pitch1','Roll1','Pitch2','Roll2','Pitch3','Roll3','夹爪')[trip['axis']]
+            kind=trip['kind']
+            if kind==5:detail+=f'，{axis} 反馈或配置无效'
+            else:
+                unit='rad/s' if kind==2 else 'rad'
+                detail+=f"，{axis} {'速度' if kind==2 else '行程'} {trip['measured']:.3f} / {trip['boundary']:.3f} {unit}"
+        recovery='。停稳后保持 SW2 中位，SW1 上→中→上，再拨一次 IW' if self.identity[2]==3 else ''
+        super().__init__(f'H7 已退出本次选择（epoch={self.identity[1]}，phase={self.identity[2]}，{detail}）'+recovery)
+
+
+class FeedbackWindow:
+    """Latest confirmed native grant for the planner and desktop display."""
+    def __init__(self,key,now):
+        self.key=key
+        self.confirmed_at=now
+        self.confirmed_stamp=None
+        self.confirmed_phase=None
+        self.stamp=None
+        self.ready_since=None
+
+
+class ComparisonTrace:
+    """The bounded observer queue drops diagnostics under load; only the writer formats JSON."""
+    def __init__(self,directory):
+        path=Path(directory)/f'h7_compare_{os.getpid()}.jsonl'
+        self.file=RotatingFileHandler(path,maxBytes=8*1024*1024,backupCount=1,encoding='utf-8',delay=True)
+        self.queue=Queue(maxsize=128)
+        self.dropped=0
+        self.writer=threading.Thread(target=self.run,daemon=True)
+        self.writer.start()
+
+    def run(self):
+        while True:
+            item=self.queue.get()
+            if item is None:return
+            record=logging.makeLogRecord(dict(msg=json.dumps(item,ensure_ascii=False)))
+            self.file.emit(record)
+
+    def record(self,event,**fields):
+        try:
+            self.queue.put_nowait(dict(event=event,mono_s=time.monotonic(),dropped=self.dropped,**fields))
+        except Full:
+            self.dropped+=1
+
+    def close(self):
+        self.queue.put(None)
+        self.writer.join()
+        self.file.close()
+
+
+class PiLink:
+    """ROS supplies checked references and displays snapshots. The native thread owns every effort tick."""
+    def __init__(self,host,trace,arm):
+        self.key=tuple(map(int,os.environ['ARM_IMPEDANCE_GRANT'].split('/')))
+        model=WiredPiController(arm,arm.empty_joint_inertia(),arm.config['cartesian_simulation']['joint_damping_Nms_per_rad'],
+                                'blend',arm.config['wired_tuning']['initial_prediction_ms']*.001)
+        self.worker=WiredLoop(model,int(os.environ['ARM_IMPEDANCE_IPC_PORT']),*self.key)
+        self.window=FeedbackWindow(self.key,time.monotonic())
+        self.effort_ticks=deque(maxlen=128)
+        self.drive_samples=deque(maxlen=128)
+        self.references=deque(maxlen=32)
+        self.feedback=(0.,{})
+        self.diag=(0.,{})
+        self.outgoing=self.dispatched=None
+        self.end_reason=''
+        self.message='等待 H7 有线状态'
+        self.last_id=self.last_diag=None
+        self.host=str(ipaddress.ip_address(host))
+        self.stop=threading.Event()
+        self.thread=threading.Thread(target=self.diagnostics,daemon=True)
+        self.thread.start()
+
+    def diagnostics(self):
+        """Read-only slow snapshots provide drive outputs and H7 fault detail to the reporter."""
+        http=build_opener(ProxyHandler({}))
+        while not self.stop.is_set():
+            try:
+                with http.open(f'http://{self.host}:8080/api/arm',timeout=.45) as response:
+                    packet=json.load(response)
+                self.diag=time.monotonic(),(packet.get('feedback') or {}) if packet.get('usb_feedback_live') else {}
+            except (OSError,ValueError):
+                self.diag=(0.,{})
+            self.stop.wait(.045)
+
+    def reference(self,at,ref,msg):
+        self.worker.reference(np.asarray(msg.positions[:7]),np.asarray(msg.velocities[:7]),np.asarray(ref['stiffness']),
+                              np.asarray(ref['damping']),ref['payload_kg'],ref['opening'],at,ref['revision'])
+        self.outgoing=(at,ref,msg)
+        self.references.append(self.outgoing)
+
+    def refresh(self,now):
+        (raw,received,source,ident,sent_at,holding,tau,ideal,budget,flags,compute,
+         error,ref_at,prediction_ms,slew_limited,braking_limited)=self.worker.last()
+        diag_at,diag=self.diag
+        mode=diag.get('cartesian') or {}
+        if error:
+            if diag.get('sample_fresh') and diag_at and now-diag_at<.15:
+                self.feedback=diag_at,diag
+            if (diag.get('session'),mode.get('epoch'))==self.key and mode.get('phase')==3:
+                error=str(SelectionEnded(self.key[0],mode))
+            self.window=None
+            self.end_reason=self.message=error
+            return
+        if not received or self.window is None:return
+        stamp,session,epoch,phase,mask,*codes=struct.unpack_from('<3I2B6hi8h',raw)
+        torque=[v/200 for v in struct.unpack_from('<8h',raw,46)]
+        paired=(diag.get('session'),mode.get('epoch'))==self.key and (stamp-diag.get('time_ms',stamp))%2**32<=150
+        f=dict(diag if paired else {},time_ms=stamp,session=session,sample_fresh=mask==255,
+               position=[v/5000 for v in codes[:7]]+[codes[14]/10000],valid_mask=mask,
+               velocity_rad_s=[v/1000 for v in codes[7:14]],feedback_torque_nm=torque,
+               cartesian=dict(mode if paired else {},epoch=epoch,phase=phase))
+        self.feedback=received*1e-6,f
+        # Reporting can skip ticks without expiring a native session. H7 enforces the grant.
+        self.window.stamp=stamp
+        if mask==255:
+            self.window.confirmed_stamp=stamp
+            self.window.confirmed_phase=phase
+            self.window.confirmed_at=received*1e-6
+            if self.window.ready_since is None:self.window.ready_since=received*1e-6
+        else:
+            self.window.ready_since=None
+        if paired and diag.get('time_ms')!=self.last_diag:
+            self.last_diag=diag['time_ms']
+            measured=(diag.get('torque') or {})
+            self.drive_samples.append(dict(sample_ms=self.last_diag,accepted=mode.get('accepted'),
+                                           source_feedback_ms=mode.get('source_feedback_ms'),
+                                           output_nm=measured.get('output_nm')))
+        if ident and ident!=self.last_id:
+            self.last_id=ident
+            matched=next((r for r in reversed(self.references) if r[0]==ref_at),None)
+            if matched:
+                self.dispatched=(*matched,dict(stamp=source,sent_at=sent_at*1e-6,holding=holding,
+                    requested=ideal.tolist(),budget=budget.tolist(),limited=flags.tolist(),sent=tau.tolist(),
+                    slew_limited=slew_limited.tolist(),braking_limited=braking_limited.tolist(),
+                    equilibrium=matched[1]['pose'][:3],lead_limited=False,prediction_ms=prediction_ms))
+            self.effort_ticks.append(dict(session=session,epoch=epoch,stamp=source,id=ident,compute_us=compute,
+                                           host_sent_s=sent_at*1e-6,sent=tau.tolist(),holding=holding,
+                                           prediction_ms=prediction_ms,slew_limited=slew_limited.tolist(),
+                                           braking_limited=braking_limited.tolist()))
+        self.message=('正在保持最后已检查的位置' if holding else
+                      '派端阻抗 · H7 力矩执行' if phase==2 else '等待 H7 首帧确认')
+
+    def close(self):
+        self.worker.close()
+        self.stop.set()
+        self.thread.join(timeout=1.)
+
+
+class Compare(Node):
+    def __init__(self):
+        super().__init__('h7_compare')
+        self.arm=Arm()
+        self.get_logger().info(f"ROS 末端阻抗控制器 {CONTROLLER_VERSION}")
+        self.mass=self.declare_parameter('known_payload_kg',0.).value
+        if self.mass not in (0.,.4):raise ValueError('请选择空夹或已夹持 400 g')
+        self.trace=ComparisonTrace(get_logging_directory())
+        self.link=PiLink(self.declare_parameter('pi_host','10.42.0.1').value,self.trace,self.arm)
+        self.joints=self.create_publisher(JointState,'/joint_states',1)
+        # Display and TF can observe real joints in HOLD. Only the granted stream feeds planning.
+        self.observed=self.create_publisher(JointState,'/right/comparison_observed_joints',1)
+        self.permission=self.create_publisher(UInt64,'/right/tool_permission',1)
+        self.notice=self.create_publisher(String,'/right/comparison_notice',1)
+        self.seed=self.create_publisher(JointState,'/right/comparison_seed',QoSProfile(depth=1,durability=DurabilityPolicy.TRANSIENT_LOCAL))
+        self.reference=self.create_publisher(JointTrajectoryPoint,'/right/comparison_reference',1)
+        self.create_subscription(JointTrajectoryPoint,'/right/impedance_reference',self.command,1)
+        self.create_subscription(String,'/impedance_sim/dynamic_result',self.model,1)
+        self.create_subscription(InteractiveMarkerFeedback,'/right/end_effector_target/feedback',
+                                 self.marker_feedback,qos_profile_sensor_data)
+        self.marker=None
+        self.trace_until=0.
+        self.actual_pose=None
+        self.actual_stamp=None
+        self.snapshot_pub=self.create_publisher(String,'/right/local_snapshot',1)
+        self.create_subscription(Float64,'/right/known_payload',self.payload,1)
+        self.gains=dict(self.arm.config['combined_impedance'])
+        # The wire protocol reserves zero for "no gains loaded", including at startup.
+        self.revision=1 if self.gains is not None else 0
+        self.sim_torque=None
+        self.last_model=0.
+        self.last_report=0.
+        self.last_stamp=None
+        self.last_dispatch=None
+        self.key=None
+        self.aligned=False
+        self.create_timer(.02,self.advance)
+
+    def payload(self,msg):
+        if msg.data in (0.,.4):
+            self.mass=msg.data
+
+    def marker_feedback(self,msg):
+        """Keep the operator's raw RViz pose separate from the collision-checked reference."""
+        if msg.event_type not in (msg.POSE_UPDATE,msg.MOUSE_UP):return
+        p,q=msg.pose.position,msg.pose.orientation
+        self.marker=dict(at=time.monotonic(),frame=msg.header.frame_id,name=msg.marker_name,
+                         pose=[p.x,p.y,p.z,q.x,q.y,q.z,q.w])
+
+    def model(self,msg):
+        data=json.loads(msg.data)
+        gains=data['gain_targets']
+        if gains!=self.gains:self.revision+=1
+        self.gains=gains
+        self.sim_torque=data['joint_command_nm']
+        self.last_model=time.monotonic()
+
+    def command(self,msg):
+        now=time.monotonic()
+        at,f=self.link.feedback
+        mode=f.get('cartesian') or {}
+        window=self.link.window
+        if (not window or window.ready_since is None or self.key!=window.key or
+            self.key!=(f.get('session'),mode.get('epoch')) or
+            mode.get('phase') not in (1,2) or now-at>.15 or not self.gains):
+            return
+        q,dq=np.asarray(msg.positions),np.asarray(msg.velocities)
+        if q.shape!=(9,) or dq.shape!=(9,) or not np.isfinite(np.r_[q,dq]).all():return
+        if not self.aligned:
+            if np.max(np.abs(q[:7]-f['position'][:7]))>.025 or np.max(np.abs(dq[:7]))>.10:return
+            self.aligned=True
+        pos,rot,jac=self.arm.fk(q[:7])
+        g=self.gains
+        ref=dict(epoch=mode['epoch'],feedback_ms=f['time_ms'],revision=self.revision,
+            pose=[*pos,*Rotation.from_matrix(rot).as_quat()],twist=(jac@dq[:7]).tolist(),
+            stiffness=g['linear_stiffness']+g['angular_stiffness'],damping=g['linear_damping']+g['angular_damping'],
+            payload_kg=self.mass,opening=float(np.clip(np.mean(q[7:])/(np.pi/6)+.5,0,1)))
+        self.link.reference(now,ref,msg)
+
+    def advance(self):
+        now=time.monotonic()
+        self.link.refresh(now)
+        at,f=self.link.feedback
+        m=f.get('cartesian') or {}
+        fresh=now-at<.15
+        window=self.link.window
+        key=(window.key if window and window.confirmed_stamp is not None and
+             now-window.confirmed_at<CONTROL_LEASE_MS/1000 else None)
+        if key:self.trace_until=now+3.
+        if key!=self.key:
+            self.key=key
+            self.aligned=False
+            self.link.outgoing=None
+            self.last_stamp=None
+        dispatched=self.link.dispatched
+        # Keep comparison simulation on the same stationary reference while the
+        # board is still dispatching. Preserve the original planner time in diagnostics.
+        if key and dispatched and dispatched[1]['epoch']==key[1]:
+            publish_at=dispatched[3]['sent_at'] if dispatched[3]['holding'] else dispatched[0]
+            if publish_at!=self.last_dispatch and now-publish_at<.15:
+                self.reference.publish(dispatched[2])
+                self.last_dispatch=publish_at
+        real=f.get('position') or []
+        valid=(fresh and len(real)==8 and f.get('valid_mask')==255 and all(isinstance(v,(int,float)) and math.isfinite(v) for v in real))
+        if valid and self.last_stamp!=(f['session'],f['time_ms']):
+            joints=JointState()
+            joints.header.stamp=self.get_clock().now().to_msg()
+            joints.name=JOINTS
+            joints.position=real[:7]+[(real[7]-.5)*np.pi/6]*2
+            self.observed.publish(joints)
+            if key:
+                if self.last_stamp is None:self.seed.publish(joints)
+                self.joints.publish(joints)
+            pos,rot,_=self.arm.fk(real[:7])
+            self.actual_pose=[*pos,*Rotation.from_matrix(rot).as_quat()]
+            self.actual_stamp=(f['session'],f['time_ms'])
+            self.last_stamp=f['session'],f['time_ms']
+        if now-self.last_report>.09:
+            msg=self.link.message
+            if key and not valid:msg='等待七轴和已归零的夹爪反馈'
+            elif key and not self.aligned:msg='等待 ROS 从实测姿态给出首个参考'
+            # A read-only observation must never be advertised as control readiness.
+            if not valid:
+                notice='只读观测：等待新鲜、完整的实测关节反馈'
+            elif not key:
+                state='H7 已转保持' if m.get('phase')==3 else '未取得本次运动许可'
+                notice=f'{state} · 正在显示实测姿态'
+            else:
+                notice=''
+            if self.link.end_reason and not key:
+                notice+=' ｜ '+self.link.end_reason
+            grant=((int(key[0])<<32)|int(key[1])) if key and valid and not notice and window.confirmed_phase==2 else 0
+            self.permission.publish(UInt64(data=grant))
+            self.notice.publish(String(data=notice))
+            measured=f.get('feedback_torque_nm') or [None]*8
+            # H7 already publishes signed, post-transmission torque for each drive.
+            # For c=grip-roll, virtual work gives T_roll=t_roll_drive+t_grip_drive.
+            drive=list((f.get('torque') or {}).get('output_nm') or [None]*8)
+            command=drive.copy()
+            measured=list(measured)
+            for values in (command,measured):
+                values[6]=values[6]+values[7] if None not in values[6:8] else None
+            ratio=self.arm.config['motor_signed_ratio']
+            joint_cap=[c*abs(r) for c,r in zip(m.get('cap',[]),ratio)]
+            simulation=list(self.sim_torque[:7])+[None] if self.sim_torque and now-self.last_model<.2 and self.aligned else None
+            # Periodic snapshots cover the approach and the next three seconds of available feedback.
+            effort = (dispatched[3] if (key and dispatched and dispatched[1]['epoch']==key[1]
+                      and now-dispatched[3]['sent_at'] <= EFFORT_TTL_MS*.001) else None)
+            if now<self.trace_until:
+                self.trace.record('sample',session=f.get('session'),stamp=f.get('time_ms'),
+                    feedback_age_ms=round(1000*(now-at)) if at else None,marker=self.marker,
+                    actual=self.actual_pose if valid and self.actual_stamp==(f['session'],f['time_ms']) else None,
+                    last_reference=(dict(at=dispatched[0],pose=dispatched[1]['pose'],
+                        stamp=dispatched[1]['feedback_ms'],epoch=dispatched[1]['epoch'],
+                        q=list(dispatched[2].positions[:7]),dq=list(dispatched[2].velocities[:7])) if dispatched else None),
+                    mode=m or None,aligned=self.aligned,status=msg,faults=f.get('faults'),
+                    q=real,velocity=f.get('velocity_rad_s'),ros_effort=effort,command_nm=command,measured_nm=measured,
+                    drive_samples=[self.link.drive_samples.popleft() for _ in range(len(self.link.drive_samples))],
+                    effort_ticks=[self.link.effort_ticks.popleft() for _ in range(len(self.link.effort_ticks))])
+            report=json.dumps(dict(grant=grant,remote_backoff=f.get('web_backoff',False),q=real,
+                gains=self.gains,payload_kg=self.mass, reference=dispatched[1]['pose'] if key and dispatched else None,message=msg,fresh=fresh,ros_effort=effort,mode=m,drive=drive,command=command,measured=measured,sim=simulation,joint_cap=joint_cap,
+                motor_peak=self.arm.config['motor_catalogue']['peak_Nm'],signed_ratio=self.arm.config['motor_signed_ratio'],
+                stamp=f.get('time_ms'),session=f.get('session')),allow_nan=False)
+            self.snapshot_pub.publish(String(data=report))
+            self.last_report=now
+
+
+def main():
+    rclpy.init()
+    node=Compare()
+    try:rclpy.spin(node)
+    except (KeyboardInterrupt,ExternalShutdownException):pass
+    finally:
+        node.link.close()
+        node.trace.close()
+        node.destroy_node()
+        if rclpy.ok():rclpy.shutdown()
+
+if __name__=='__main__':main()

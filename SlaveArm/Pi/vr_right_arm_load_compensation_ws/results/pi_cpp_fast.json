@@ -1,0 +1,22 @@
+{
+  "archived_frames": 337,
+  "completed_late": 0,
+  "cycle": {
+    "max_ms": 0.575167,
+    "p50_ms": 0.252875,
+    "p95_ms": 0.3185145999999999,
+    "p99_ms": 0.37743157999999966
+  },
+  "fast_control": {
+    "max_ms": 0.574292,
+    "p50_ms": 0.252584,
+    "p95_ms": 0.3179315999999999,
+    "p99_ms": 0.37655948999999955
+  },
+  "fast_over_5_ms": 0,
+  "implementation": "C++",
+  "iterations": 2500,
+  "missed_starts": 0,
+  "posture_worker": null,
+  "qp_solves_including_warmup": 2626
+}

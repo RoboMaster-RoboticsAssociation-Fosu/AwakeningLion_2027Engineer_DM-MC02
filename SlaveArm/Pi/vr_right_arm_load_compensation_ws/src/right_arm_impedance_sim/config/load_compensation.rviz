@@ -1,0 +1,195 @@
+Panels:
+- Class: rviz_common/Displays
+  Help Height: 70
+  Name: Displays
+  Property Tree Widget:
+    Expanded:
+    - /MotionPlanning1
+    - /MotionPlanning1/Scene Geometry1
+    - /MotionPlanning1/Scene Robot1
+    - /MotionPlanning1/Planning Request1
+    - /MotionPlanning1/Planning Metrics1
+    - /MotionPlanning1/Planned Path1
+    Splitter Ratio: 0.5
+  Tree Height: 76
+- Class: rviz_common/Views
+  Expanded:
+  - /Current View1
+  Name: Views
+  Splitter Ratio: 0.5
+- Class: arm_v2_cat_vr/MotionPlanning
+  Name: MotionPlanning
+- Class: right_arm_impedance_sim/Tuning
+  Name: 空间阻抗
+Visualization Manager:
+  Class: ''
+  Displays:
+  - Class: rviz_default_plugins/Marker
+    Enabled: true
+    Name: TCP displacement
+    Topic:
+      Value: /impedance_sim/displacement
+    Value: true
+  - Class: rviz_default_plugins/MarkerArray
+    Enabled: true
+    Name: Mouse contact
+    Topic:
+      Depth: 1
+      Value: /impedance_sim/mouse_markers
+    Value: true
+  - Class: rviz_default_plugins/MarkerArray
+    Name: VR Preview Targets
+    Enabled: true
+    Topic:
+      Value: /right_arm/preview_targets
+      Depth: 1
+      Reliability Policy: Reliable
+      Durability Policy: Volatile
+    Value: true
+  - Class: rviz_default_plugins/RobotModel
+    Name: Live Robot
+    Enabled: true
+    Alpha: 1
+    Description Source: Topic
+    Description Topic:
+      Value: /robot_description
+      Depth: 1
+      Durability Policy: Transient Local
+      Reliability Policy: Reliable
+    Visual Enabled: true
+    Collision Enabled: false
+    Update Interval: 0
+    Value: true
+  - Alpha: 0.5
+    Cell Size: 1
+    Class: rviz_default_plugins/Grid
+    Color: 160; 160; 164
+    Enabled: true
+    Line Style:
+      Line Width: 0.029999999329447746
+      Value: Lines
+    Name: Grid
+    Normal Cell Count: 0
+    Offset:
+      X: 0
+      Y: 0
+      Z: 0
+    Plane: XY
+    Plane Cell Count: 10
+    Reference Frame: <Fixed Frame>
+    Value: true
+  - Class: rviz_default_plugins/InteractiveMarkers
+    Enable Transparency: true
+    Enabled: true
+    Interactive Markers Namespace: /right/direct_joint_rings
+    Name: Right Direct Joint Rings
+    Show Axes: false
+    Show Descriptions: false
+    Show Visual Aids: false
+    Value: true
+  - Class: rviz_default_plugins/InteractiveMarkers
+    Enable Transparency: true
+    Enabled: true
+    Interactive Markers Namespace: /right/end_effector_target
+    Name: Right End Effector Target
+    Show Axes: false
+    Show Descriptions: false
+    Show Visual Aids: false
+    Value: true
+  - Class: rviz_default_plugins/InteractiveMarkers
+    Enable Transparency: true
+    Enabled: true
+    Interactive Markers Namespace: /right/energy_target
+    Name: Energy Target
+    Show Axes: false
+    Show Descriptions: false
+    Show Visual Aids: false
+    Value: true
+  - Class: rviz_default_plugins/MarkerArray
+    Name: Planned Trajectory
+    Enabled: true
+    Value: true
+    Topic:
+      Depth: 5
+      Durability Policy: Transient Local
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /right_arm/planned_paths
+  - Class: rviz_default_plugins/MarkerArray
+    Name: Planned Robot
+    Enabled: true
+    Value: true
+    Topic:
+      Depth: 1
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /right_arm/planned_robot
+  Enabled: true
+  Global Options:
+    Background Color: 48; 48; 48
+    Fixed Frame: world
+    Frame Rate: 1000000
+  Name: root
+  Tools:
+  - Class: rviz_default_plugins/Interact
+    Hide Inactive Objects: true
+  - Class: rviz_default_plugins/MoveCamera
+  - Class: rviz_default_plugins/Select
+  - Class: right_arm_impedance_sim/Push
+  Transformation:
+    Current:
+      Class: rviz_default_plugins/TF
+  Value: true
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 2.0
+      Enable Stereo Rendering:
+        Stereo Eye Separation: 0.05999999865889549
+        Stereo Focal Distance: 1
+        Swap Stereo Eyes: false
+        Value: false
+      Focal Point:
+        X: 0
+        Y: 0
+        Z: 0.20000000298023224
+      Focal Shape Fixed Size: true
+      Focal Shape Size: 0.05000000074505806
+      Invert Z Axis: false
+      Name: Current View
+      Near Clip Distance: 0.009999999776482582
+      Pitch: 0.3703983724117279
+      Target Frame: <Fixed Frame>
+      Value: true
+      Yaw: 5.658585071563721
+    Saved: null
+Window Geometry:
+  Displays:
+  - Class: rviz_default_plugins/Marker
+    Enabled: true
+    Name: TCP displacement
+    Topic:
+      Value: /impedance_sim/displacement
+    Value: true
+  - Class: rviz_default_plugins/MarkerArray
+    Enabled: true
+    Name: Mouse contact
+    Topic:
+      Depth: 1
+      Value: /impedance_sim/mouse_markers
+    Value: true
+    collapsed: false
+  Height: 840
+  Hide Left Dock: false
+  Hide Right Dock: false
+  MotionPlanning:
+    collapsed: false
+  MotionPlanning - Trajectory Slider:
+    collapsed: false
+  QMainWindow State: 000000ff00000000fd0000000100000000000002b4000002f2fc0200000004fb00000044004d006f00740069006f006e0050006c0061006e006e0069006e00670020002d0020005400720061006a006500630074006f0072007900200053006c00690064006500720000000000ffffffff0000003f00fffffffb0000001c004d006f00740069006f006e0050006c0061006e006e0069006e0067010000003b000001750000016900fffffffb000000100044006900730070006c00610079007301000001b6000000cd000000c700fffffffb0000000a005600690065007700730100000289000000a4000000a000ffffff000001f6000002f200000004000000040000000800000008fc0000000100000002000000010000000a0054006f006f006c00730100000000ffffffff0000000000000000
+  Views:
+    collapsed: false
+  Width: 1200
+  X: 890
+  Y: 306

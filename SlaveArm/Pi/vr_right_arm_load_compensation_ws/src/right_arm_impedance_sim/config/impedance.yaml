@@ -1,0 +1,127 @@
+# Cartesian stiffness selected from the static compliance study. Base-frame components, TCP at right_tool0.
+translation_stiffness_N_per_m: [200.0, 200.0, 200.0]
+rotation_stiffness_Nm_per_rad: [3.0, 3.0, 3.0]
+# Simulation design choices for stiffness selection, not identified hardware properties.
+design_force_N: 2.0
+design_displacement_m: 0.010
+design_moment_Nm: 0.10
+design_rotation_deg: 2.0
+payloads_kg: [0.0, 0.4, 0.8]
+mass_uncertainty_kg: 0.2
+nominal_payload_com_from_tcp_m: [0.0, 0.0, 0.0]
+poses_rad:
+  - [0.0109, 0.4042, 0.0014, 0.7482, -0.0345, -0.3442, 0.0337]
+  - [0.4787, 0.2589, -0.7010, 0.8750, -0.3146, -0.4329, -0.3556]
+  - [-0.2705, 1.8910, 1.1900, 1.1428, 0.8875, 1.1330, -1.0973]
+h7_joint_limits_rad:
+  lower: [-2.921, 0.0, -3.022, 0.0, -2.918, -2.373, null]
+  upper: [2.719, 2.898, 2.910, 3.492, 3.018, 2.373, null]
+# Joint side / motor side signed effort ratio, followed by protocol magnitude at motor.
+motor_signed_ratio: [2.0, 1.0, 1.0, -1.0, 1.0, -1.0, -2.0, -1.0]
+motor_protocol_cap_Nm: [28.0, 200.0, 40.0, 150.0, 12.5, 12.5, 5.5, 5.5]
+motor_update_ms: [2, 2, 2, 2, 2, 2, 1, 1]
+# Cartesian damping, full inertia matrix and hardware limits have not been identified.
+translation_damping_Ns_per_m: null
+rotation_damping_Nms_per_rad: null
+joint_space_inertia: null
+friction_function: ArmDynamics_Friction
+local_inertia_function: ArmDynamics_Inertia
+identified_inertia_axes: [Pitch1, Roll1, Pitch2]
+nullspace_posture_gains: null
+validated_torque_and_slew_limits: null
+measured_delay_and_bandwidth: null
+# Firmware reference metadata, not a replacement for unidentified impedance/dynamic gains.
+axis_order: [Yaw, Pitch1, Roll1, Pitch2, Roll2, Pitch3, Roll3, GripDrive]
+arm_update_ms: 1
+measured_gravity_function: ArmGravityCompensation_CalculateFitted
+gravity_m_per_s2: 9.80665
+gravity_source_sha256: 76f76abc2e9cff2568e0ab0e9e8137c8fa0a65a3aa02b437d54de8549c57cccb
+
+# Dynamic preview only, independent of hardware settings. Identified diagonal terms on
+# Pitch1, Roll1 and Pitch2 are read from the compiled fit in its linear range.
+cartesian_simulation:
+  step_s: 0.004
+  translation_damping_Ns_per_m: [36.0, 36.0, 36.0]
+  rotation_damping_Nms_per_rad: [1.2, 1.2, 1.2]
+  assumed_inertia_kg_m2: {Yaw: 0.35, Roll2: 0.025, Pitch3: 0.035, Roll3: 0.012}
+  # A little joint damping dissipates redundant motion with no posture spring.
+  joint_damping_Nms_per_rad: [0.30, 0.50, 0.25, 0.30, 0.04, 0.05, 0.02]
+  # Optional horizontal, unilateral contact at the TCP (normal along base +Z).
+  plane_below_home_m: 0.010
+  plane_stiffness_N_per_m: 1000.0
+  plane_damping_Ns_per_m: 12.0
+
+# Current manufacturer catalogue models on the 24 V bus. Values refer to the
+# gearbox output shaft and precede the arm's signed external transmission.
+motor_catalogue:
+  model: [J4340-2EC, J10010L, J4340-V1.1, J6248P, J4310-V1.2, J4310-V1.2, RS05, RS05]
+  peak_Nm: [27, 120, 40, 97, 12.5, 12.5, 5.5, 5.5]
+  # RS05 model manual (260713) rates the 70 x 70 mm heat sink at 1.6 Nm.
+  rated_Nm: [9, 40, 12, 30, 3.5, 3.5, 1.6, 1.6]
+  grip_coordinate_reserve_Nm: 1.0
+
+# Stationary-reference gains in the right_base_link frame. The planner's reference
+# speed blends towards the tracking scales below.
+combined_impedance:
+  linear_stiffness: [4693.0, 4370.0, 1691.0]
+  angular_stiffness: [122.55, 98.8, 134.9]
+  linear_damping: [510.835, 58.0, 206.045]
+  angular_damping: [1.044, 2.378, 5.8]
+
+# Start at the empty-claw bench P50 until all eight CAN channels provide completion history.
+wired_tuning:
+  initial_prediction_ms: 7.0
+  observer_time_s: 0.045
+  residual_weight: 0.15
+  feedback_weight: 0.35
+  mpc_velocity_weight_s2: 0.00008
+  mpc_torque_change_weight: 10.0
+  tracking:
+    stiffness_scale: 0.68
+    damping_scale: 0.88
+    feedback_weight: 0.12
+    release_s: 0.45
+
+# Desktop mouse-contact tuning. Higher Y/Z stiffness limits displacement from
+# the recorded oblique push. Joint velocity damping suppresses release rebound.
+wired_preview:
+  combined_impedance:
+    linear_stiffness: [3788.98, 4634.50, 1966.90]
+    angular_stiffness: [92.235, 74.36, 101.53]
+    linear_damping: [387.53, 40.0, 156.31]
+    angular_damping: [0.72, 1.64, 4.0]
+  wired_tuning:
+    observer_time_s: 0.070
+    residual_weight: 0.08
+    feedback_weight: 0.055
+    mpc_velocity_weight_s2: 0.00020
+    mpc_torque_change_weight: 20.0
+    joint_velocity_damping_Nms_per_rad: [3.0, 5.0, 2.5, 3.0, 0.4, 0.5, 0.2]
+    tracking:
+      stiffness_scale: 0.96
+      damping_scale: 1.25
+      feedback_weight: 0.10
+      release_s: 0.32
+
+# Commissioning assumption in joint coordinates, half the empty-plant diagonal.
+# Replace with measured lower bounds when free-motion and release data are available.
+commissioning_inertia_kg_m2: [0.175, 0.619, 0.1805, 0.239, 0.0125, 0.0175, 0.006]
+
+# Ordinary H7 MIT gains in motor coordinates, from arm_task.c. The remaining
+# values tune the offline Cartesian outer loop without changing the inner loop.
+load_compensation_preview:
+  motor_kp: [32.0, 220.0, 32.0, 120.0, 32.0, 32.0, 32.0]
+  motor_kd: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+  gains:
+    linear_stiffness: [480.0, 480.0, 520.0]
+    angular_stiffness: [12.0, 12.0, 10.0]
+    linear_damping: [20.0, 20.0, 23.0]
+    angular_damping: [1.2, 1.2, 1.0]
+  bias_rate: [2600.0, 2600.0, 3000.0, 65.0, 65.0, 55.0]
+  bias_direction_damping_Ns_m: 52.0
+  posture_search_period_s: 0.040
+  posture_smoothing_s: 0.12
+  posture_speed_rad_s: 0.22
+  posture_speed_scale_N: 3.0
+  posture_search_step_rad: 0.05
+  posture_distance_cost: 0.18

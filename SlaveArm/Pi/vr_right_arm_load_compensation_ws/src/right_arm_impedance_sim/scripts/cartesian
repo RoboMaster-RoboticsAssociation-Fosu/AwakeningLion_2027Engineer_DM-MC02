@@ -1,0 +1,590 @@
+#!/usr/bin/python3
+"""ROS front end for the simulated Cartesian impedance loop, with base-frame inputs."""
+import json
+import os
+import time
+from types import SimpleNamespace
+from pathlib import Path
+
+import numpy as np
+import rclpy
+from geometry_msgs.msg import Point, PoseStamped, PoseArray
+from trajectory_msgs.msg import JointTrajectoryPoint
+from rcl_interfaces.msg import ParameterDescriptor, SetParametersResult
+from rclpy.node import Node
+from rclpy.qos import QoSProfile, DurabilityPolicy
+from rclpy.executors import ExternalShutdownException
+from scipy.spatial.transform import Rotation
+from sensor_msgs.msg import JointState
+from std_msgs.msg import Bool, Empty, Header, String, Float64
+from visualization_msgs.msg import Marker, MarkerArray
+from right_arm_impedance_sim.msg import MouseRay
+from mouse_contact import MouseContact, OPERATOR_FORCE_LIMIT_N
+
+from cartesian_model import CartesianPlant
+from statics import Arm, NAMES
+
+
+# Historical manual ranges. Extend the editor to cover each installed transport gain.
+GAIN_GROUPS = {'linear_stiffness': ('k', slice(0, 3), 800.0), 'angular_stiffness': ('k', slice(3, 6), 12.0),
+               'linear_damping': ('d', slice(0, 3), 80.0), 'angular_damping': ('d', slice(3, 6), 3.0)}
+
+
+class CartesianNode(Node):
+    """Hold each reference or applied wrench until the next operator edit."""
+    def __init__(self):
+        super().__init__('cartesian')
+        fixed = ParameterDescriptor(read_only=True)
+        pose = self.declare_parameter('pose', 2, fixed).value
+        mass = self.declare_parameter('payload_kg', 0.4, fixed).value
+        estimate = self.declare_parameter('estimated_kg', 0.4, fixed).value
+        self.plant = CartesianPlant(Arm(), pose, mass, estimate)
+        self.combined = self.declare_parameter('combined', False, fixed).value
+        self.real_comparison = self.declare_parameter('real_comparison', False, fixed).value
+        predictive = self.declare_parameter('predictive_effort', False, fixed).value
+        wired_preview = self.declare_parameter('wired_preview', False, fixed).value
+        self.position_drive = self.declare_parameter('position_drive', '', fixed).value
+        if self.position_drive not in ('', 'position', 'load_compensation'):
+            raise ValueError('Invalid position drive')
+        if self.position_drive and (self.real_comparison or not self.combined or wired_preview):
+            raise ValueError('The joint-position drive requires the combined desktop simulation')
+        self.wired_preview = wired_preview or bool(self.position_drive)
+        preview = self.plant.arm.config['wired_preview'] if wired_preview and not self.real_comparison else None
+        wired_board_preview = self.real_comparison and predictive and bool(
+            os.getenv('ARM_IMPEDANCE_GRANT') and os.getenv('ARM_IMPEDANCE_IPC_PORT'))
+        wired = wired_preview or wired_board_preview
+        if self.position_drive:
+            from load_compensation import LoadCompensationDrive
+            self.plant.dt = .001
+            self.plant.gain_blend = -np.expm1(-self.plant.dt / .12)
+            self.plant.local_controller = LoadCompensationDrive(
+                self.plant, compensate=self.position_drive == 'load_compensation')
+            if self.position_drive == 'load_compensation':
+                self.plant.posture_allowed = False
+                self.create_subscription(Bool, '/right/redundant_posture_allowed',
+                                         lambda msg: setattr(self.plant, 'posture_allowed', msg.data), 1)
+        elif wired or (self.real_comparison and predictive):
+            from delayed_actuator import DelayedActuator, WiredTiming
+            if wired:
+                from pi_controller import WiredPiController
+                self.plant.dt = .001
+                self.plant.gain_blend = -np.expm1(-self.plant.dt / .12)
+
+                def native_controller(plant, horizon):
+                    tuning = preview['wired_tuning'] if preview is not None else None
+                    return WiredPiController(plant.arm, plant.empty_inertia, plant.joint_damping,
+                                             'blend', horizon, tuning=tuning)
+
+                self.plant.local_controller = DelayedActuator(self.plant,native_controller,WiredTiming())
+            else:
+                self.plant.local_controller = DelayedActuator(self.plant)
+        elif self.real_comparison:
+            from live_controller import LiveController
+            self.plant.local_controller = LiveController(self.plant)
+        if self.real_comparison:
+            self.create_subscription(JointState,'/right/comparison_seed',self.seed_event,
+                QoSProfile(depth=1,durability=DurabilityPolicy.TRANSIENT_LOCAL))
+        wired_gains = self.plant.arm.config['combined_impedance']
+        transport = preview['combined_impedance'] if preview is not None else wired_gains
+        if self.position_drive:
+            transport = self.plant.arm.config['load_compensation_preview']['gains']
+        self.mpc = None
+        profile_path = self.declare_parameter('mpc_profile', '', fixed).value
+        if profile_path or self.wired_preview:
+            from std_srvs.srv import SetBool
+            self.stop_planner = self.create_publisher(Empty, '/right/manual_takeover', 1)
+            self.planner_mode = self.create_client(SetBool, '/right/set_direct_mode')
+            self.create_subscription(Empty, '~/recover', self.request_recovery, 1)
+            self.recovering = None
+            self.recovery_note = ''
+        if profile_path:
+            if self.real_comparison or self.wired_preview or not self.combined:
+                raise ValueError('The interactive MPC requires the standalone planner simulation')
+            from rviz_controller import InteractiveDrive
+            profile = json.loads(Path(profile_path).read_text())
+            transport = profile['combined_impedance']
+            self.plant.set_reference(self.plant.q, np.zeros(7))
+            self.plant.local_controller = InteractiveDrive(self.plant, profile)
+            self.mpc = self.plant.local_controller.estimator
+            from survey.replay import Replay
+            self.lab = Replay(self.plant, profile)
+            self.create_subscription(String, '~/comparison_action', self.comparison_action, 5)
+            self.mpc_name = profile['name']
+            self.get_logger().info(f'Interactive path MPC: {self.mpc_name}')
+        gain_limits = wired_gains if preview is not None else transport
+        self.edit_limits = {name: max(legacy_limit, max(transport[name]), max(gain_limits[name]))
+                            for name, (_, _, legacy_limit) in GAIN_GROUPS.items()}
+        if self.mpc is not None:
+            # Offer the numerical range actually needed by the installed standalone presets.
+            for name, limit in self.edit_limits.items():
+                self.edit_limits[name] = max(limit, *(max(self.lab.preset_gains(key)[name])
+                                                      for key in self.lab.methods))
+        self.known_payload = mass if self.real_comparison else None
+        if self.real_comparison:
+            self.create_subscription(Float64,'/right/known_payload',self.payload_event,1)
+        self.last_reference = None
+        self.finger_target = np.zeros(2)
+        self.unit_pose = None
+        self.attached = False
+        if self.combined:
+            self.plant.payload = self.plant.estimate = self.known_payload or 0.
+            self.plant.fingers[:] = self.finger_target[:] = np.pi/12
+            self.create_subscription(JointTrajectoryPoint, '/right/comparison_reference' if self.real_comparison else '/right/impedance_reference', self.reference_event, 1)
+            self.create_subscription(PoseArray, '/right/energy_state', self.cargo_event, 1)
+            self.create_subscription(Float64, '/right/energy_support_z',
+                                     lambda msg: setattr(self.plant, 'support_z', msg.data),
+                                     QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+        else:
+            self.create_subscription(Float64, '/right/gripper_opening', self.free_opening, 1)
+        if profile_path or preview is not None or self.position_drive:
+            # The planner checks references. Mouse forces and tracking error can
+            # move the simulated arm away from those references between samples.
+            from ament_index_python.packages import get_package_share_directory
+            from right_arm_sim_contacts import SimulationContacts
+            model = Path(get_package_share_directory('arm_v2_cat_vr')) / 'model'
+            joint_names = NAMES + ['right_link_009_1_joint', 'right_link_009_2_joint']
+            self.plant.use_self_contacts(SimulationContacts(str(model), joint_names))
+        self.inputs = {}
+        for key in ('target_offset_m', 'target_rotvec_rad', 'force_N', 'moment_Nm'):
+            p = self.declare_parameter(key, [0.0] * 3)
+            result = self.validate([p])
+            if not result.successful:
+                raise ValueError(result.reason)
+            self.inputs[key] = np.array(p.value)
+        plane = self.declare_parameter('plane_enabled', False)
+        if not self.validate([plane]).successful:
+            raise ValueError('实机对照禁用仿真施力')
+        self.plant.plane_enabled=plane.value
+        self.mouse = MouseContact(self.plant.arm)
+        self.plant.mouse = self.mouse
+        self.last_mouse = 0.
+        self.scene_q = None
+        self.scene_inputs = None
+        for name, (field, axes, _) in GAIN_GROUPS.items():
+            initial = transport[name] if self.combined else getattr(self.plant, field)[axes].tolist()
+            gain = self.declare_parameter(name, initial)
+            if not self.validate([gain]).successful:
+                raise ValueError('Invalid ' + name)
+            getattr(self.plant, field)[axes] = gain.value
+            getattr(self.plant, field+'_target')[axes] = gain.value
+        for name, default in [('mouse_mode', 'push'), ('mouse_axis', -1)]:
+            param = self.declare_parameter(name, default)
+            if not self.validate([param]).successful:
+                raise ValueError('Invalid ' + name)
+            setattr(self.mouse, name.removeprefix('mouse_'), param.value)
+        self.apply([])
+        self.add_on_set_parameters_callback(self.validate)
+        self.add_post_set_parameters_callback(self.apply)
+        self.joints = self.create_publisher(JointState, 'joint_states', 5)
+        self.actual = self.create_publisher(PoseStamped, 'tcp_pose', 5)
+        self.reference = self.create_publisher(PoseStamped, 'target_pose', 5)
+        self.result = self.create_publisher(String, 'dynamic_result', 5)
+        self.visual = self.create_publisher(Marker, 'displacement', 10)
+        self.contact_visual = self.create_publisher(MarkerArray, 'mouse_markers', 1)
+        self.measured_opening=None
+        self.measured_at=0.
+        self.sim_seeded=False
+        if self.real_comparison:
+            self.measured_mesh=self.create_publisher(MarkerArray,'measured_arm',1)
+            self.sim_outline=self.create_publisher(Marker,'sim_outline',1)
+            self.create_subscription(JointState,'/right/comparison_observed_joints',self.measured_event,1)
+        else:
+            self.create_subscription(MouseRay, 'mouse_ray', self.mouse_event, 10)
+        self.steps_per_tick = 8 if wired else 2
+        self.saturated = np.zeros(7, dtype=bool)
+        self.limited = np.zeros(7, dtype=bool)
+        self.create_timer(self.plant.dt * self.steps_per_tick, self.advance)
+        self.get_logger().info('Cartesian impedance simulation ready in right_base_link')
+
+    def validate(self, params):
+        """Reject malformed vectors before changing the running simulation."""
+        for param in params:
+            if self.real_comparison and param.name in ('force_N','moment_Nm','plane_enabled') and np.any(param.value):
+                return SetParametersResult(successful=False, reason='实机对照禁用仿真施力')
+            if self.real_comparison and hasattr(self,'measured_mesh') and param.name in (
+                    'mouse_mode','mouse_axis','force_N','moment_Nm','plane_enabled'):
+                return SetParametersResult(successful=False, reason='实机对照只接受末端目标')
+            if self.combined and param.name in ('target_offset_m', 'target_rotvec_rad') and hasattr(self, 'last_mouse'):
+                return SetParametersResult(successful=False, reason='Use the collision-checked ROS end-effector target')
+            if param.name in GAIN_GROUPS:
+                v = np.asarray(param.value)
+                limit = self.edit_limits[param.name]
+                if v.shape != (3,) or v.dtype.kind not in 'if' or not np.all((v >= 0) & (v <= limit)):
+                    return SetParametersResult(successful=False, reason=f'{param.name} requires three values in [0, {limit}]')
+            if ((param.name == 'mouse_mode' and param.value not in ('push', 'twist'))
+                    or (param.name == 'mouse_axis' and param.value not in (-1, 0, 1, 2))):
+                return SetParametersResult(successful=False, reason='Unknown mouse mode or axis')
+            if param.name in ('target_offset_m', 'target_rotvec_rad', 'force_N', 'moment_Nm'):
+                v = np.asarray(param.value)
+                if v.shape != (3,) or v.dtype.kind not in 'if' or not np.isfinite(v).all():
+                    return SetParametersResult(successful=False, reason=param.name + ' requires three finite numbers')
+        return SetParametersResult(successful=True)
+
+    def apply(self, params):
+        """Apply accepted parameter changes without resetting angles, velocity or time."""
+        for param in params:
+            if param.name in GAIN_GROUPS:
+                field, axes, _ = GAIN_GROUPS[param.name]
+                getattr(self.plant, field+'_target')[axes] = param.value
+            elif param.name in ('mouse_mode', 'mouse_axis'):
+                self.mouse.release()
+                setattr(self.mouse, param.name.removeprefix('mouse_'), param.value)
+            elif param.name == 'plane_enabled':
+                self.plant.plane_enabled = param.value
+            elif param.name in self.inputs:
+                self.inputs[param.name] = np.array(param.value)
+        p = self.plant
+        if not self.combined:
+            p.target_p = p.home_p + self.inputs['target_offset_m']
+            p.target_r = Rotation.from_rotvec(self.inputs['target_rotvec_rad']).as_matrix() @ p.home_r
+        force = self.inputs['force_N']
+        # A vector request through ROS uses the same magnitude limit as the RViz dial.
+        scale = OPERATOR_FORCE_LIMIT_N / max(OPERATOR_FORCE_LIMIT_N, np.linalg.norm(force))
+        p.external = np.r_[scale * force, self.inputs['moment_Nm']]
+
+    def payload_event(self,msg):
+        if msg.data in (0.,.4):
+            self.known_payload=self.plant.payload=self.plant.estimate=msg.data
+
+    def measured_event(self,msg):
+        """Draw the actual links and fingers from one measured sample, independently of the plant."""
+        if list(msg.name)!=NAMES+['right_link_009_1_joint','right_link_009_2_joint'] or len(msg.position)!=9:
+            return
+        q=np.array(msg.position)
+        if not np.isfinite(q).all():
+            return
+        frames={}
+        pos,_,_=self.plant.arm.fk(q[:7],frames,q[7:])
+        self.measured_at=time.monotonic()
+        self.measured_opening=float(np.mean(q[7:])/(np.pi/6)+.5)
+        if self.measured_mesh.get_subscription_count():
+            header=Header(stamp=msg.header.stamp,frame_id='right_base_link')
+            scene=self.mouse.markers(SimpleNamespace(frames=frames,position=pos),header)
+            for marker in scene.markers:
+                marker.lifetime.nanosec=250000000
+            self.measured_mesh.publish(scene)
+
+    def seed_event(self, msg):
+        """Start each independent response from the admitted measured posture."""
+        if len(msg.position)!=9 or not np.isfinite(msg.position).all():
+            return
+        p=self.plant
+        self.sim_seeded=True
+        p.q=np.array(msg.position[:7])
+        p.dq=np.zeros(7)
+        p.fingers[:]=self.finger_target[:]=msg.position[7:]
+        p.position,p.rotation,p.jac=p.arm.fk(p.q,p.frames,p.fingers)
+        p.previous_linear_jac=p.jac[:3].copy()
+        p.set_reference(p.q,np.zeros(7))
+        p.local_controller.reset(p)
+        self.last_reference=None
+        self.scene_q=None
+
+    def free_opening(self, msg):
+        """Standalone mode has no planner; the same ratio drives both simulated jaw hinges."""
+        if np.isfinite(msg.data) and 0 <= msg.data <= 1:
+            self.finger_target[:] = (2 * msg.data - 1) * np.pi/12
+
+    def request_recovery(self, _msg):
+        """A deliberate local rearm cancels the old plan and obtains a new measured start."""
+        if self.plant.local_controller.hold is None or self.recovering is not None:
+            return
+        if not self.plant.local_controller.recovery_ready():
+            self.recovery_note = '请先卸力，等待驱动停稳且力矩流恢复。'
+            return
+        if not self.planner_mode.service_is_ready():
+            self.recovery_note = '等待仿真规划器就绪后再接管。'
+            return
+        from std_srvs.srv import SetBool
+        self.recovering = self.planner_mode.call_async(SetBool.Request(data=True))
+        self.recovery_note = '等待规划器从实测姿态重新准备。'
+        # This timeout cancels only this GUI request; the operator may retry.
+        self.recovery_deadline = time.monotonic() + 2.
+
+    def comparison_action(self, msg):
+        """Selection preserves live drive limits; playback advances an independent plant."""
+        action=msg.data
+        lab=self.lab
+        if action.startswith('select/'):
+            name=action[7:]
+            if name not in lab.methods or name==lab.method:
+                return
+            if self.plant.local_controller.hold is not None:
+                lab.note='请先按现有流程重新接管，再切换算法。'
+                return
+            # Algorithms sharing one physical preset keep the same edits. Explicit new
+            # presets restore their own edits; ROS parameters stay in actual GUI units.
+            previous = lab.method if 'combined_impedance' in lab.methods[lab.method] else 'base'
+            group = name if 'combined_impedance' in lab.methods[name] else 'base'
+            if group != previous:
+                from rclpy.parameter import Parameter
+                lab.edited_gains[previous] = {key:self.get_parameter(key).value for key in GAIN_GROUPS}
+                gains = lab.edited_gains.get(group, lab.preset_gains(name))
+                reply = self.set_parameters_atomically([Parameter(key, value=gains[key]) for key in GAIN_GROUPS])
+                if not reply.successful:
+                    lab.note = reply.reason
+                    return
+            lab.change(self.plant,name)
+            self.mpc=self.plant.local_controller.estimator
+        elif action=='record':
+            lab.begin(self.plant)
+        elif action=='finish' and lab.recording:
+            lab.recording=False
+            lab.note=f'已记录 {lab.ticks*self.plant.dt:.2f} s，可切换算法回放。'
+        elif action=='play':
+            lab.play(self.plant)
+
+    def reference_event(self, msg):
+        """Accept one checked sample. A missing stream arrests pursuit at measured posture."""
+        q, dq = np.asarray(msg.positions), np.asarray(msg.velocities)
+        if q.shape != (9,) or dq.shape != (9,) or not np.isfinite(np.r_[q,dq]).all():
+            return
+        p = self.plant
+        if (self.mpc is not None or self.wired_preview) and p.local_controller.hold is not None:
+            if self.recovering is None or not self.recovering.done():
+                return
+            if self.recovering.exception() is not None:
+                self.recovery_note = '规划器接管请求失败，可以重试。'
+                self.get_logger().warning(f'{self.recovery_note} {self.recovering.exception()}')
+                self.recovering = None
+                return
+            reply = self.recovering.result()
+            if not reply.success:
+                self.recovery_note = reply.message
+                self.recovering = None
+                return
+            # Services and reference samples use separate DDS writers. Wait for the
+            # stationary sample aligned to the arm within one nominal drive tick.
+            if (not p.local_controller.recovery_ready() or np.any(dq[:7])
+                    or np.any(np.abs(q[:7]-p.q) > p.local_controller.speed_limits*p.dt)):
+                return
+            p.local_controller.recover(p)
+            if self.mpc is not None:
+                self.mpc = p.local_controller.estimator
+            self.recovering = None
+            self.recovery_note = ''
+            self.get_logger().info('模拟驱动已重新接管，从当前姿态等待新目标')
+        self.plant.set_reference(q[:7], dq[:7])
+        self.finger_target[:] = np.clip(q[7:], -np.pi/12, np.pi/12)
+        self.last_reference = time.monotonic()
+
+    def cargo_event(self, msg):
+        """The planner supplies world pose in base axes and optional measured TCP-to-object pose."""
+        if msg.header.frame_id != 'right_base_link' or len(msg.poses) > 2:
+            return
+        if not msg.poses and self.unit_pose is not None:
+            self.visual.publish(Marker(header=msg.header, ns='energy_unit', id=0, action=Marker.DELETE))
+        self.unit_pose = msg.poses[0] if msg.poses else None
+        self.attached = len(msg.poses) == 2
+        offset = msg.poses[1].position if self.attached else Point()
+        com = np.array([offset.x, offset.y, offset.z])
+        if not np.array_equal(self.plant.com_tool, com):
+            p = self.plant
+            p.previous_linear_jac = p.jac[:3] + np.cross(p.jac[3:].T, p.rotation @ com).T
+        if self.attached:
+            q = msg.poses[1].orientation
+            self.plant.unit_axis_tool = Rotation.from_quat([q.x,q.y,q.z,q.w]).as_matrix()[:,2]
+        else:
+            self.plant.unit_axis_tool = None
+        self.plant.com_tool = com
+        self.plant.payload = self.plant.estimate = self.known_payload if self.real_comparison else (0.4 if self.attached else 0.)
+
+    def mouse_event(self, event):
+        """Consume a base-frame camera ray; a release or interrupted GUI clears this load."""
+        if event.phase == MouseRay.UP:
+            self.mouse.release()
+            return
+        org = np.array([event.origin.x, event.origin.y, event.origin.z])
+        d = np.array([event.direction.x, event.direction.y, event.direction.z])
+        if not np.isfinite(np.r_[org, d, event.screen_up]).all() or abs(np.linalg.norm(d)-1) > 1e-3:
+            return
+        self.last_mouse = time.monotonic()
+        if event.phase == MouseRay.DOWN:
+            self.mouse.press(self.plant, org, d)
+        elif event.phase == MouseRay.DRAG:
+            self.mouse.move(org, d, event.screen_up)
+
+    def publish_frame(self, pub, header, xyz, rotation, target):
+        """Publish a stamped TCP frame and its RGB axes. The target uses longer axes."""
+        pose = PoseStamped(header=header)
+        pose.pose.position = Point(x=float(xyz[0]), y=float(xyz[1]), z=float(xyz[2]))
+        quat = Rotation.from_matrix(rotation).as_quat().tolist()
+        pose.pose.orientation.x, pose.pose.orientation.y, pose.pose.orientation.z, pose.pose.orientation.w = quat
+        pub.publish(pose)
+        for i in range(3):
+            marker = Marker(header=header, ns='target' if target else 'tcp', id=i, type=Marker.ARROW)
+            marker.pose.orientation.w = 1.0
+            end = xyz + (0.065 if target else 0.040) * rotation[:, i]
+            marker.points = [pose.pose.position, Point(x=float(end[0]), y=float(end[1]), z=float(end[2]))]
+            marker.scale.x, marker.scale.y, marker.scale.z = (0.002, 0.004, 0.007) if target else (0.004, 0.008, 0.010)
+            marker.color.r, marker.color.g, marker.color.b = np.eye(3)[i].tolist()
+            marker.color.a = 0.55 if target else 1.0
+            self.visual.publish(marker)
+
+    def advance(self):
+        """Advance fixed simulation time and publish current joint and TCP feedback."""
+        p = self.plant
+        if self.mouse.link and time.monotonic() - self.last_mouse > 0.55:
+            self.mouse.release()
+        has_recovery = self.mpc is not None or self.wired_preview
+        held = has_recovery and p.local_controller.hold is not None
+        if held and self.recovering is not None and time.monotonic() > self.recovery_deadline:
+            if not self.recovering.done():
+                self.planner_mode.remove_pending_request(self.recovering)
+            self.recovering = None
+            self.recovery_note = '规划器尚未对齐实测姿态，可以重试。'
+        if self.last_reference is not None and time.monotonic() - self.last_reference > .2:
+            p.set_reference(p.q, np.zeros(7))
+            self.finger_target[:] = p.fingers
+            if self.mpc is not None:
+                self.mpc.hold_at(p.steps * p.dt, p.q)
+            self.last_reference = None
+        if self.mpc is not None and not held and self.last_reference is not None:
+            self.mpc.accept(p.steps * p.dt, p.posture, p.posture_speed)
+        for _ in range(self.steps_per_tick):
+            finger_speed = np.clip((self.finger_target - p.fingers)/p.dt, -1.2, 1.2)
+            p.fingers += p.dt * finger_speed
+            if self.mpc is not None and self.lab.recording:
+                from survey.replay import inputs
+                frame=inputs(p)
+            previous_fingers = p.clear_fingers.copy() if p.self_contacts is not None else None
+            p.step()
+            if previous_fingers is not None:
+                finger_speed = (p.fingers - previous_fingers) / p.dt
+            if self.mpc is not None:
+                if self.lab.recording:
+                    self.lab.capture(p,frame)
+                self.lab.advance()
+            self.saturated |= p.saturated
+            self.limited |= p.at_limit
+        if has_recovery and not held and p.local_controller.hold is not None:
+            self.last_reference = None
+            if self.mpc is not None:
+                self.mpc.hold_at(p.steps*p.dt, p.local_controller.hold)
+            p.set_reference(p.local_controller.hold, np.zeros(7))
+            self.finger_target[:] = p.fingers
+            self.stop_planner.publish(Empty())
+            self.get_logger().warning('模拟驱动保持：' + p.local_controller.fault)
+        # Publish current geometry independently of the slower telemetry channels.
+        header = Header(stamp=self.get_clock().now().to_msg(), frame_id='right_base_link')
+        if self.real_comparison and self.sim_seeded and p.steps%8==0:
+            line=Marker(header=header,ns='simulated_arm',id=0,type=Marker.LINE_STRIP)
+            line.pose.orientation.w=1.
+            line.scale.x=.008
+            line.color.g,line.color.b,line.color.a=.92,.86,1.
+            line.points=[Point(x=float(x),y=float(y),z=float(z)) for x,y,z in
+                         [np.zeros(3),*[p.frames[n.removesuffix('_joint')][0] for n in NAMES],p.position]]
+            line.lifetime.nanosec=250000000
+            self.sim_outline.publish(line)
+        if not self.real_comparison and self.contact_visual.get_subscription_count():
+            controls = (self.mouse.link, self.mouse.mode, *p.fingers)
+            changed = self.scene_q is None or np.max(np.abs(p.q-self.scene_q)) > 1e-7
+            if changed or controls != self.scene_inputs or self.mouse.link or p.steps % 250 == 0:
+                self.contact_visual.publish(self.mouse.markers(p, header))
+                self.scene_q, self.scene_inputs = p.q.copy(), controls
+        if p.steps % 4:
+            return
+        msg = JointState()
+        msg.header.stamp = header.stamp
+        msg.name = NAMES + ['right_link_009_1_joint', 'right_link_009_2_joint']
+        msg.position = [*p.q, *p.fingers]
+        msg.velocity = [*p.dq, *finger_speed]
+        msg.effort = [*p.command, 0.0, 0.0]
+        self.joints.publish(msg)
+        msg.header.frame_id = 'right_base_link'
+        self.publish_frame(self.actual, msg.header, p.position, p.rotation, False)
+        self.publish_frame(self.reference, msg.header, p.target_p, p.target_r, True)
+        if self.unit_pose is not None:
+            marker = Marker(header=header, ns='energy_unit', id=0, type=Marker.MESH_RESOURCE)
+            marker.mesh_resource = 'package://arm_v2_cat_description/meshes/energy_unit/energy_unit_centered.obj'
+            # The desktop may miss DELETE while disconnected. Expire the last displayed copy.
+            marker.lifetime.nanosec = 500000000
+            marker.pose = self.unit_pose
+            marker.scale.x = marker.scale.y = marker.scale.z = 1.
+            marker.color.r, marker.color.g, marker.color.b, marker.color.a = .92, .50, .09, 1.
+            self.visual.publish(marker)
+        e = p.error()
+        data = dict(real_comparison=self.real_comparison,
+                    measured_opening=self.measured_opening if time.monotonic()-self.measured_at<.25 else None,
+                    joint_command_nm=(p.command.tolist() if self.real_comparison else None), opening=float(np.mean(p.fingers)/(np.pi/6)+.5), attached=self.attached,
+                    payload_kg=p.payload, combined=self.combined, reference_fresh=self.last_reference is not None,
+                    sim_time_s=p.steps*p.dt, target_minus_tcp_mm=(1000*e[:3]).tolist(),
+                    target_minus_tcp_rotvec_deg=np.rad2deg(e[3:]).tolist(),
+                    plane_normal_force_N=p.normal_force + p.support_force, unit_support_force_N=p.support_force, tcp_twist=(p.jac @ p.dq).tolist(), applied_wrench=p.external.tolist(),
+                    mouse_link=self.mouse.link, mouse_point_m=self.mouse.point.tolist(),
+                    mouse_force_N=self.mouse.force.tolist(), mouse_torque_Nm=self.mouse.moment.tolist(),
+                    mouse_axis=self.mouse.axis, mouse_mode=self.mouse.mode,
+                    operator_force_limit_N=OPERATOR_FORCE_LIMIT_N, gain_edit_limits=self.edit_limits,
+                    gains={n:getattr(p,f)[a].tolist() for n,(f,a,_) in GAIN_GROUPS.items()},
+                    gain_targets={n:getattr(p,f+'_target')[a].tolist() for n,(f,a,_) in GAIN_GROUPS.items()},
+                    saturated_joints=[NAMES[i] for i in np.flatnonzero(self.saturated)],
+                    limited_joints=[NAMES[i] for i in np.flatnonzero(self.limited)])
+        if self.mpc is not None:
+            lab=self.lab
+            if self.mpc.effective_gains is not None:
+                stiffness,damping=self.mpc.effective_gains
+                data['gains']={name:(stiffness if field=='k' else damping)[axes].tolist()
+                               for name,(field,axes,_) in GAIN_GROUPS.items()}
+            data.update(comparison_methods={key:item['label'] for key,item in lab.methods.items()},
+                        comparison_method=lab.method, comparison_note=lab.note,
+                        comparison_recording=lab.recording, comparison_ticks=lab.ticks,
+                        replay_tick=lab.tick if lab.shadow is not None else None,
+                        replay_error_mm=lab.peak if lab.shadow is not None else None)
+            if lab.shadow is not None and self.visual.get_subscription_count():
+                shadow=lab.shadow
+                line=Marker(header=header,ns='algorithm_replay',id=0,type=Marker.LINE_STRIP)
+                line.pose.orientation.w=1.
+                line.scale.x=.009
+                line.color.g,line.color.b,line.color.a=.88,1.,.95
+                line.points=[Point(x=float(x),y=float(y),z=float(z)) for x,y,z in
+                             [np.zeros(3),*[shadow.frames[n.removesuffix('_joint')][0] for n in NAMES],shadow.position]]
+                line.lifetime.nanosec=250000000
+                self.visual.publish(line)
+            data.update(mpc_profile=self.mpc_name, mpc_rate=self.mpc.native.selected_rate,
+                        mpc_phase_s=self.mpc.native.phase,
+                        mpc_drive_hold=p.local_controller.hold is not None,
+                        mpc_drive_status=p.local_controller.status(p),
+                        mpc_can_recover=p.local_controller.recovery_ready() and self.recovering is None,
+                        mpc_recovery_note=self.recovery_note)
+        if self.wired_preview:
+            if self.position_drive:
+                drive = p.local_controller
+                posture = drive.posture
+                data.update(position_drive=self.position_drive, compensation_wrench=drive.load_wrench.tolist(),
+                            requested_compensation_joint_nm=drive.requested_extra.tolist(),
+                            compensation_joint_nm=drive.accepted_extra.tolist(),
+                            position_base_joint_torque_nm=drive.last_base.tolist(),
+                            applied_joint_torque_nm=p.command.tolist(),
+                            position_joint_reference_rad=drive.reference.tolist(),
+                            posture_offset_rad=posture.offset.tolist() if posture else None,
+                            force_capacity=posture.capacity if posture else None,
+                            nominal_force_capacity=posture.nominal_capacity if posture else None)
+            else:
+                controller=p.local_controller.estimator
+                data['gains']={name:(getattr(p,field+'_target')[axes] *
+                    (controller.stiffness_scale if field=='k' else controller.damping_scale)).tolist()
+                    for name,(field,axes,_) in GAIN_GROUPS.items()}
+            data.update(wired_preview=True, mpc_drive_hold=p.local_controller.hold is not None,
+                        mpc_drive_status=p.local_controller.fault,
+                        mpc_can_recover=p.local_controller.recovery_ready() and self.recovering is None,
+                        mpc_recovery_note=self.recovery_note)
+        self.result.publish(String(data=json.dumps(data)))
+        self.saturated.fill(False)
+        self.limited.fill(False)
+
+
+def main():
+    rclpy.init()
+    node = CartesianNode()
+    try:
+        rclpy.spin(node)
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+    finally:
+        node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
+
+
+if __name__ == '__main__':
+    main()

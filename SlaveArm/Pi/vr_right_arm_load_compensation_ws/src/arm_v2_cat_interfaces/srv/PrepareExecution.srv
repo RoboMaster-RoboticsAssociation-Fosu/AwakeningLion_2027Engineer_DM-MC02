@@ -1,0 +1,9 @@
+# A single-use policy for an exact planned trajectory. Ordinary VR motion never
+# receives contact permission; grasp execution only permits terminal contact
+# after the final strict pregrasp point, matching motion_node's existing policy.
+trajectory_msgs/JointTrajectory trajectory
+string contact_link
+uint32 pregrasp_point_count
+---
+bool success
+string message

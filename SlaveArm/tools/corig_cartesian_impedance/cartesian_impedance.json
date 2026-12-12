@@ -1,0 +1,42 @@
+{
+  "plugin_api": 3,
+  "id": "user.arm.cartesian_impedance",
+  "name": "上位机控制",
+  "version": "1.4.1",
+  "description": "开启实机 ROS，显示机械臂的力矩补偿请求、H7 实际应用和电机反馈。",
+  "code_file": "cartesian_impedance.py",
+  "resource_files": [
+    "Impedance.qml"
+  ],
+  "source_interval_ms": 100,
+  "ports": [
+    {
+      "id": "status",
+      "direction": "out",
+      "data_type": "object"
+    }
+  ],
+  "views": {
+    "observer": {
+      "qml": "Impedance.qml"
+    }
+  },
+  "actions": {
+    "open_ros": {
+      "requires_running": true,
+      "args": {
+        "host": {
+          "type": "string",
+          "required": true
+        },
+        "loaded": {
+          "type": "boolean",
+          "required": true
+        }
+      }
+    },
+    "stop_ros": {
+      "args": {}
+    }
+  }
+}

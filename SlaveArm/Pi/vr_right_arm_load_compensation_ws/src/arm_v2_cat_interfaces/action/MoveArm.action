@@ -1,0 +1,72 @@
+# Request: plan a target, execute/clear the stored plan, or preview an IK solution.
+uint8 GOAL_NAMED_STATE=0
+uint8 GOAL_JOINT_POSITIONS=1
+uint8 GOAL_POSE=2
+# Execution uses the stored trajectory; target fields are ignored.
+uint8 GOAL_EXECUTE_PLAN=3
+# IK preview returns joint targets without planning, execution or changing the stored plan.
+uint8 GOAL_COMPUTE_IK=4
+# Clear the stored trajectory and its RViz preview; target fields are ignored.
+uint8 GOAL_CLEAR_PLAN=5
+# Mock only: apply the stored trajectory endpoint without playing its intermediate points.
+uint8 GOAL_APPLY_PLAN_END=6
+# Store the complete pregrasp + straight approach trajectory.
+uint8 GOAL_PLAN_GRASP=7
+# Preview a side-grasp IK solution; axis sign/reference can be locked for live control.
+uint8 GOAL_GRASP_IK=8
+
+uint8 goal_type
+# Keep ownership from planning through execution; supported for named and joint goals.
+bool execute_after_planning
+string named_state
+# Joint-position goals: names and targets are paired by index.
+# The motion node validates the complete set against its MoveIt planning group.
+string[] joint_names
+float64[] joint_targets_rad
+geometry_msgs/PoseStamped target_pose
+# Pose/IK goals: true constrains only XYZ; orientation and its tolerance are ignored.
+bool position_only
+# IK only: seconds; zero uses the configured solver timeout.
+float64 ik_timeout_s
+string end_effector_link
+# Pose goals only. Zero keeps the configured move_group default.
+float64 goal_position_tolerance_m
+float64 goal_orientation_tolerance_rad
+# Zero uses MoveIt defaults; positive values are fractions in (0, 1].
+float64 velocity_scale
+float64 acceleration_scale
+# Grasp goals use target_pose as the object centre and orientation.
+float64 approach_pitch_rad
+# False reads tolerance and IK weight from central configuration; true allows explicit zero.
+bool override_grasp_preferences
+float64 approach_tolerance_rad
+float64 minimal_displacement_weight
+float64 pregrasp_min_m
+float64 pregrasp_max_m
+bool fixed_pregrasp
+# 0 compares both sides at the first feasible angle/distance; +/-1 locks the object-axis sign.
+int8 grasp_axis_sign
+bool lock_grasp_reference
+geometry_msgs/Point grasp_shoulder
+geometry_msgs/Vector3 grasp_plane_normal
+---
+# Result
+bool success
+string message
+uint32 trajectory_point_count
+# Grasp trajectories: collision-free prefix ending at pregrasp; contact is allowed only afterward.
+uint32 pregrasp_point_count
+# IK/apply-endpoint results: complete named joint targets, paired by index.
+string[] joint_names
+float64[] joint_targets_rad
+# Grasp results provide the selected geometry for continuous live control.
+int8 grasp_axis_sign
+geometry_msgs/Point grasp_shoulder
+geometry_msgs/Vector3 grasp_plane_normal
+float64 pregrasp_distance_m
+float64 cartesian_fraction
+float64 chosen_approach_pitch_rad
+float64 displacement_cost
+---
+# Feedback
+string stage

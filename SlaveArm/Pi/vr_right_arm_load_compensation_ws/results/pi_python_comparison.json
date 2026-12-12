@@ -1,0 +1,31 @@
+{
+  "hostname": "rk3566-tablet",
+  "arch": "aarch64",
+  "native_fk": false,
+  "archived_frames": 337,
+  "iterations": 2500,
+  "fast_control": {
+    "p50_ms": 5.6844,
+    "p95_ms": 6.3409,
+    "p99_ms": 6.5541,
+    "max_ms": 22.185
+  },
+  "posture_update": null,
+  "posture_search": null,
+  "serial_total": {
+    "p50_ms": 5.696,
+    "p95_ms": 6.3534,
+    "p99_ms": 6.5663,
+    "max_ms": 22.1953
+  },
+  "fast_over_5_ms": 2459,
+  "serial_over_5_ms": 2459,
+  "qp_solves_including_warmup": 2628,
+  "paced_worker": false,
+  "worker_age": null,
+  "worker_results": 0,
+  "worker_mailbox_full": 0,
+  "missed_starts": 0,
+  "completed_late": 0,
+  "collision_geometry_in_timing": false
+}

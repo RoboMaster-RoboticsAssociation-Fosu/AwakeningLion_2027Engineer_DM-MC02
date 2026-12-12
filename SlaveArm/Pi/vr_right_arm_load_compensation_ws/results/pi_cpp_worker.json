@@ -1,0 +1,37 @@
+{
+  "archived_frames": 337,
+  "completed_late": 2,
+  "cycle": {
+    "max_ms": 4.499541,
+    "p50_ms": 0.319959,
+    "p95_ms": 0.4310975999999999,
+    "p99_ms": 0.5375449099999999
+  },
+  "fast_control": {
+    "max_ms": 4.498375,
+    "p50_ms": 0.318208,
+    "p95_ms": 0.42293059999999993,
+    "p99_ms": 0.5360888399999998
+  },
+  "fast_over_5_ms": 0,
+  "implementation": "C++",
+  "iterations": 4000,
+  "missed_starts": 0,
+  "posture_worker": {
+    "age": {
+      "max_ms": 129.768625,
+      "p50_ms": 27.43125,
+      "p95_ms": 77.56844344999999,
+      "p99_ms": 100.38263429
+    },
+    "count": 482,
+    "replaced_input": 22,
+    "search": {
+      "max_ms": 98.812,
+      "p50_ms": 26.586438,
+      "p95_ms": 52.7366149,
+      "p99_ms": 75.83921021
+    }
+  },
+  "qp_solves_including_warmup": 4118
+}

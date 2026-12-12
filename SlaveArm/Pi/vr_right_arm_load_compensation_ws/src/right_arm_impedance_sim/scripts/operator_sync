@@ -1,0 +1,194 @@
+#!/usr/bin/python3
+"""Exchange absolute operator intents and latest controller snapshots across the display link."""
+import json
+import math
+import secrets
+import time
+
+import rclpy
+from rclpy.node import Node
+from rclpy.executors import ExternalShutdownException
+from arm_v2_cat_interfaces.msg import CartesianTarget
+from geometry_msgs.msg import PoseStamped
+from std_msgs.msg import String, Float64, UInt64
+
+
+class OperatorSync(Node):
+    def __init__(self):
+        super().__init__('operator_sync')
+        self.origin=secrets.token_hex(12)
+        self.seq=0
+        self.pending={}
+        self.response={}
+        self.seen={}
+        self.key=None
+        self.selection=None
+        self.last_state=0.
+        self.last_wait=0.
+        self.data={}
+        self.role=self.declare_parameter('role','desktop').value
+        self.mass=self.declare_parameter('known_payload_kg',0.).value
+        if self.mass not in (0.,.4): raise ValueError('Unknown payload')
+        if self.role=='board':
+            self.tool=self.create_publisher(CartesianTarget,'/right/live_tool_target',1)
+            self.grip=self.create_publisher(Float64,'/right/gripper_opening',1)
+            self.payload=self.create_publisher(Float64,'/right/known_payload',1)
+            self.channel=self.create_publisher(String,'/right/operator_state',1)
+            self.create_subscription(String,'/right/local_snapshot',self.local_state,1)
+            self.create_subscription(String,'/right/operator_intent',self.receive,1)
+        elif self.role=='desktop':
+            from desktop_observation import DesktopObservation
+            self.observer=DesktopObservation(self,self.declare_parameter('pi_host','10.42.0.1').value)
+            hardware = self.declare_parameter('host_control_permission',False).value
+            self.permission = self.create_publisher(UInt64,'/right/tool_permission',1) if hardware else None
+            self.channel=self.create_publisher(String,'/right/operator_intent',1)
+            self.create_subscription(String,'/right/operator_state',self.snapshot,1)
+            self.create_subscription(CartesianTarget,'/desktop/tool',self.target,1)
+            self.create_subscription(Float64,'/desktop/opening',lambda m:self.set_intent('opening',m.data),1)
+            self.restore=self.create_publisher(PoseStamped,'/right/last_tool_request',1)
+            self.create_timer(.1,self.retry)
+        else: raise ValueError('Unknown role')
+
+    def local_state(self,msg):
+        data=json.loads(msg.data)
+        grant=data.get('grant',0)
+        if not grant and self.key:
+            # A stopped desktop goal is no longer eligible for display restoration.
+            self.response.pop('tool', None)
+        self.key=grant
+        if grant and grant!=self.selection:
+            self.response.clear()
+            self.seen.clear()
+            self.selection=grant
+        self.last_state=time.monotonic()
+        self.data=data
+        self.channel.publish(String(data=json.dumps(dict(data,ack=self.response),allow_nan=False)))
+
+    def receive(self,msg):
+        """Only the current grant admits new inputs. ACK loss is idempotent per control."""
+        try:
+            envelope=json.loads(msg.data)
+        except (TypeError,ValueError):
+            return
+        if not isinstance(envelope,dict):
+            return
+        if envelope.get('display_disconnected') is True:
+            # The relay injects this after the final edit from the closed socket.
+            goal=self.response.pop('tool',{}).get('value',{})
+            if goal.get('enabled'):
+                self.tool.publish(CartesianTarget(enabled=False))
+            return
+        if not isinstance(envelope.get('edit'),dict):
+            return
+        if not self.key or time.monotonic()-self.last_state>.25 or envelope.get('grant')!=self.key:
+            return
+        for kind,record in envelope.get('edit',{}).items():
+            if kind not in ('tool','opening','payload') or not isinstance(record,dict): continue
+            value=record.get('value')
+            origin,seq=record.get('origin'),record.get('seq')
+            if not isinstance(origin,str) or type(seq)!=int or seq<1: continue
+            if seq<=self.seen.get((origin,kind),0): continue
+            if self.data.get('remote_backoff') and not (kind=='tool' and isinstance(value,dict) and value.get('enabled') is False):
+                continue
+            if kind=='tool':
+                if not isinstance(value,dict): continue
+                pose=value.get('pose')
+                if not isinstance(pose,list) or len(pose)!=7 or not all(type(v) in (int,float) and math.isfinite(v) for v in pose): continue
+                if value.get('frame') not in ('right_base_link','world') or abs(sum(v*v for v in pose[3:])-1.)>.002: continue
+                if not all(type(value.get(v)) is bool for v in ('enabled','position_only')): continue
+                if not all(type(value.get(v)) in (int,float) and math.isfinite(value[v]) and value[v]>=0 for v in ('pt','rt')): continue
+                target=CartesianTarget()
+                target.target.header.frame_id=value['frame']
+                target.target.header.stamp=self.get_clock().now().to_msg()
+                p=target.target.pose
+                p.position.x,p.position.y,p.position.z=map(float,pose[:3])
+                p.orientation.x,p.orientation.y,p.orientation.z,p.orientation.w=map(float,pose[3:])
+                target.enabled=value['enabled']; target.position_only=value['position_only']
+                target.position_tolerance_m=float(value['pt']); target.orientation_tolerance_rad=float(value['rt'])
+                self.tool.publish(target)
+            elif kind=='opening' and type(value) in (int,float) and 0.<=value<=1.:
+                self.grip.publish(Float64(data=float(value)))
+            elif kind=='payload' and type(value) in (int,float) and value in (0.,.4):
+                self.payload.publish(Float64(data=float(value)))
+            else: continue
+            self.seen[origin,kind]=seq
+            self.response[kind]=record
+
+    def snapshot(self,msg):
+        data=json.loads(msg.data)
+        grant=data.get('grant',0)
+        now = time.monotonic()
+        reconnect = now-self.last_state >= .45
+        if self.permission is not None:
+            # The same current Pi/H7 grant enables the GUI and admits desktop intents.
+            # Only a blocking reason goes to the Qt observation channel.
+            valid = (data.get('fresh') is True and type(grant) is int and
+                     0 < grant <= 0xffffffffffffffff and not data.get('remote_backoff'))
+            if not valid:
+                grant = 0
+                self.pending.clear()
+            reason = '' if grant else ('等待遥控反馈恢复' if data.get('remote_backoff') else
+                                       data.get('message') or '等待 H7 上位机控制许可')
+            self.permission.publish(UInt64(data=grant))
+            self.observer.notice.publish(String(data=reason))
+            if reconnect:
+                self.pending.clear()
+        new=bool(grant and grant!=self.selection)
+        self.key=grant
+        self.observer.reason=''
+        self.last_state=now
+        if new:
+            self.selection=grant
+            self.pending.clear()
+            if self.mass!=data.get('payload_kg'): self.set_intent('payload',self.mass)
+        for kind,ack in data.get('ack',{}).items():
+            if self.pending.get(kind)==ack: self.pending.pop(kind)
+        goal=data.get('ack',{}).get('tool',{}).get('value',{})
+        if self.permission is None and (new or reconnect) and goal.get('enabled') and 'tool' not in self.pending:
+            restored=PoseStamped()
+            restored.header.frame_id=goal['frame']
+            restored.header.stamp=self.get_clock().now().to_msg()
+            p=restored.pose; a=goal['pose']
+            p.position.x,p.position.y,p.position.z=a[:3]
+            p.orientation.x,p.orientation.y,p.orientation.z,p.orientation.w=a[3:]
+            self.restore.publish(restored)
+        print('H7_COMPARE '+msg.data,flush=True)
+        self.retry()
+
+    def set_intent(self,kind,value):
+        if self.key and time.monotonic()-self.last_state < .45:
+            self.seq+=1
+            self.pending[kind]=dict(origin=self.origin,seq=self.seq,value=value)
+            self.retry()
+
+    def target(self,m):
+        p,q=m.target.pose.position,m.target.pose.orientation
+        self.set_intent('tool',dict(enabled=m.enabled,frame=m.target.header.frame_id,
+            position_only=m.position_only,pt=m.position_tolerance_m,rt=m.orientation_tolerance_rad,
+            pose=[p.x,p.y,p.z,q.x,q.y,q.z,q.w]))
+
+    def retry(self):
+        now=time.monotonic()
+        if self.permission is not None and now-self.last_state >= .45 and self.key:
+            self.key = 0
+            self.pending.clear()
+            self.permission.publish(UInt64(data=0))
+        if now-self.last_state>=.45 and now-self.last_wait>=.18:
+            self.last_wait=now
+            print('H7_COMPARE '+json.dumps(dict(fresh=False,message=self.observer.update(now)),ensure_ascii=False),flush=True)
+        if self.pending and self.key and now-self.last_state<.45:
+            self.channel.publish(String(data=json.dumps(dict(grant=self.key,edit=self.pending),allow_nan=False)))
+
+
+def main():
+    rclpy.init()
+    node=OperatorSync()
+    try: rclpy.spin(node)
+    except (KeyboardInterrupt,ExternalShutdownException): pass
+    finally:
+        if node.role=='desktop': node.observer.close()
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__=='__main__': main()

@@ -1,0 +1,47 @@
+<?xml version='1.0' encoding='utf-8'?>
+<robot name="vr_right_arm">
+  <group name="right_arm">
+    <chain base_link="right_base_link" tip_link="right_tool0" />
+  </group>
+  <group_state name="initial" group="right_arm">
+    <joint name="right_link_002_joint" value="0.0" />
+    <joint name="right_link_003_joint" value="0.0" />
+    <joint name="right_link_004_joint" value="0.0" />
+    <joint name="right_link_005_joint" value="0.0" />
+    <joint name="right_link_006_joint" value="0.0" />
+    <joint name="right_link_007_joint" value="0.0" />
+    <joint name="right_link_008_joint" value="0.0" />
+  </group_state>
+  <group name="right_arm_position">
+    <chain base_link="right_base_link" tip_link="right_tool0" />
+  </group>
+  <group_state name="initial" group="right_arm_position">
+    <joint name="right_link_002_joint" value="0.0" />
+    <joint name="right_link_003_joint" value="0.0" />
+    <joint name="right_link_004_joint" value="0.0" />
+    <joint name="right_link_005_joint" value="0.0" />
+    <joint name="right_link_006_joint" value="0.0" />
+    <joint name="right_link_007_joint" value="0.0" />
+    <joint name="right_link_008_joint" value="0.0" />
+  </group_state>
+  <group name="right_gripper">
+    <joint name="right_link_009_1_joint" />
+    <joint name="right_link_009_2_joint" />
+  </group>
+  <end_effector name="right_gripper" parent_link="right_link_008" group="right_gripper" parent_group="right_arm" />
+  <disable_collisions link1="right_base_link" link2="right_link_002" reason="Adjacent" />
+  <disable_collisions link1="right_link_002" link2="right_link_003" reason="Adjacent" />
+  <disable_collisions link1="right_link_003" link2="right_link_004" reason="Adjacent" />
+  <disable_collisions link1="right_link_004" link2="right_link_005" reason="Adjacent" />
+  <disable_collisions link1="right_link_005" link2="right_link_006" reason="Adjacent" />
+  <disable_collisions link1="right_link_006" link2="right_link_007" reason="Adjacent" />
+  <disable_collisions link1="right_link_007" link2="right_link_008" reason="Adjacent" />
+  <disable_collisions link1="right_link_008" link2="right_link_009_1" reason="Adjacent" />
+  <disable_collisions link1="right_link_008" link2="right_link_009_2" reason="Adjacent" />
+  <disable_collisions link1="world" link2="right_base_link" reason="Adjacent" />
+  <disable_collisions link1="right_link_008" link2="right_tool0" reason="Adjacent" />
+  <group_state name="initial" group="right_gripper">
+    <joint name="right_link_009_1_joint" value="0.261799387799" />
+    <joint name="right_link_009_2_joint" value="0.261799387799" />
+  </group_state>
+</robot>

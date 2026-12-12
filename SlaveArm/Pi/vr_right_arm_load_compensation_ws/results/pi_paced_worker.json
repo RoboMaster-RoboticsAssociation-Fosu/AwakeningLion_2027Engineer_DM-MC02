@@ -1,0 +1,46 @@
+{
+  "hostname": "rk3566-tablet",
+  "arch": "aarch64",
+  "native_fk": true,
+  "archived_frames": 337,
+  "iterations": 4000,
+  "fast_control": {
+    "p50_ms": 2.6133,
+    "p95_ms": 3.1041,
+    "p99_ms": 4.0602,
+    "max_ms": 107.6434
+  },
+  "posture_update": {
+    "p50_ms": 0.2126,
+    "p95_ms": 0.427,
+    "p99_ms": 0.9605,
+    "max_ms": 1.2545
+  },
+  "posture_search": {
+    "p50_ms": 50.9069,
+    "p95_ms": 87.4531,
+    "p99_ms": 109.0109,
+    "max_ms": 152.2456
+  },
+  "serial_total": {
+    "p50_ms": 2.8481,
+    "p95_ms": 3.5733,
+    "p99_ms": 4.4038,
+    "max_ms": 108.0587
+  },
+  "fast_over_5_ms": 7,
+  "serial_over_5_ms": 11,
+  "qp_solves_including_warmup": 4128,
+  "paced_worker": true,
+  "worker_age": {
+    "p50_ms": 84.4471,
+    "p95_ms": 149.5003,
+    "p99_ms": 186.3892,
+    "max_ms": 222.7304
+  },
+  "worker_results": 363,
+  "worker_mailbox_full": 134,
+  "missed_starts": 20,
+  "completed_late": 37,
+  "collision_geometry_in_timing": true
+}

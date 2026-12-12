@@ -1,0 +1,16 @@
+{
+  "feedback_owner": "cartesian",
+  "loaded_tcp_error_mm": 0.20493992072180545,
+  "applied_compensation_norm_nm": 4.125699120137808,
+  "release_tcp_error_mm": 0.37291227879622657,
+  "menu_pose_error": [
+    0.00014451089270185947,
+    0.0019848738938654997
+  ],
+  "grip_pose_error": [
+    4.015303609278484e-05,
+    0.0025728232907183124
+  ],
+  "jaw_response": true,
+  "collision_cancel_no_resume": true
+}

@@ -1,0 +1,2650 @@
+<?xml version='1.0' encoding='utf-8'?>
+<robot name="generated_robot">
+  <link name="base_link">
+    <inertial>
+      <origin xyz="0 2.427218e-10 0" rpy="0 0 0" />
+      <mass value="0.022499999" />
+      <inertia ixx="3.5461231e-06" iyy="3.5461233e-06" izz="6.7172463e-06" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.095468647" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_407_solid_407.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <collision name="collision_1">
+      <origin xyz="1.3276812e-10 3.4627362e-10 4.9999471e-12" rpy="3.1415927 0 -2.3561945" />
+      <geometry>
+        <cylinder radius="0.025" length="0.01" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="link_002">
+    <inertial>
+      <origin xyz="-0.00018430753 -0.0005363924 0.070671738" rpy="0 0 0" />
+      <mass value="0.96375021" />
+      <inertia ixx="0.0017524309" iyy="0.0023061814" izz="0.0015227503" ixy="-2.0596102e-06" ixz="3.1409289e-06" iyz="2.6411924e-05" />
+    </inertial>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_071_surface_shell_071.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_072_surface_shell_072.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_073_surface_shell_073.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_074_surface_shell_074.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_075_surface_shell_075.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_076_surface_shell_076.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_077_surface_shell_077.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_078_surface_shell_078.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_079_surface_shell_079.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_080_surface_shell_080.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_081_surface_shell_081.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_082_surface_shell_082.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_083_surface_shell_083.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_084_surface_shell_084.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_085_surface_shell_085.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_086_surface_shell_086.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_087_surface_shell_087.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_088_surface_shell_088.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_089_surface_shell_089.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_090_surface_shell_090.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_091_surface_shell_091.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_092_surface_shell_092.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_093_surface_shell_093.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_094_surface_shell_094.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_095_surface_shell_095.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_096_surface_shell_096.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_097_surface_shell_097.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_098_surface_shell_098.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_099_surface_shell_099.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_100_surface_shell_100.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_101_surface_shell_101.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_102_surface_shell_102.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_103_surface_shell_103.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_104_surface_shell_104.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_105_surface_shell_105.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_106_surface_shell_106.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_107_surface_shell_107.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_108_surface_shell_108.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_109_surface_shell_109.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_110_surface_shell_110.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_111_surface_shell_111.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_112_surface_shell_112.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_113_surface_shell_113.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_114_surface_shell_114.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_115_surface_shell_115.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_116_surface_shell_116.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_117_surface_shell_117.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_118_surface_shell_118.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_119_surface_shell_119.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_120_surface_shell_120.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_121_surface_shell_121.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_122_surface_shell_122.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_123_surface_shell_123.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_124_surface_shell_124.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_125_surface_shell_125.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_126_surface_shell_126.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_127_surface_shell_127.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_128_surface_shell_128.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_129_surface_shell_129.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_130_surface_shell_130.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_131_surface_shell_131.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_132_surface_shell_132.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_133_surface_shell_133.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_134_surface_shell_134.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_135_surface_shell_135.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_136_surface_shell_136.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_137_surface_shell_137.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_138_solid_138.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_139_solid_139.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_140_solid_140.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_141_solid_141.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_142_solid_142.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_143_solid_143.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_144_solid_144.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_145_solid_145.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_146_solid_146.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_147_solid_147.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_148_solid_148.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_149_solid_149.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_150_solid_150.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_154_solid_154.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_155_solid_155.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_156_solid_156.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_354_solid_354.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_355_solid_355.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 -0.11212521 -0.10046865" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_356_solid_356.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <collision name="collision_1">
+      <origin xyz="0 0.0021 0.038970952" rpy="0 1.5707963 1.5707963" />
+      <geometry>
+        <box size="0.077941904 0.123 0.0855" />
+      </geometry>
+    </collision>
+    <collision name="collision_2">
+      <origin xyz="0 0.0021 0.077202061" rpy="0 1.5707963 1.5707963" />
+      <geometry>
+        <cylinder radius="0.061530024" length="0.0855" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="link_003">
+    <inertial>
+      <origin xyz="-0.14989506 -0.01663566 0.049425779" rpy="0 0 0" />
+      <mass value="0.31510979" />
+      <inertia ixx="0.00036887793" iyy="0.0030565583" izz="0.0028959516" ixy="-0.00027062699" ixz="-0.00020543923" iyz="-2.271736e-05" />
+    </inertial>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_151_solid_151.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_152_solid_152.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_153_solid_153.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_001_solid_001.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_002_solid_002.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_003_solid_003.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_004_solid_004.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_005_solid_005.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_006_solid_006.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_007_solid_007.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_008_solid_008.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_009_solid_009.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_010_solid_010.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_011_solid_011.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_012_solid_012.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_013_solid_013.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_014_solid_014.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_015_solid_015.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_016_solid_016.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_017_solid_017.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_018_solid_018.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_019_solid_019.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_020_solid_020.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_021_solid_021.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_022_solid_022.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_023_solid_023.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_024_solid_024.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_066_solid_066.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_067_solid_067.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_068_solid_068.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_069_solid_069.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.19444385 0.17846865 -0.066475205" rpy="1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_070_solid_070.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <collision name="collision_1">
+      <origin xyz="-0.11403798 -0.011863945 0.045" rpy="1.5707963 2.0816682e-17 0.10315606" />
+      <geometry>
+        <box size="0.28926698 0.09 0.06266919" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="link_004">
+    <inertial>
+      <origin xyz="0.0029934798 0.0025862053 0.099699055" rpy="0 0 0" />
+      <mass value="0.31981213" />
+      <inertia ixx="0.00063794258" iyy="0.00062977986" izz="0.00033200673" ixy="4.9977875e-05" ixz="-6.4249738e-05" iyz="5.3333008e-05" />
+    </inertial>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_025_solid_025.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_026_solid_026.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_345_solid_345.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_346_solid_346.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_347_solid_347.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_357_surface_shell_357.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_358_surface_shell_358.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_359_surface_shell_359.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_360_surface_shell_360.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_361_surface_shell_361.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_364_solid_364.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_365_solid_365.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_366_solid_366.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_367_solid_367.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_368_solid_368.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_369_solid_369.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_370_solid_370.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_371_solid_371.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_372_solid_372.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_374_solid_374.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_375_solid_375.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_376_solid_376.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_377_solid_377.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_378_solid_378.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_379_solid_379.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_380_solid_380.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_383_solid_383.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_384_solid_384.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_385_solid_385.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_386_solid_386.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_387_solid_387.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_388_solid_388.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_389_solid_389.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_390_solid_390.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_391_solid_391.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_392_solid_392.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_396_solid_396.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_397_solid_397.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_398_solid_398.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_399_solid_399.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_400_solid_400.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_401_solid_401.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_402_solid_402.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_403_solid_403.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_404_solid_404.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_405_solid_405.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_406_solid_406.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_362_surface_shell_362.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_363_surface_shell_363.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_373_solid_373.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_381_solid_381.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11147521 0.19379316 -0.086036497" rpy="0 1.43117 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_382_solid_382.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <collision name="collision_1">
+      <origin xyz="0.0014250032 0.00014816665 0.050858983" rpy="0 1.5707962 1.2620352e-16" />
+      <geometry>
+        <box size="0.10171799 0.063835337 0.073200003" />
+      </geometry>
+    </collision>
+    <collision name="collision_2">
+      <origin xyz="-0.0001534077 -0.00060150437 0.11910226" rpy="1.5707963 0 1.5707963" />
+      <geometry>
+        <cylinder radius="0.040402362" length="0.075961636" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="link_005">
+    <inertial>
+      <origin xyz="-0.032611101 0.07593991 0.036639669" rpy="0 0 0" />
+      <mass value="0.46748193" />
+      <inertia ixx="0.00044257007" iyy="0.00036300889" izz="0.00040722874" ixy="5.7484945e-05" ixz="3.240828e-08" iyz="9.43496e-08" />
+    </inertial>
+    <visual>
+      <origin xyz="0.1730995 -0.22002522 0.14950021" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_027_solid_027.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="0.1730995 -0.22002522 0.14950021" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_028_solid_028.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="0.1730995 -0.22002522 0.14950021" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_029_solid_029.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="0.1730995 -0.22002522 0.14950021" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_030_solid_030.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="0.1730995 -0.22002522 0.14950021" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_031_solid_031.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="0.1730995 -0.22002522 0.14950021" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_046_surface_shell_046.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="0.1730995 -0.22002522 0.14950021" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_047_surface_shell_047.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="0.1730995 -0.22002522 0.14950021" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_393_solid_393.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="0.1730995 -0.22002522 0.14950021" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_394_solid_394.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="0.1730995 -0.22002522 0.14950021" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_395_solid_395.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <collision name="collision_1">
+      <origin xyz="-0.012940682 0.047200383 0.036622793" rpy="-1.5712491 -0.0082086372 1.8062448" />
+      <geometry>
+        <box size="0.13599956 0.084260524 0.06897756" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="link_006">
+    <inertial>
+      <origin xyz="0.0065147493 -0.0087714495 0.12501698" rpy="0 0 0" />
+      <mass value="0.43688416" />
+      <inertia ixx="0.0048175407" iyy="0.0045807176" izz="0.00081364865" ixy="-0.00023834824" ixz="-0.00036984688" iyz="-0.00010996524" />
+    </inertial>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_032_solid_032.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_033_solid_033.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_034_solid_034.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_035_solid_035.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_036_solid_036.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_037_solid_037.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_038_solid_038.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_039_solid_039.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_040_solid_040.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_041_solid_041.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_042_solid_042.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_043_solid_043.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_044_surface_shell_044.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_045_surface_shell_045.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_048_solid_048.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_049_solid_049.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_050_solid_050.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_051_solid_051.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_052_solid_052.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_053_solid_053.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_054_solid_054.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_056_solid_056.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_060_solid_060.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_061_solid_061.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_062_solid_062.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_063_solid_063.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_064_solid_064.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_065_solid_065.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_348_solid_348.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_349_solid_349.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_350_solid_350.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_351_solid_351.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_352_solid_352.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_353_solid_353.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_055_solid_055.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_058_solid_058.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_057_solid_057.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.11290021 -0.30002522 0.17656864" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_059_solid_059.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <collision name="collision_1">
+      <origin xyz="0.0068263804 -1.4245509e-09 0.17587501" rpy="0 1.5707963 -1.5707963" />
+      <geometry>
+        <box size="0.35174999 0.07868724 0.059198654" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="link_007">
+    <inertial>
+      <origin xyz="-0.006427311 0.0012275757 0.029886828" rpy="0 0 0" />
+      <mass value="0.16541869" />
+      <inertia ixx="9.6045626e-05" iyy="0.00030721746" izz="0.00028939671" ixy="-4.0166235e-06" ixz="2.0121967e-06" iyz="-6.0641993e-06" />
+    </inertial>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_240_solid_240.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_241_solid_241.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_242_solid_242.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_243_solid_243.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_244_solid_244.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_245_solid_245.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_246_solid_246.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_247_solid_247.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_248_solid_248.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_249_solid_249.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_250_solid_250.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_251_solid_251.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_252_solid_252.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_253_solid_253.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_254_solid_254.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_255_solid_255.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_256_solid_256.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_257_solid_257.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_258_solid_258.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_259_surface_shell_259.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_260_surface_shell_260.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_261_surface_shell_261.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_262_surface_shell_262.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_263_surface_shell_263.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_264_surface_shell_264.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_265_solid_265.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_266_solid_266.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_267_solid_267.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_268_solid_268.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_269_solid_269.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_270_solid_270.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_271_solid_271.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_272_solid_272.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_273_solid_273.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_274_solid_274.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_275_solid_275.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_276_solid_276.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_277_solid_277.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_278_solid_278.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_279_solid_279.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_280_solid_280.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_281_solid_281.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_282_solid_282.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_283_solid_283.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_284_solid_284.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_285_solid_285.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_286_solid_286.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_287_solid_287.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_288_solid_288.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_289_solid_289.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_290_solid_290.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_291_solid_291.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_292_solid_292.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_293_solid_293.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_294_solid_294.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_295_surface_shell_295.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_296_surface_shell_296.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_297_surface_shell_297.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_298_surface_shell_298.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_299_surface_shell_299.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_300_surface_shell_300.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_301_solid_301.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_302_solid_302.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_303_solid_303.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_304_solid_304.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_305_solid_305.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_306_solid_306.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_307_solid_307.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_308_solid_308.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_309_solid_309.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_310_solid_310.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_311_solid_311.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_312_solid_312.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_313_solid_313.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_314_solid_314.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_315_solid_315.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_316_solid_316.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_317_solid_317.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_319_solid_319.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_320_solid_320.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_321_solid_321.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_322_solid_322.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_323_solid_323.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_324_solid_324.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_325_solid_325.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_326_solid_326.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_327_solid_327.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_328_solid_328.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_329_solid_329.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_330_solid_330.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_331_solid_331.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_332_solid_332.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_333_solid_333.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_334_solid_334.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_336_solid_336.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_337_solid_337.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_338_solid_338.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_339_solid_339.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_340_solid_340.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_341_solid_341.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_342_solid_342.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_343_solid_343.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.15018136 -0.30002522 0.13526745" rpy="-1.5707963 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_344_solid_344.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <collision name="collision_1">
+      <origin xyz="-0.020000004 0.0035909625 0.034105462" rpy="1.8020359 0 3.1415927" />
+      <geometry>
+        <box size="0.136 0.076668181 0.060573897" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="link_008">
+    <inertial>
+      <origin xyz="1.5272908e-05 -1.8074466e-05 0.021329655" rpy="0 0 0" />
+      <mass value="0.065615004" />
+      <inertia ixx="3.2055868e-05" iyy="3.365774e-05" izz="3.9547102e-05" ixy="-2.3778122e-08" ixz="-1.3865507e-08" iyz="2.2439991e-08" />
+    </inertial>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_157_solid_157.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_158_solid_158.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_159_solid_159.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_164_solid_164.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_165_solid_165.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_166_solid_166.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_167_solid_167.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_168_solid_168.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_169_solid_169.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_178_solid_178.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_189_solid_189.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_191_solid_191.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_192_solid_192.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_193_solid_193.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_194_solid_194.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_197_solid_197.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_198_solid_198.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_203_solid_203.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_208_solid_208.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_209_solid_209.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_210_solid_210.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_211_solid_211.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_212_solid_212.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_213_solid_213.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_215_solid_215.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_216_solid_216.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_218_solid_218.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_219_solid_219.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_318_solid_318.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_335_solid_335.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_214_solid_214.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_217_solid_217.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_190_solid_190.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.10176745 -0.30002522 -0.19568136" rpy="0 -1.5707963 -1.5707963" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_163_solid_163.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <collision name="collision_1">
+      <origin xyz="-1.1063621e-05 6.1998438e-09 0.024999999" rpy="1.5707963 -2.220446e-16 3.1415927" />
+      <geometry>
+        <box size="0.074333123 0.059000001 0.051" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="link_009_1">
+    <inertial>
+      <origin xyz="0.04399376 0.02097817 0.014668566" rpy="0 0 0" />
+      <mass value="0.034181147" />
+      <inertia ixx="9.2787103e-06" iyy="2.6785656e-05" izz="2.53212e-05" ixy="-1.7224725e-06" ixz="-1.0485581e-07" iyz="-1.5689127e-08" />
+    </inertial>
+    <visual>
+      <origin xyz="-0.2231401 -0.11691155 -0.28502522" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_160_solid_160.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 -0.11691155 -0.28502522" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_161_solid_161.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 -0.11691155 -0.28502522" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_162_solid_162.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 -0.11691155 -0.28502522" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_170_solid_170.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 -0.11691155 -0.28502522" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_171_solid_171.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 -0.11691155 -0.28502522" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_172_solid_172.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 -0.11691155 -0.28502522" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_173_solid_173.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 -0.11691155 -0.28502522" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_174_solid_174.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 -0.11691155 -0.28502522" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_175_solid_175.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 -0.11691155 -0.28502522" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_176_solid_176.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 -0.11691155 -0.28502522" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_177_solid_177.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 -0.11691155 -0.28502522" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_179_solid_179.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 -0.11691155 -0.28502522" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_196_solid_196.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 -0.11691155 -0.28502522" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_199_solid_199.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 -0.11691155 -0.28502522" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_200_solid_200.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 -0.11691155 -0.28502522" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_206_solid_206.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 -0.11691155 -0.28502522" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_207_solid_207.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 -0.11691155 -0.28502522" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_220_solid_220.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 -0.11691155 -0.28502522" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_221_solid_221.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 -0.11691155 -0.28502522" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_222_solid_222.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 -0.11691155 -0.28502522" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_227_solid_227.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 -0.11691155 -0.28502522" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_228_solid_228.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 -0.11691155 -0.28502522" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_229_solid_229.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 -0.11691155 -0.28502522" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_230_solid_230.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 -0.11691155 -0.28502522" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_235_solid_235.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 -0.11691155 -0.28502522" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_236_solid_236.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <collision name="collision_1">
+      <origin xyz="0.04056877 0.023039664 0.014500006" rpy="1.5707963 -6.9388939e-18 -3.059508" />
+      <geometry>
+        <box size="0.092503899 0.058 0.047087034" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="link_009_2">
+    <inertial>
+      <origin xyz="0.04660097 0.020105408 -0.012340105" rpy="0 0 0" />
+      <mass value="0.051938178" />
+      <inertia ixx="1.165627e-05" iyy="3.5673833e-05" izz="3.3927583e-05" ixy="-1.9536623e-06" ixz="5.6922286e-09" iyz="-1.7632873e-08" />
+    </inertial>
+    <visual>
+      <origin xyz="-0.2231401 0.086623346 0.28752522" rpy="-3.1415927 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_180_solid_180.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 0.086623346 0.28752522" rpy="-3.1415927 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_181_solid_181.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 0.086623346 0.28752522" rpy="-3.1415927 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_182_solid_182.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 0.086623346 0.28752522" rpy="-3.1415927 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_183_solid_183.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 0.086623346 0.28752522" rpy="-3.1415927 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_184_solid_184.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 0.086623346 0.28752522" rpy="-3.1415927 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_185_solid_185.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 0.086623346 0.28752522" rpy="-3.1415927 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_186_solid_186.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 0.086623346 0.28752522" rpy="-3.1415927 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_187_solid_187.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 0.086623346 0.28752522" rpy="-3.1415927 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_188_solid_188.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 0.086623346 0.28752522" rpy="-3.1415927 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_195_solid_195.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 0.086623346 0.28752522" rpy="-3.1415927 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_201_solid_201.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 0.086623346 0.28752522" rpy="-3.1415927 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_202_solid_202.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 0.086623346 0.28752522" rpy="-3.1415927 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_204_solid_204.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 0.086623346 0.28752522" rpy="-3.1415927 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_205_solid_205.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 0.086623346 0.28752522" rpy="-3.1415927 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_223_solid_223.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 0.086623346 0.28752522" rpy="-3.1415927 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_224_solid_224.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 0.086623346 0.28752522" rpy="-3.1415927 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_225_solid_225.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 0.086623346 0.28752522" rpy="-3.1415927 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_226_solid_226.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 0.086623346 0.28752522" rpy="-3.1415927 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_231_solid_231.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 0.086623346 0.28752522" rpy="-3.1415927 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_232_solid_232.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 0.086623346 0.28752522" rpy="-3.1415927 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_233_solid_233.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 0.086623346 0.28752522" rpy="-3.1415927 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_234_solid_234.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 0.086623346 0.28752522" rpy="-3.1415927 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_237_solid_237.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 0.086623346 0.28752522" rpy="-3.1415927 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_238_solid_238.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <visual>
+      <origin xyz="-0.2231401 0.086623346 0.28752522" rpy="-3.1415927 0 0" />
+      <geometry>
+        <mesh filename="meshes/cad_export_20261105_r2/part_239_solid_239.stl" scale="0.001 0.001 0.001" />
+      </geometry>
+    </visual>
+    <collision name="collision_1">
+      <origin xyz="0.040430584 0.023210789 -0.01212674" rpy="-1.5666851 -0.0027426406 -3.0519168" />
+      <geometry>
+        <box size="0.092645872 0.058037484 0.046914713" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="link_002_joint" type="revolute">
+    <origin xyz="0 -5.7500001e-10 0.005" rpy="0 0 0" />
+    <parent link="base_link" />
+    <child link="link_002" />
+    <axis xyz="0 0 1" />
+    <limit lower="-3.1415927" upper="3.1415927" effort="10" velocity="5" />
+  </joint>
+  <joint name="link_003_joint" type="revolute">
+    <origin xyz="0 -0.04565 0.078" rpy="-1.5707963 0 0" />
+    <parent link="link_002" />
+    <child link="link_003" />
+    <axis xyz="0 0 1" />
+    <limit lower="0" upper="3.1415927" effort="10" velocity="5" />
+  </joint>
+  <joint name="link_004_joint" type="revolute">
+    <origin xyz="-0.25267225 -0.025412494 0.045" rpy="0 -1.5707963 0.13962634" />
+    <parent link="link_003" />
+    <child link="link_004" />
+    <axis xyz="0 0 1" />
+    <limit lower="-3.1415927" upper="3.1415927" effort="10" velocity="5" />
+  </joint>
+  <joint name="link_005_joint" type="revolute">
+    <origin xyz="0.038025 -1.1851105e-10 0.116" rpy="1.5707963 1.43117 -1.5707963" />
+    <parent link="link_004" />
+    <child link="link_005" />
+    <axis xyz="0 0 1" />
+    <limit lower="-0.08726646259971647" upper="3.1415927" effort="10" velocity="5" />
+  </joint>
+  <joint name="link_006_joint" type="revolute">
+    <origin xyz="-0.003469142 0.08 0.0366" rpy="0 1.5707963 0" />
+    <parent link="link_005" />
+    <child link="link_006" />
+    <axis xyz="0 0 1" />
+    <limit lower="-3.1415927" upper="3.1415927" effort="10" velocity="5" />
+  </joint>
+  <joint name="link_007_joint" type="revolute">
+    <origin xyz="0.022367241 0 0.32675" rpy="0 -1.5707963 0" />
+    <parent link="link_006" />
+    <child link="link_007" />
+    <axis xyz="0 0 1" />
+    <limit lower="-2.268928" upper="2.268928" effort="10" velocity="5" />
+  </joint>
+  <joint name="link_008_joint" type="continuous">
+    <origin xyz="0.0455 0 0.0335" rpy="0 1.5707963 0" />
+    <parent link="link_007" />
+    <child link="link_008" />
+    <axis xyz="0 0 1" />
+    <limit effort="10" velocity="5" />
+  </joint>
+  <joint name="link_009_1_joint" type="revolute">
+    <origin xyz="0.015144101 -0.015 0.027458743" rpy="0 -1.5707963 -1.5707963" />
+    <parent link="link_008" />
+    <child link="link_009_1" />
+    <axis xyz="0 0 1" />
+    <limit lower="-0.26179939" upper="0.26179939" effort="10" velocity="5" />
+  </joint>
+  <joint name="link_009_2_joint" type="revolute">
+    <origin xyz="-0.015144101 -0.0125 0.027458743" rpy="0 -1.5707963 1.5707963" />
+    <parent link="link_008" />
+    <child link="link_009_2" />
+    <axis xyz="0 0 1" />
+    <limit lower="-0.26179939" upper="0.26179939" effort="10" velocity="5" />
+  </joint>
+</robot>

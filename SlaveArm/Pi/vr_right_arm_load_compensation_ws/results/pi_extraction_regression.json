@@ -1,0 +1,65 @@
+[
+  {
+    "variant": "optimized",
+    "task": "push",
+    "pose": 2,
+    "sign": 1,
+    "kg": 0.0,
+    "steady_or_drag_rms_mm": 0.20189006332109258,
+    "steady_orientation_deg": 0.17924773671122401,
+    "final_mm": 0.4970099691734976,
+    "final_speed_rad_s": 0.06840186172588618,
+    "reverse_overshoot": 0.007618186675570315,
+    "peak_speed_rad_s": 0.2522949506950281,
+    "pitch3_compensation_nm": 0.3049247378413668,
+    "peak_sustained_load_fraction": 0.5065472872433949,
+    "joint_shift_rad": 0.4927377581139377,
+    "reference_drift_mm": 7.299983259384565e-09,
+    "capacity_n_equivalent": [
+      23.62222732843507,
+      25.042248271928656
+    ],
+    "hold": null
+  },
+  {
+    "variant": "optimized",
+    "task": "wrist",
+    "pose": 2,
+    "sign": 1,
+    "kg": 0.4,
+    "steady_or_drag_rms_mm": 0.1125896098221511,
+    "steady_orientation_deg": 0.15374732305380603,
+    "final_mm": 0.40988341234458786,
+    "final_speed_rad_s": 0.0022829776295571077,
+    "reverse_overshoot": 0.006786128377820031,
+    "peak_speed_rad_s": 0.093893334516189,
+    "pitch3_compensation_nm": 0.5745869714839689,
+    "peak_sustained_load_fraction": 0.3152490084859778,
+    "joint_shift_rad": 0.3206980379163554,
+    "reference_drift_mm": 7.221142542754914e-10,
+    "capacity_n_equivalent": [
+      25.719918302110795,
+      30.604083456130006
+    ],
+    "hold": null
+  },
+  {
+    "variant": "optimized",
+    "task": "drag",
+    "pose": 2,
+    "sign": 1,
+    "kg": 0.4,
+    "steady_or_drag_rms_mm": 2.8474220207014116,
+    "steady_orientation_deg": null,
+    "final_mm": 0.00321434485267732,
+    "final_speed_rad_s": 5.137943282127026e-05,
+    "reverse_overshoot": 0.0,
+    "peak_speed_rad_s": 0.38493491506033445,
+    "pitch3_compensation_nm": null,
+    "peak_sustained_load_fraction": null,
+    "joint_shift_rad": null,
+    "reference_drift_mm": null,
+    "capacity_n_equivalent": null,
+    "hold": null
+  }
+]

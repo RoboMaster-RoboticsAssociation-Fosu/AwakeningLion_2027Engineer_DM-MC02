@@ -1,0 +1,14 @@
+trajectory_check_step_rad: 0.005
+pose_planning_attempt_time_s: 1.0
+pose_local_ik_timeout_s: 0.03
+pose_global_ik_timeout_s: 0.15
+pose_ik_candidates: 4
+max_velocity_rad_s: 1.2
+max_acceleration_rad_s2: 1.5
+max_jerk_rad_s3: 6.0
+position_threshold: 0.001
+orientation_threshold: 0.01
+geometric_iterations: 80
+geometric_restarts: 32
+# Limit exploratory edges before the dense FCL segment checks.
+rrt_connect_range_rad: 0.35

@@ -1,0 +1,95 @@
+Panels: []
+Visualization Manager:
+  Class: ''
+  Enabled: true
+  Value: true
+  Global Options:
+    Fixed Frame: right_base_link
+    Background Color: 45; 48; 52
+    Frame Rate: 120
+  Tools:
+  - Class: rviz_default_plugins/Interact
+  Displays:
+  - Class: rviz_default_plugins/InteractiveMarkers
+    Name: 末端目标
+    Enabled: true
+    Interactive Markers Namespace: /right/end_effector_target
+    Show Visual Aids: false
+    Value: true
+  - Class: rviz_default_plugins/InteractiveMarkers
+    Enable Transparency: true
+    Enabled: true
+    Interactive Markers Namespace: /right/direct_joint_rings
+    Name: 关节环
+    Show Axes: false
+    Show Descriptions: false
+    Show Visual Aids: false
+    Value: true
+  - Class: rviz_default_plugins/InteractiveMarkers
+    Enable Transparency: true
+    Enabled: true
+    Interactive Markers Namespace: /right/energy_target
+    Name: 抓取目标
+    Show Axes: false
+    Show Descriptions: false
+    Show Visual Aids: false
+    Value: true
+  - Class: rviz_default_plugins/MarkerArray
+    Name: VR 末端目标
+    Enabled: true
+    Value: true
+    Topic:
+      Depth: 1
+      Durability Policy: Volatile
+      Reliability Policy: Reliable
+      Value: /right_arm/preview_targets
+  - Class: rviz_default_plugins/MarkerArray
+    Name: 规划轨迹
+    Enabled: true
+    Value: true
+    Topic:
+      Depth: 5
+      Durability Policy: Transient Local
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /right_arm/planned_paths
+  - Class: rviz_default_plugins/MarkerArray
+    Name: 规划姿态
+    Enabled: true
+    Value: true
+    Topic:
+      Depth: 1
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /right_arm/planned_robot
+  - Class: rviz_default_plugins/Grid
+    Name: Grid
+    Enabled: true
+    Value: true
+    Cell Size: 0.1
+  - Class: rviz_default_plugins/RobotModel
+    Name: 实测机械臂（H7）
+    Enabled: true
+    Description Source: Topic
+    Description Topic:
+      Value: /robot_description
+      Depth: 1
+      Durability Policy: Transient Local
+      Reliability Policy: Reliable
+    Visual Enabled: true
+    Collision Enabled: false
+    Value: true
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 0.95
+      Pitch: 0.35
+      Yaw: 4.2
+      Focal Point:
+        X: -0.095
+        Y: -0.13
+        Z: 0.25
+Window Geometry:
+  Width: 1280
+  Height: 820

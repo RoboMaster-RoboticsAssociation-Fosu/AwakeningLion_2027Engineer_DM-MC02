@@ -1,0 +1,13 @@
+{
+  "compute": {
+    "max_ms": 0.063583,
+    "p50_ms": 0.029167,
+    "p95_ms": 0.030917,
+    "p99_ms": 0.04603066999999979
+  },
+  "fresh_feedback_frames": 250,
+  "h7_enabled_at_last_sample": false,
+  "implementation": "C++",
+  "last_device_ms": 4247699,
+  "session": 4257883032
+}

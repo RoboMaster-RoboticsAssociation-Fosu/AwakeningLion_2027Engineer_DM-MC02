@@ -1,0 +1,24 @@
+arm: &pose_ik
+  kinematics_solver: arm_v2_cat_kinematics/GeometricPlugin
+  kinematics_solver_timeout: 1.0
+  kinematics_solver_attempts: 3
+  geometric_iterations: 80
+  geometric_restarts: 32
+  mode: global
+  position_scale: 1.0
+  rotation_scale: 0.5
+  position_threshold: 0.001
+  orientation_threshold: 0.01
+  # Used by motion_node unless a command-line override is supplied.
+  goal_position_tolerance_m: 0.002
+  goal_orientation_tolerance_rad: 0.02
+  cost_threshold: 0.10
+  stop_optimization_on_valid_solution: false
+  minimal_displacement_weight: 0.01
+  center_joints_weight: 0.001
+  avoid_joint_limits_weight: 0.001
+
+# Reuse the same chain/solver policy and remove rotation from IK's objective.
+arm_position:
+  <<: *pose_ik
+  rotation_scale: 0.0

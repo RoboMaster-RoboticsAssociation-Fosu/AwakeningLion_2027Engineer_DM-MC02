@@ -1,0 +1,21 @@
+# Generated from the right-arm URDF.
+controller_manager:
+  ros__parameters:
+    update_rate: 2000
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+    right_joint_position_controller:
+      type: forward_command_controller/ForwardCommandController
+right_joint_position_controller:
+  ros__parameters:
+    joints:
+    - right_link_002_joint
+    - right_link_003_joint
+    - right_link_004_joint
+    - right_link_005_joint
+    - right_link_006_joint
+    - right_link_007_joint
+    - right_link_008_joint
+    - right_link_009_1_joint
+    - right_link_009_2_joint
+    interface_name: position

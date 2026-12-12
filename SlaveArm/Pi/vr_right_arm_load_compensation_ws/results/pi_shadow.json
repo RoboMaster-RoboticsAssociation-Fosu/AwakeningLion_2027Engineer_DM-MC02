@@ -1,0 +1,12 @@
+{
+  "session": 4257883032,
+  "last_device_ms": 3459284,
+  "fresh_feedback_frames": 250,
+  "compute": {
+    "p50_ms": 1.7749,
+    "p95_ms": 2.0889,
+    "p99_ms": 2.2664,
+    "max_ms": 2.5789
+  },
+  "h7_enabled_at_last_sample": false
+}

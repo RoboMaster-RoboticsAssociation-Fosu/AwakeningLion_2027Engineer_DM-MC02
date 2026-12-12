@@ -1,0 +1,5 @@
+<library path="right_arm_planning_panel">
+  <class name="arm_v2_cat_vr/MotionPlanning" type="arm_v2_cat::PlanningPanel" base_class_type="rviz_common::Panel">
+    <description>Independent right-arm planning and execution controls</description>
+  </class>
+</library>

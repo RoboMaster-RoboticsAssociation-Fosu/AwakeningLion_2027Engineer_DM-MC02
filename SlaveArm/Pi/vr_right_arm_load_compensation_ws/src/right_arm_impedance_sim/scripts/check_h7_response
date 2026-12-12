@@ -1,0 +1,94 @@
+#!/usr/bin/python3
+"""Offline step and release regression using the compiled host impedance law and the independent ROS plant."""
+import ctypes as ct
+import itertools
+import json
+import numpy as np
+from scipy.spatial.transform import Rotation
+from statics import Arm, JOINT_SPEED_LIMIT_RAD_S
+from cartesian_model import CartesianPlant
+from live_controller import LiveController,F,Pose
+
+arm=Arm()
+# Absolute slew limits in motor output coordinates, independent of the peak envelope.
+rise_nm_s=np.array([36.,160.,48.,120.,14.,14.,6.4,6.4])
+limits=np.full(7, JOINT_SPEED_LIMIT_RAD_S)
+cases=[]
+for pose,kg,axis,sign in itertools.product((1,2,3),(0.,.4),range(6),(-1,1)):
+    p=CartesianPlant(arm,pose,kg,kg)
+    c=p.local_controller=LiveController(p)
+    cfg=arm.config['combined_impedance']
+    p.k_target=np.r_[cfg['linear_stiffness'],cfg['angular_stiffness']]
+    p.d_target=np.r_[cfg['linear_damping'],cfg['angular_damping']]
+    tcp,j=Pose(),((F*7)*6)()
+    c.law.lib.ArmTcp_Kinematics((F*7)(*p.q),ct.byref(tcp),ct.byref(j))
+    np.testing.assert_allclose(tcp.p,p.position,atol=1.e-6)
+    np.testing.assert_allclose(np.array(j),p.jac,atol=1.e-6)
+    np.testing.assert_allclose(Rotation.from_quat(tcp.quat).as_matrix(),p.rotation,atol=1.e-6)
+    if axis<3:p.target_p[axis]+=.1*sign
+    else:p.target_r=Rotation.from_rotvec(.4*sign*np.eye(3)[axis-3]).as_matrix()@p.rotation
+    gravity=arm.gravity(p.q)
+    for n in range(125):
+        old=c.motor.copy()
+        c.step(p,gravity)
+        assert np.max(abs(c.motor-old)-4*rise_nm_s*p.dt)<2.e-6
+    lead=np.linalg.norm(np.array(c.ctrl.equilibrium.p)-p.position)
+    angle=(Rotation.from_quat(c.ctrl.equilibrium.quat)*Rotation.from_matrix(p.rotation).inv()).magnitude()
+    assert lead<.00701 and angle<.02501
+    vmax=np.zeros(7)
+    for n in range(250):
+        p.step()
+        vmax=np.maximum(vmax,abs(p.dq))
+        assert np.isfinite(p.q).all() and np.all(abs(c.motor)<=c.cap+1e-5)
+    cases.append(dict(pose=pose,kg=kg,axis=axis,sign=sign,lead=float(lead),angle=float(angle),
+                    peak=vmax.tolist(),speed_fraction=float(max(vmax/limits)),hold=c.hold is not None))
+result=dict(motor_peak_nm=c.cap.tolist(),motor_rise_nm_s=rise_nm_s.tolist(),count=len(cases),fallback=sum(c['hold'] for c in cases),
+            max_joint_speed_rad_s=float(max(max(c['peak']) for c in cases)),
+            worst=max(cases,key=lambda c:c['speed_fraction']))
+# Hold a physical fixture, then remove it while the last host packet is in flight.
+# Measure rebound about the original TCP after returning the handle to its starting pose.
+release=[]
+for pose,kg,axis,sign in itertools.product((1,2,3),(0.,.4),range(6),(-1,1)):
+    p=CartesianPlant(arm,pose,kg,kg)
+    p.k_target=np.r_[cfg['linear_stiffness'],cfg['angular_stiffness']]
+    p.d_target=np.r_[cfg['linear_damping'],cfg['angular_damping']]
+    c=p.local_controller=LiveController(p)
+    c.grip=sign if kg else 0.
+    g=arm.gravity(p.q)
+    for _ in range(150):c.step(p,g)
+    if axis<3:p.target_p[axis]+=.10*sign
+    else:p.target_r=Rotation.from_rotvec(.4*sign*np.eye(3)[axis-3]).as_matrix()@p.home_r
+    for _ in range(500):c.step(p,g)
+    base,extra=c.packet
+    pressure=abs(c.motor)/c.cap
+    assert np.all(pressure<=1.00001)
+    preloaded=bool(np.any(abs(extra)>.01))
+    live_step=c.step
+    c.step=lambda plant,gravity:c.apply_effort(plant,base,extra)
+    p.target_p=p.home_p.copy(); p.target_r=p.home_r.copy()
+    peak=0.; excursions=[]; turns=0; last_side=0; extra_seen=False
+    for tick in range(1000):
+        if tick==25:c.step=live_step  # 100 ms at the 4 ms plant rate
+        p.step()
+        peak=max(peak,np.max(abs(p.dq)))
+        extra_seen |= bool(c.release_mask)
+        assert np.all(abs(c.motor)<=c.cap+1.e-5)
+        error=p.position-p.home_p
+        angular=Rotation.from_matrix(p.rotation@p.home_r.T).as_rotvec()
+        along=error[axis] if axis<3 else angular[axis-3]
+        band=.001 if axis<3 else .01
+        side=int(np.sign(along)) if abs(along)>band else 0
+        if side and last_side and side!=last_side:turns+=1
+        if side:last_side=side
+        excursions.append(max(np.linalg.norm(error)/.001,np.linalg.norm(angular)/.01))
+    out=np.flatnonzero(np.asarray(excursions)>1.)
+    settle=(int(out[-1])+1)*p.dt if len(out) else 0.
+    release.append(dict(pose=pose,kg=kg,axis=axis,sign=sign,preloaded=preloaded,base=base.tolist(),extra=extra.tolist(),
+                        peak_fraction=pressure.tolist(),peak_speed=float(peak),reversals=turns,
+                        settled_s=settle if settle<=4.-.20 else None,local_release=extra_seen))
+    assert c.hold is None and peak<min(limits)
+assert all(any(row['preloaded'] and row['local_release'] for row in release if row['axis']==axis) for axis in range(6))
+result['release']=release
+print(json.dumps(result,indent=2))
+if result['fallback'] or result['worst']['speed_fraction']>=1:
+    raise SystemExit('Commissioning envelope exceeded')

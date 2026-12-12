@@ -1,0 +1,129 @@
+--- a/src/right_arm.cpp
++++ b/src/right_arm.cpp
+@@ -789,14 +789,34 @@
+         }
+         const auto goal = a.follow ? vr::relative_target(a.filtered_hand, a.reference->hand, a.reference->tool, a.reference->axes) :
+             panel::transform(a.panel_tool->pose, a.tool_position_only);
+-        const auto seed = measured_arm(a);
++        const auto measured_q = measured_arm(a);
++        const auto measured_tcp = a.chain->forward(measured_q);
++        auto seed = measured_q;
++        if (tool_only_ && impedance_ && sim_hold_) {
++            // Continue a checked, rate-limited reference across measurement noise.
++            // A pushed arm or a divergent joint branch starts again at measured state.
++            const auto previous = a.chain->forward(*sim_hold_);
++            if (((*sim_hold_) - measured_q).cwiseAbs().maxCoeff() <= controls_.get<double>("motion.trajectory_lead_rad") &&
++                (previous.translation() - measured_tcp.translation()).norm() <= runtime_.get<double>("follow.translation_step_m") &&
++                Eigen::Quaterniond(previous.linear()).angularDistance(Eigen::Quaterniond(measured_tcp.linear())) <= runtime_.get<double>("follow.rotation_step_rad")) {
++                seed = *sim_hold_;
++            }
++        }
+         const auto current = a.chain->forward(seed);
+         const double distance = (goal.translation() - current.translation()).norm();
+         const Eigen::Quaterniond from(current.linear()), to(goal.linear());
+         const double angle = !a.follow && a.tool_position_only ? 0. : from.angularDistance(to);
+-        if (distance < 1e-7 && angle < 1e-7) { a.target.reset(); return; }
+-        const double fraction = std::min({1.0, runtime_.get<double>("follow.translation_step_m") / std::max(distance, 1e-12),
+-            runtime_.get<double>("follow.rotation_step_rad") / std::max(angle, 1e-12)});
++        if (distance < 1e-7 && angle < 1e-7) {
++            if (!(tool_only_ && impedance_)) { a.target.reset(); }
++            else { a.target = seed; }
++            return;
++        }
++        // Ruckig approaches each IK endpoint at zero speed. Look ahead along the
++        // requested TCP line so that a 20 mm waypoint does not become a repeated
++        // stop. Every emitted sample still starts its collision check at the real arm.
++        const double lookahead = tool_only_ && impedance_ ? 3.0 : 1.0;
++        const double fraction = std::min({1.0, lookahead*runtime_.get<double>("follow.translation_step_m") / std::max(distance, 1e-12),
++            lookahead*runtime_.get<double>("follow.rotation_step_rad") / std::max(angle, 1e-12)});
+         const auto continuity = runtime_.get<double>("follow.continuity_rad");
+         const auto refinements = runtime_.get<int>("follow.step_refinements");
+         geo::Options options;
+@@ -807,6 +827,15 @@
+         if (!a.follow && a.tool_orientation_tolerance > 0.) { options.orientation_tolerance = std::min(options.orientation_tolerance, a.tool_orientation_tolerance); }
+         options.iterations = kinematics_.get<int>("arm.geometric_iterations");
+         options.timeout_s = runtime_.get<double>("motion.pose_local_ik_timeout_s");
++        if (tool_only_ && impedance_ && a.target) {
++            // Keep an accepted endpoint while it satisfies the handle. Re-solving
++            // a redundant seven-axis chain on every sample can walk the elbow at a fixed TCP.
++            const auto endpoint=a.chain->forward(*a.target);
++            const double remaining=(endpoint.translation()-goal.translation()).norm();
++            const double turn=Eigen::Quaterniond(endpoint.linear()).angularDistance(to);
++            if (remaining<=0.5*options.position_tolerance &&
++                (options.position_only || turn<=0.5*options.orientation_tolerance)) { return; }
++        }
+         a.cancel = std::make_shared<std::atomic_bool>(false);
+         a.planning_work = a.panel_work = false;
+         a.worker = std::async(std::launch::async,
+@@ -1118,7 +1147,7 @@
+         }
+         const auto samples = std::max(1, static_cast<int>(std::ceil(maximum / runtime_.get<double>("motion.trajectory_check_step_rad"))));
+         auto state = start;
+-        for (int sample = (external_ || (impedance_ && speed_scale_ < 1.0)) ? 0 : 1; sample <= samples; ++sample) {
++        for (int sample = (external_ || (impedance_ && (tool_only_ || speed_scale_ < 1.0))) ? 0 : 1; sample <= samples; ++sample) {
+             const double fraction = static_cast<double>(sample) / samples;
+             for (std::size_t i = 0; i < names_.size(); ++i) {
+                 const double from = start.at(names_[i]);
+@@ -1269,9 +1298,13 @@
+                         target.emplace();
+                         std::copy(a.target->data(), a.target->data() + 7, target->begin());
+                     }
+-                    proposed[index] = vr::smooth_sample(a.motion, target, speed,
+-                        speed_scale_ * controls_.get<double>("motion.max_acceleration_rad_s2"),
+-                        speed_scale_ * controls_.get<double>("motion.max_jerk_rad_s3"), dt);
++                    const double configured_acceleration = controls_.get<double>("motion.max_acceleration_rad_s2");
++                    const double acceleration = speed_scale_ * configured_acceleration;
++                    const double jerk=speed_scale_*controls_.get<double>("motion.max_jerk_rad_s3");
++                    // A checked impedance target may ramp to rated planning acceleration
++                    // over 125 ms. Its speed, acceleration and swept collision tests still apply.
++                    const double tool_jerk=(tool_only_ && impedance_) ? std::max(jerk,acceleration/.125) : jerk;
++                    proposed[index] = vr::smooth_sample(a.motion,target,speed,acceleration,tool_jerk,dt,tool_only_ && impedance_);
+                     sampled[index] = true;
+                 } catch (const std::exception &e) { detach(index, e.what(), false); }
+             }
+--- a/src/motion_smoothing.hpp
++++ b/src/motion_smoothing.hpp
+@@ -15,7 +15,7 @@
+  * Rejected candidates do not alter current. Safety collision holds may reset state immediately.
+  */
+ inline MotionState smooth_sample(const MotionState &current, const std::optional<std::array<double, 7>> &goal,
+-                                const std::array<double, 7> &velocity, double acceleration, double jerk, double dt)
++                                const std::array<double, 7> &velocity, double acceleration, double jerk, double dt, bool align_phase=false)
+ {
+     if (!(dt > 0.0) || !(acceleration > 0.0) || !(jerk > 0.0)) {
+         throw std::invalid_argument("Positive smoothing time and limits required.");
+@@ -24,7 +24,7 @@
+     // Each joint obeys its own dynamic limit. With zero target derivatives, forcing a common
+     // arrival time makes nearly stationary axes numerically ill-conditioned (Ruckig -111).
+     // Task coordination remains in IK; the resulting combined path is checked before publication.
+-    input.synchronization = ruckig::Synchronization::TimeIfNecessary;
++    input.synchronization = align_phase && goal ? ruckig::Synchronization::Phase : ruckig::Synchronization::TimeIfNecessary;
+     input.current_position = current.position;
+     input.current_velocity = current.velocity;
+     input.current_acceleration = current.acceleration;
+@@ -52,7 +52,13 @@
+     }
+     ruckig::Ruckig<7> generator(dt);
+     ruckig::Trajectory<7> trajectory;
+-    const auto result = generator.calculate(input, trajectory);
++    auto result = generator.calculate(input, trajectory);
++    // At a change of direction the current derivatives can preclude a synchronized path.
++    // Preserve the prior jerk-limited fallback and the caller's full segment checks.
++    if (result < ruckig::Result::Working && align_phase && goal) {
++        input.synchronization = ruckig::Synchronization::TimeIfNecessary;
++        result = generator.calculate(input, trajectory);
++    }
+     if (result < ruckig::Result::Working) { throw std::runtime_error("No admissible smooth motion sample (" + std::to_string(static_cast<int>(result)) + ")."); }
+     MotionState next;
+     trajectory.at_time(dt, next.position, next.velocity, next.acceleration);
+--- a/config/right_arm.yaml
++++ b/config/right_arm.yaml
+@@ -18,7 +18,7 @@
+ # Conservative simulation policy shared by VR and planned execution; not motor ratings.
+ motion:
+   max_velocity_rad_s: 1.2
+-  max_acceleration_rad_s2: 1.5
++  max_acceleration_rad_s2: 2.4
+   max_jerk_rad_s3: 6.0
+   joint_margin_rad: 0.25
+   trajectory_lead_rad: 0.15
