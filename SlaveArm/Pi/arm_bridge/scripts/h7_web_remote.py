@@ -22,7 +22,8 @@ from h7_protocol import encode_dbus
 
 
 PAGE_INPUT_TIMEOUT_S = .20
-PAGE_NEUTRAL_GRACE_S = .15
+PAGE_BACKOFF_S = .50
+PAGE_RELEASE_S = 1.00
 
 
 class WebRemoteState:
@@ -34,6 +35,8 @@ class WebRemoteState:
         self.controls = self._neutral_controls()
         self.owners = {}
         self.controller = 0
+        self.last_ack_at = None
+        self.release_at = 0.
         self.sequence = 0
         self.pending = None
         self.revision = 0
@@ -70,6 +73,8 @@ class WebRemoteState:
             self.pending = dict(controller=self.controller, sequence=self.sequence,
                                 active=False, dbus=bytes(18))
         self.controller = 0
+        self.last_ack_at = None
+        self.release_at = 0.
         self.controls = self._neutral_controls()
         self.owners.clear()
         self.revision += 1
@@ -78,21 +83,28 @@ class WebRemoteState:
         """Neutralize stale input before expiring the underlying remote session."""
         now = self.clock()
         for page, record in list(self.pages.items()):
-            if now > record['expires']:
+            if now >= record['expires']:
+                print(f"web remote page expired; ack={record['ack']}/{record['event']}, "
+                      f"late_ms={1000*(now-record['expires']):.0f}", flush=True)
                 self._neutral_page(page)
                 del self.pages[page]
-            elif record['fresh'] and now > record['deadline']:
-                self._neutral_page(page)
-                record['fresh'] = False
+            else:
+                if not record['neutralized'] and now >= record['neutral_at']:
+                    self._neutral_page(page)
+                    record['neutralized'] = True
+                if now >= record['deadline']:
+                    record['fresh'] = False
         remote = self.status.get('remote') or {}
         available = bool(self.status.get('usb_feedback_live') and remote and not remote.get('physical_live'))
         eligible = available and any(record['fresh'] for record in self.pages.values())
         # A newly opened view may still be acknowledging its first event when
         # another closes. Keep the shared switches/identity during that handoff,
         # but send no input without fresh evidence from at least one view.
-        if self.controller and (not self.pages or not available):
+        if self.controller and (not available or now >= self.release_at):
             self._stop()
         elif eligible and not self.controller:
+            self.last_ack_at = max(r['deadline'] - PAGE_BACKOFF_S for r in self.pages.values() if r['fresh'])
+            self.release_at = self.last_ack_at + PAGE_RELEASE_S
             self.controller = secrets.randbelow(0xffffffff) + 1
             self.sequence = 0
         return eligible
@@ -101,8 +113,8 @@ class WebRemoteState:
         with self.lock:
             self._refresh()
             page = secrets.token_urlsafe(24)
-            deadline = self.clock() + PAGE_INPUT_TIMEOUT_S
-            self.pages[page] = dict(deadline=deadline, expires=deadline, event=0, ack=0, fresh=False)
+            deadline = self.clock() + PAGE_RELEASE_S
+            self.pages[page] = dict(deadline=deadline, expires=deadline, event=0, ack=0, fresh=False, neutralized=True, neutral_at=deadline, issued={})
             return page
 
     def detach(self, page):
@@ -113,25 +125,47 @@ class WebRemoteState:
             self._refresh()
 
     def acknowledge(self, page, event):
-        """Renew input permission and identity only on a new state acknowledgement."""
+        """A timely reply enables input. A late reply proves liveness only up to issue time + 1 s."""
         with self.lock:
             self._refresh()
             record = self.pages.get(page)
-            if record is None or type(event) is not int or not record['ack'] < event <= record['event']:
+            if record is None or type(event) is not int or not 1 <= event <= record['event']:
                 raise ValueError('Invalid or expired page acknowledgement')
+            if event <= record['ack']:
+                return
+            issued = record['issued'].get(event)
+            now = self.clock()
+            if issued is None or now - issued >= PAGE_RELEASE_S:
+                return
             record['ack'] = event
-            record['deadline'] = self.clock() + PAGE_INPUT_TIMEOUT_S
-            record['expires'] = record['deadline'] + PAGE_NEUTRAL_GRACE_S
+            if now - issued >= PAGE_BACKOFF_S:
+                # Queued replies cannot extend the lease past one second from their challenge,
+                # reactivate controls, or transfer an old page's authority to a new controller.
+                record['expires'] = max(record['expires'], issued + PAGE_RELEASE_S)
+                if self.controller and record.get('controller') == self.controller:
+                    self.release_at = max(self.release_at, issued + PAGE_RELEASE_S)
+                return
+            self.last_ack_at = now
+            record['deadline'] = self.last_ack_at + PAGE_BACKOFF_S
+            record['neutral_at'] = self.last_ack_at + PAGE_INPUT_TIMEOUT_S
+            record['neutralized'] = False
+            record['expires'] = self.last_ack_at + PAGE_RELEASE_S
             record['fresh'] = True
+            self.release_at = record['expires']
             self._refresh()
+            record['controller'] = self.controller
 
     def update(self, page, control, value):
         """Commit one actual operation atomically; last arrival wins that control only."""
         with self.lock:
             self._refresh()
             record = self.pages.get(page)
-            if record is None or not self.controller:
-                raise ValueError('Remote input is not available')
+            if record is None:
+                raise ValueError('Page disconnected')
+            if not self.controller:
+                # A state update and an input may cross on the wire when authority changes.
+                # Drop that input; the connected observer can still receive and acknowledge state.
+                return
             # A delayed momentary input cannot restore neutralized controls.
             # An explicit SW2 down remains effective during the neutral grace period.
             if not record['fresh'] and (not record['ack'] or control != 'sw2' or value != 2):
@@ -188,7 +222,7 @@ class WebRemoteState:
             if self.pending is not None:
                 packet, self.pending = self.pending, None
                 return packet
-            if not self.controller or (not eligible and not any(record['ack'] for record in self.pages.values())):
+            if not self.controller:
                 return None
             self.sequence = self.sequence % 0xffffffff + 1
             packet = dict(controller=self.controller, sequence=self.sequence, active=True,
@@ -205,16 +239,25 @@ class WebRemoteState:
             self.pending = None
             self.status = {'usb_feedback_live': False, 'remote': None}
 
+    def input_backoff(self):
+        """Read the permission bit without copying the web display into a USB frame."""
+        with self.lock:
+            return self.last_ack_at is not None and self.clock()-self.last_ack_at >= PAGE_BACKOFF_S
+
     def read(self, page=None):
         with self.lock:
             eligible = self._refresh()
-            result = dict(self.status, owner_active=bool(self.controller), pages=len(self.pages),
+            ack_age = None if self.last_ack_at is None else max(0., self.clock()-self.last_ack_at)
+            result = dict(self.status, input_backoff=ack_age is not None and ack_age >= PAGE_BACKOFF_S, owner_active=bool(self.controller), pages=len(self.pages),
                           revision=self.revision, controls=copy.deepcopy(self.controls))
             if page is not None:
                 record = self.pages.get(page)
                 if record is None:
                     raise ValueError('Page disconnected')
                 record['event'] += 1
+                now = self.clock()
+                record['issued'] = {seq:t for seq,t in record['issued'].items() if now-t < PAGE_RELEASE_S}
+                record['issued'][record['event']] = now
                 result.update(event=record['event'], can_input=eligible and record['fresh'])
             return result
 
@@ -394,7 +437,8 @@ class RemoteWebHandler(BaseHTTPRequestHandler):
                         state.neutral(connection)
                     else:
                         raise ValueError('Unknown message')
-        except (OSError, ValueError, TypeError, KeyError, UnicodeError):
+        except (OSError, ValueError, TypeError, KeyError, UnicodeError) as error:
+            print(f'web remote socket ended: {type(error).__name__}: {error}', flush=True)
             try:
                 self.connection.sendall(_server_frame(8, struct.pack('!H', 1002)))
             except OSError:

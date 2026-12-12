@@ -53,16 +53,53 @@ def stream_frame(packet, sequence):
 
 ACTIONS = {'target': 0, 'stop': 1, 'jog': 2, 'capture_closed': 3, 'home': 5, 'set_zero': 6, 'target_drive': 7, 'motor_target': 8, 'timed_reference': 9}
 ACTIONS['torque_mode'] = 10
+ACTIONS['cartesian_reference'] = 11
+ACTIONS['joint_effort'] = 12
+MOTION_TRIP = 0x2c
+CARTESIAN = 0x29
+WIRED_STATE = 0x2d
+HOST_LOAD_STATE = 0x2e
+HOST_LOAD_PHASE = 0x80
+HOST_LOAD_RECEIPT = struct.Struct('<4I2B15f')
+
+
+def decode_host_load(payload):
+    stamp, session, epoch, receipt, valid, limited, *effort = HOST_LOAD_RECEIPT.unpack(payload)
+    return dict(time_ms=stamp, session=session, epoch=epoch, receipt=receipt,
+                valid=valid, limited=limited, applied_nm=effort[:7], base_motor_nm=effort[7:])
+EFFORT_TTL_MS = 150
+
+
+def _crc_entry(byte):
+    for _ in range(8):
+        byte = (byte >> 1) ^ (0x8408 if byte & 1 else 0)
+    return byte
+
+
+_CRC_TABLE = tuple(_crc_entry(i) for i in range(256))
 
 
 def crc16(data):
     """BoardLink reflected 0x8408, initial FFFF, no final xor."""
     value = 0xffff
     for byte in data:
-        value ^= byte
-        for _ in range(8):
-            value = (value >> 1) ^ (0x8408 if value & 1 else 0)
+        value = (value >> 8) ^ _CRC_TABLE[(value ^ byte) & 255]
     return value
+
+
+def decode_effort_state(payload, kind=WIRED_STATE):
+    """Decode the fixed H7 session sample; Roll3 retains its multi-turn range."""
+    fmt = '<3I2B6hi8h'
+    if kind != WIRED_STATE or len(payload) != 86:
+        raise ValueError('Unexpected wired feedback')
+    stamp,session,epoch,phase,valid,*codes = struct.unpack_from(fmt, payload)
+    state = dict(time_ms=stamp,session=session,epoch=epoch,phase=phase,valid_mask=valid,
+                 position=[x/5000 for x in codes[:7]]+[codes[-1]/10000],
+                 velocity_rad_s=[x/1000 for x in codes[7:14]])
+    values = struct.unpack_from('<8h24B', payload, struct.calcsize(fmt))
+    state.update(feedback_torque_nm=[v/200 for v in values[:8]], can_age_ms=list(values[8:16]),
+                 tx_source_age_ms=list(values[16:24]), tx_completion_ms=list(values[24:32]))
+    return state
 
 
 def encode_control(command, sequence):
@@ -74,6 +111,37 @@ def encode_control(command, sequence):
     mask = command.get('mask', 0)
     if type(mask) is not int or not 0 <= mask <= 255 or (action not in (0, 6, 7, 8, 9) and mask):
         raise ValueError('Invalid target mask')
+    if action == ACTIONS['joint_effort']:
+        ids = [command.get(k) for k in ('epoch','feedback_ms','revision')]
+        tau = command.get('joint_nm')
+        jaw = command.get('opening')
+        if (any(type(v) is not int or not 0 <= v <= 0xffffffff for v in ids)
+                or not ids[0] or not ids[2] or not isinstance(tau,list) or len(tau)!=7
+                or any(type(v) not in (int,float) or not math.isfinite(v) or abs(v)>163.835 for v in tau)
+                or (jaw is not None and (type(jaw) not in (int,float) or not 0<=jaw<=1))):
+            raise ValueError('Invalid generalized joint effort or opening')
+        body = struct.pack('<IIBB3I7hH',session,request_id,action,0,*ids,
+                           *(round(v*200) for v in tau),65535 if jaw is None else round(jaw*10000))
+        extra = command.get('contact_nm')
+        if extra is not None:
+            if (not isinstance(extra,list) or len(extra)!=7 or
+                    any(type(v) not in (int,float) or not math.isfinite(v) or abs(v)>163.835 for v in extra)):
+                raise ValueError('Invalid contact effort')
+            body += struct.pack('<7h', *(round(v*200) for v in extra))
+        return stream_frame((CONTROL,body),sequence)
+    if action == ACTIONS['cartesian_reference']:
+        ids = [command.get(k) for k in ('epoch','feedback_ms','revision')]
+        fields = [('pose',7),('twist',6),('stiffness',6),('damping',6)]
+        if (any(type(v) is not int or not 0 <= v <= 0xffffffff for v in ids)
+                or not ids[0] or not ids[2] or
+                any(not isinstance(command.get(k), list) or len(command[k]) != n for k,n in fields)):
+            raise ValueError('Invalid Cartesian reference dimensions or epoch')
+        values = [v for k,_ in fields for v in command[k]] + [command.get('payload_kg'),command.get('opening')]
+        if (any(type(v) not in (int,float) or not math.isfinite(v) or abs(v)>1e6 for v in values)
+                or abs(sum(v*v for v in values[3:7])-1) >= .002 or max(map(abs, values[:3]))>=2
+                or any(not 0 <= v <= m for v,m in zip(values[13:], [4940]*3+[142]*3+[352.3]*3+[4]*3+[.8,1]))):
+            raise ValueError('Invalid Cartesian target, gains or payload')
+        return stream_frame((CONTROL, struct.pack('<IIBB3I27f',session,request_id,action,0,*ids,*values)),sequence)
     if action == 7 and not mask & 128:
         raise ValueError('Drive target requires grip bit')
     if action in (6, 8) and (mask == 0 or mask & (mask - 1)):
@@ -133,6 +201,29 @@ class Parser:
             frames.append((kind, sequence, bytes(frame[8:-2])))
             del self.buffer[:total]
         return frames
+
+
+def decode_motion_trip(payload):
+    """Optional snapshot detail. Unknown extensions never invalidate the arm status."""
+    if len(payload) != 26:
+        return None
+    stamp,session,epoch,event,axis,kind,measured,boundary=struct.unpack('<4I2B2f',payload)
+    if not session or not epoch or axis>7 or kind not in range(1,6):
+        return None
+    if kind!=5 and not all(map(math.isfinite,(measured,boundary))):
+        return None
+    return dict(time_ms=stamp,session=session,epoch=epoch,event_ms=event,axis=axis,kind=kind,
+                measured=measured if kind!=5 else None,boundary=boundary if kind!=5 else None)
+
+
+def decode_cartesian(payload):
+    """One same-tick motor observation. Valid bits describe successful torque-mode dispatch."""
+    if len(payload) != 88:
+        raise ValueError('Invalid Cartesian observation')
+    stamp,session,epoch,accepted,revision,phase,braking,flags,valid,*values=struct.unpack('<5I4B16f',payload)
+    return dict(time_ms=stamp,session=session,epoch=epoch,accepted=accepted,revision=revision,phase=phase,
+                braking=braking&127,contact_unload=bool(braking&128),lead_limited=bool(flags&1),reason=flags>>1,valid=valid,
+                sent=values[:8],cap=values[8:])
 
 
 def decode_fault(payload):

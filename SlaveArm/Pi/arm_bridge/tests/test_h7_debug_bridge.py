@@ -48,6 +48,7 @@ class DebugBridgeTests(unittest.TestCase):
         commands = []
         home_payloads = []
         timed_payloads = []
+        effort_payloads = []
         device = dict(flags=3, links=[2]+[4]*7, errors=[1]+[0]*7, replies=True, sampling=False)
         def peer():
             parser = wire.Parser(); stamp = 0
@@ -57,7 +58,12 @@ class DebugBridgeTests(unittest.TestCase):
                 except OSError: break
                 for kind, sequence, payload in parser.feed(data):
                     if kind!=wire.CONTROL: continue
-                    fields=struct.unpack('<IIBB8f',payload[:42]); commands.append(fields)
+                    if payload[8]==wire.ACTIONS['joint_effort']:
+                        effort_payloads.append(struct.unpack('<IIBB3I7hH',payload))
+                        fields=struct.unpack_from('<IIBB',payload)
+                    else:
+                        fields=struct.unpack('<IIBB8f',payload[:42])
+                    commands.append(fields)
                     if fields[2]==5: home_payloads.append(payload)
                     if fields[2]==9: timed_payloads.append(payload)
                     if not device['replies']: continue
@@ -91,6 +97,8 @@ class DebugBridgeTests(unittest.TestCase):
                         # Duplicate one event to verify that the bridge forwards it once.
                         packet += struct.pack('<H',wire.crc16(packet))
                         os.write(master,packet+packet)
+                        mode=struct.pack('<5I4B16f',stamp,fields[0],77,fields[1],1,1,0,0,0,*([0.]*16))
+                        os.write(master,wire.stream_frame((wire.CARTESIAN,mode),sequence))
                     frame=struct.pack('<2sBBHH',b'\xa5\x5a',1,wire.DIAGNOSTICS,len(feedback),sequence)+feedback
                     os.write(master,frame+struct.pack('<H',wire.crc16(frame)))
                 time.sleep(0.002)
@@ -213,6 +221,10 @@ class DebugBridgeTests(unittest.TestCase):
                 timed_out = exchange(send(19,'heartbeat'), lambda status:
                                      '100 ms' in status.get('owner',''))
                 self.assertIn('100 ms', timed_out['owner'])
+                # Status announces cancellation on enqueue. Wait for its independent USB receipt.
+                deadline=time.monotonic()+.10
+                while time.monotonic()<deadline and not any(item[2]==1 for item in commands[first:]):
+                    time.sleep(.001)
                 self.assertTrue(any(item[2] == 1 for item in commands[first:]))
                 mode = exchange(send(20, 'torque_mode', mode=2), lambda status:
                                 ((status.get('feedback') or {}).get('torque') or {}).get('mode') == 2)

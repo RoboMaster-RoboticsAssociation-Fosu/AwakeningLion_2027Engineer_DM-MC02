@@ -24,7 +24,7 @@ from h7_left_protocol import (
 # In the repository both bridges share the web assets. A deployed copy can
 # still resolve its existing sibling module and web directory.
 BRIDGE_ROOT = Path(__file__).resolve().parents[1]
-REPOSITORY_WEB_ROOT = BRIDGE_ROOT / 'corig_gravity_tuning'
+REPOSITORY_WEB_ROOT = BRIDGE_ROOT / 'arm_bridge'
 if (REPOSITORY_WEB_ROOT / 'scripts').is_dir():
     sys.path.append(str(REPOSITORY_WEB_ROOT / 'scripts'))
 from h7_web_remote import WebRemoteState, RemoteWebServer

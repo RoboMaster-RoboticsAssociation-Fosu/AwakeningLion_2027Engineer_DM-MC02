@@ -6,7 +6,8 @@ After=network-online.target
 [Service]
 Type=simple
 User=xuyan
-WorkingDirectory=/home/xuyan/workspace/corig_gravity_tuning/pi
+WorkingDirectory=/home/xuyan/workspace/arm_bridge/current
+Environment=ARM_IMPEDANCE_ENTRY=/home/xuyan/workspace/right_arm_impedance_ws/run_pi_compare.sh
 EnvironmentFile=/etc/default/corig-arm-bridge
 ExecStart=/usr/bin/python3 scripts/h7_debug_bridge.py --usb-device ${H7_USB_DEVICE} --tcp-port 18791 --web-port 8080
 Restart=on-failure
