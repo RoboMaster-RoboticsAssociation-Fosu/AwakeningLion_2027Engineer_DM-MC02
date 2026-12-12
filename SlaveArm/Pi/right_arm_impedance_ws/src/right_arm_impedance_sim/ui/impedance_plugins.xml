@@ -1,0 +1,4 @@
+<library path="impedance_ui">
+  <class name="right_arm_impedance_sim/Push" type="impedance_ui::Push" base_class_type="rviz_common::Tool"><description>Apply a mouse force at a visible arm surface.</description></class>
+  <class name="right_arm_impedance_sim/Tuning" type="impedance_ui::Tuning" base_class_type="rviz_common::Panel"><description>Cartesian impedance controls and live response.</description></class>
+</library>

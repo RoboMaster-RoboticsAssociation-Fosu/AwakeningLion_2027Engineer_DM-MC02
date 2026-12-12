@@ -1,0 +1,44 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Enabled: true
+  Value: true
+  Global Options:
+    Fixed Frame: right_base_link
+    Background Color: 45; 48; 52
+    Frame Rate: 30
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Value: true
+      Cell Size: 0.1
+    - Class: rviz_default_plugins/RobotModel
+      Name: Arm
+      Enabled: true
+      Value: true
+      Description Source: Topic
+      Description Topic:
+        Value: /impedance_sim/robot_description
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+      Visual Enabled: true
+      Collision Enabled: false
+    - Class: rviz_default_plugins/Marker
+      Name: TCP displacement
+      Enabled: true
+      Value: true
+      Topic:
+        Value: /impedance_sim/displacement
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 1.4
+      Pitch: 0.35
+      Yaw: 4.2
+      Focal Point:
+        X: 0.12
+        Y: -0.1
+        Z: 0.25

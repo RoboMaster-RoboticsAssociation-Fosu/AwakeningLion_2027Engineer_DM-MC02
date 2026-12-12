@@ -1,0 +1,102 @@
+#!/usr/bin/python3
+"""Exercise the integrated torque loop, including loading, release, and reference steps."""
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+from scipy.spatial.transform import Rotation
+
+from cartesian_model import CartesianPlant
+from statics import Arm, G
+
+
+DISTANCE_TOL = 0.00065
+ANGLE_TOL = 0.0025
+
+
+def run_phase(plant, seconds, expected=None):
+    """Track stops, saturation and the peak departure rather than testing only the final sample."""
+    peak = np.zeros(6)
+    if expected is None:
+        expected = np.zeros(6)
+    last_outside = 0.0
+    limited = saturated = False
+    for step in range(round(seconds / plant.dt)):
+        plant.step()
+        limited |= bool(plant.at_limit.any())
+        saturated |= bool(plant.saturated.any())
+        offset = -plant.error()
+        peak = np.maximum(peak, np.abs(offset))
+        residual = offset - expected
+        if np.linalg.norm(residual[:3]) > DISTANCE_TOL or np.linalg.norm(residual[3:]) > ANGLE_TOL:
+            last_outside = (step + 1) * plant.dt
+    return dict(tcp_minus_target=(-plant.error()).tolist(), peak_abs=peak.tolist(),
+                settled_by_s=min(seconds, last_outside + plant.dt) if last_outside < seconds else None,
+                joints_limited=limited, torque_clipped=saturated)
+
+
+def within(phase, expected):
+    err = np.asarray(phase['tcp_minus_target']) - expected
+    return (np.linalg.norm(err[:3]) <= DISTANCE_TOL and np.linalg.norm(err[3:]) <= ANGLE_TOL
+            and not (phase['joints_limited'] or phase['torque_clipped']))
+
+
+def check(arm):
+    cases = []
+    for axis, label in enumerate(('Fx', 'Fy', 'Fz', 'Mx', 'My', 'Mz')):
+        for sign in (-1, 1):
+            plant = CartesianPlant(arm)
+            plant.external[axis] = sign * (2.0 if axis < 3 else 0.1)
+            expected = plant.external / plant.k
+            loaded = run_phase(plant, 12, expected)
+            plant.external[:] = 0
+            released = run_phase(plant, 12)
+            cases.append(dict(axis=label, sign=sign, loaded=loaded, released=released,
+                              passed=bool(within(loaded, expected) and within(released, np.zeros(6)))))
+    for i in (1, 2, 3):
+        plant = CartesianPlant(arm, pose=i)
+        hold = run_phase(plant, 0.4)
+        cases.append(dict(pose=i, hold=hold, passed=bool(within(hold, np.zeros(6)))))
+    plant = CartesianPlant(arm, payload_kg=0.8, estimated_kg=0.6)
+    expected = np.array([0, 0, -0.2 * G / plant.k[2], 0, 0, 0])
+    load_error = run_phase(plant, 12, expected)
+    cases.append(dict(mass_error_kg=-0.2, loaded=load_error, passed=bool(within(load_error, expected))))
+    plant = CartesianPlant(arm)
+    plant.target_p += [0.003, -0.005, 0.004]
+    plant.target_r = Rotation.from_rotvec([0.02, -0.015, 0.01]).as_matrix() @ plant.home_r
+    track = run_phase(plant, 12)
+    cases.append(dict(reference_step=track, passed=bool(within(track, np.zeros(6)))))
+    # Equilibrium against a unilateral surface has the two stiffnesses in series.
+    plant = CartesianPlant(arm)
+    plant.plane_enabled = True
+    plant.target_p[2] = plant.plane_z - 0.010
+    expected = np.zeros(6)
+    expected[2] = 0.010 * plant.plane_k / (plant.k[2] + plant.plane_k)
+    contact = run_phase(plant, 12, expected)
+    normal = plant.normal_force
+    plant.target_p = plant.home_p.copy()
+    release = run_phase(plant, 12)
+    cases.append(dict(contact=contact, normal_force_N=normal, release=release,
+                      passed=bool(within(contact, expected) and abs(normal - plant.k[2]*expected[2]) < 0.05
+                                  and within(release, np.zeros(6)) and plant.normal_force == 0)))
+    return dict(phase_duration_s=12, pose_for_six_axis_steps=2,
+                final_error_tolerance_m=DISTANCE_TOL, final_error_tolerance_rad=ANGLE_TOL,
+                passed=all(c['passed'] for c in cases), cases=cases)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output', type=Path)
+    args = parser.parse_args()
+    report = check(Arm())
+    result = json.dumps(report, indent=2, allow_nan=False)
+    if args.output:
+        args.output.write_text(result + '\n')
+    else:
+        print(result)
+    raise SystemExit(0 if report['passed'] else 1)
+
+
+if __name__ == '__main__':
+    main()

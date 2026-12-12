@@ -1,0 +1,83 @@
+#!/usr/bin/python3
+"""Publish a stationary equilibrium; changing parameters solves a new static load case."""
+import json
+import numpy as np
+import rclpy
+from rclpy.node import Node
+from rcl_interfaces.msg import SetParametersResult
+from sensor_msgs.msg import JointState
+from std_msgs.msg import String
+from geometry_msgs.msg import Point
+from visualization_msgs.msg import Marker
+from statics import Arm, NAMES
+
+
+class EquilibriumNode(Node):
+    def __init__(self):
+        super().__init__('equilibrium')
+        self.arm=Arm()
+        defaults=dict(pose=2,payload_kg=.4,estimated_kg=.4,force_N=[0.,0.,0.],
+                      moment_Nm=[0.,0.,0.],actual_com_m=[0.,0.,0.],estimated_com_m=[0.,0.,0.])
+        self.settings={k:self.declare_parameter(k,v).value for k,v in defaults.items()}
+        self.calculate(self.settings)
+        self.add_on_set_parameters_callback(self.update_case)
+        self.joints=self.create_publisher(JointState,'joint_states',5)
+        self.data=self.create_publisher(String,'static_result',5)
+        self.visual=self.create_publisher(Marker,'displacement',5)
+        self.create_timer(.10,self.publish_state)
+        self.get_logger().info('Static equilibrium ready. Distances are equilibrium offsets, independent of display rate.')
+
+    def calculate(self,values):
+        """Reject unreachable poses without replacing the last accepted visualization."""
+        p=values['pose']
+        if p not in (1,2,3):raise ValueError('pose must be 1, 2 or 3')
+        for key in ('force_N','moment_Nm','actual_com_m','estimated_com_m'):
+            if np.shape(values[key])!=(3,):raise ValueError(f'{key} needs three components')
+        c=self.arm.config
+        q0=c['poses_rad'][p-1]
+        r=self.arm.equilibrium(q0,values['payload_kg'],values['estimated_kg'],
+                               np.r_[values['force_N'],values['moment_Nm']],
+                               np.r_[c['translation_stiffness_N_per_m'],c['rotation_stiffness_Nm_per_rad']],
+                               values['actual_com_m'],values['estimated_com_m'])
+        if not r['converged'] or r['protocol_fraction']>=1:raise ValueError('Equilibrium unreachable or over protocol torque cap')
+        self.result=r
+        self.reference=self.arm.fk(q0)[0]
+
+    def update_case(self,params):
+        vals=self.settings.copy()
+        for p in params:
+            if p.name in vals:vals[p.name]=p.value
+        try:self.calculate(vals)
+        except (ValueError,TypeError) as exc:return SetParametersResult(successful=False,reason=str(exc))
+        self.settings=vals
+        return SetParametersResult(successful=True)
+
+    def publish_state(self):
+        """Publish only simulation topics; locked finger coordinates are for display."""
+        r=self.result
+        msg=JointState();msg.header.stamp=self.get_clock().now().to_msg()
+        msg.name=NAMES+['right_link_009_1_joint','right_link_009_2_joint'];msg.position=[*r['q'],0.,0.]
+        self.joints.publish(msg)
+        data=dict(pose=self.settings['pose'],displacement_mm=(1000*r['error'][:3]).tolist(),
+                  rotation_vector_deg=np.rad2deg(r['error'][3:]).tolist(),joint_torque_Nm=r['torque'].tolist(),
+                  self_gravity_Nm=r['gravity'].tolist(),balance_error_Nm=r['balance'])
+        self.data.publish(String(data=json.dumps(data)))
+        marker=Marker();marker.header=msg.header;marker.header.frame_id='right_base_link'
+        marker.ns='equilibrium_offset';marker.id=0;marker.type=Marker.ARROW
+        marker.action=Marker.ADD if np.linalg.norm(r['error'][:3])>1e-6 else Marker.DELETE
+        marker.pose.orientation.w=1.;marker.scale.x=.002;marker.scale.y=.005;marker.scale.z=.004
+        marker.color.r=1.;marker.color.g=.4;marker.color.a=1.
+        marker.points=[Point(x=float(v[0]),y=float(v[1]),z=float(v[2])) for v in (self.reference,self.reference+r['error'][:3])]
+        self.visual.publish(marker)
+
+
+def main():
+    rclpy.init();node=EquilibriumNode()
+    try:rclpy.spin(node)
+    except KeyboardInterrupt:pass
+    finally:
+        node.destroy_node()
+        if rclpy.ok():rclpy.shutdown()
+
+
+if __name__=='__main__':main()

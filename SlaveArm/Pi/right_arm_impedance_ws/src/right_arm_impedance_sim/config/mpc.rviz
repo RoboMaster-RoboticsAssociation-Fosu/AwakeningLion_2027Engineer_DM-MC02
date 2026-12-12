@@ -1,0 +1,60 @@
+Panels:
+  - Class: right_arm_impedance_sim/Tuning
+    Name: 可调进度 MPC · 空间阻抗
+Visualization Manager:
+  Class: ""
+  Enabled: true
+  Value: true
+  Global Options:
+    Fixed Frame: right_base_link
+    Background Color: 45; 48; 52
+    Frame Rate: 120
+  Tools:
+    - Class: rviz_default_plugins/Interact
+    - Class: right_arm_impedance_sim/Push
+    - Class: rviz_default_plugins/MoveCamera
+  Displays:
+    - Class: rviz_default_plugins/InteractiveMarkers
+      Name: 末端目标
+      Enabled: true
+      Interactive Markers Namespace: /right/end_effector_target
+      Show Visual Aids: false
+      Value: true
+    - Class: rviz_default_plugins/InteractiveMarkers
+      Name: 能量单元目标
+      Enabled: true
+      Interactive Markers Namespace: /right/energy_target
+      Show Visual Aids: false
+      Value: true
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Value: true
+      Cell Size: 0.1
+    - Class: rviz_default_plugins/Marker
+      Name: TCP displacement
+      Enabled: true
+      Value: true
+      Topic:
+        Value: /impedance_sim/displacement
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Arm and mouse contact
+      Enabled: true
+      Value: true
+      Topic:
+        Depth: 1
+        Value: /impedance_sim/mouse_markers
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 0.95
+      Pitch: 0.35
+      Yaw: 4.2
+      Focal Point:
+        X: -0.095
+        Y: -0.13
+        Z: 0.25
+
+Window Geometry:
+  Width: 1280
+  Height: 820

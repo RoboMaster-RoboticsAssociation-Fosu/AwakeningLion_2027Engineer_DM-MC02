@@ -1,0 +1,1317 @@
+<?xml version='1.0' encoding='utf-8'?>
+<robot name="vr_right_arm">
+  <link name="world" />
+  <link name="right_base_link">
+    <collision name="envelope_1">
+      <origin xyz="-2.34375011132e-09 -7.62939453125e-09 3.72529029846e-09" rpy="0 0 -1.57079632679" />
+      <geometry>
+        <cylinder radius="0.0250010016596" length="0.0100019997765" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="right_link_002">
+    <collision name="envelope_1">
+      <origin xyz="-1.86264514923e-09 0.00209999457002 0.0375000004089" rpy="0 0 -1.57079632679" />
+      <geometry>
+        <box size="0.0855020019073 0.123001999672 0.0750019991821" />
+      </geometry>
+    </collision>
+    <collision name="envelope_2">
+      <origin xyz="-1.90734863281e-09 -0.00340000540018 0.0779285049438" rpy="-1.57079632679 -1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.0600724915991" length="0.074502001967" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="right_link_003">
+    <collision name="envelope_1">
+      <origin xyz="-0.157714920726 -0.0130769463114 0.0450000062119" rpy="0 0 -1.4311700865" />
+      <geometry>
+        <box size="0.0620020046411 0.200002034789 0.0800020042655" />
+      </geometry>
+    </collision>
+    <collision name="envelope_2">
+      <origin xyz="-0.0445620534803 -0.00626280878029 0.0825000032783" rpy="0 0 -1.4311693042" />
+      <geometry>
+        <box size="0.0600019941918 0.150002007303 0.015002000596" />
+      </geometry>
+    </collision>
+    <collision name="envelope_3">
+      <origin xyz="-0.0470377235348 -0.00661074523462 0.00250000451711" rpy="-3.64357088944e-09 -1.3597889037e-08 -1.43116932085" />
+      <geometry>
+        <box size="0.0500019956607 0.145002006991 0.00500200083524" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="right_link_004">
+    <collision name="envelope_1">
+      <origin xyz="0 1.28466233207e-10 0.0274999925572" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <box size="0.0550020148856 0.0462222352252 0.0677519994636" />
+      </geometry>
+    </collision>
+    <collision name="envelope_2">
+      <origin xyz="-0.02417499898 0 0.116" rpy="1.57079632679 0 1.57079632679" />
+      <geometry>
+        <cylinder radius="0.0407536869732" length="0.0194020015035" />
+      </geometry>
+    </collision>
+    <collision name="envelope_3">
+      <origin xyz="0.0250749997795 0 0.116" rpy="1.57079632679 0 1.57079632679" />
+      <geometry>
+        <cylinder radius="0.0407536876679" length="0.0176019999046" />
+      </geometry>
+    </collision>
+    <collision name="envelope_4">
+      <origin xyz="-0.01 0 0.116" rpy="1.57079632679 0 1.57079632679" />
+      <geometry>
+        <cylinder radius="0.0380010174046" length="0.012002" />
+      </geometry>
+    </collision>
+    <collision name="envelope_5">
+      <origin xyz="0.002 0 0.116" rpy="1.57079632679 0 1.57079632679" />
+      <geometry>
+        <cylinder radius="0.0380010164044" length="0.012002" />
+      </geometry>
+    </collision>
+    <collision name="envelope_6">
+      <origin xyz="0.014 0 0.116" rpy="1.57079632679 0 1.57079632679" />
+      <geometry>
+        <cylinder radius="0.0380010147835" length="0.012002" />
+      </geometry>
+    </collision>
+    <collision name="envelope_7">
+      <origin xyz="0.0215138109893 8.75058250216e-09 0.0665" rpy="0 0 -1.57079632679" />
+      <geometry>
+        <box size="0.0553088356154 0.024724377485 0.023002" />
+      </geometry>
+    </collision>
+    <collision name="envelope_8">
+      <origin xyz="0.035012497738 0 0.116" rpy="1.57079632679 0 1.57079632679" />
+      <geometry>
+        <cylinder radius="0.0305010235719" length="0.00602699547601" />
+      </geometry>
+    </collision>
+    <collision name="envelope_9">
+      <origin xyz="-0.02417499898 2.09815999241e-09 0.084" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <box size="0.012002 0.0627644525923 0.0194020015035" />
+      </geometry>
+    </collision>
+    <collision name="envelope_10">
+      <origin xyz="0.0250749997795 3.00033331868e-09 0.084" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <box size="0.012002 0.0627644525923 0.0176019999046" />
+      </geometry>
+    </collision>
+    <collision name="envelope_11">
+      <origin xyz="-5.22137151201e-10 2.7939677066e-09 0.0569249970466" rpy="0 0 -1.57079629377" />
+      <geometry>
+        <box size="0.0377019937445 0.0577520017254 0.00385199409318" />
+      </geometry>
+    </collision>
+    <collision name="envelope_12">
+      <origin xyz="-0.0189749985002 -0.00011029993006 0.116" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.0557821506518 0.012002 0.0110020008717" />
+      </geometry>
+    </collision>
+    <collision name="envelope_13">
+      <origin xyz="-0.0189749985002 -2.22400300593e-05 0.128" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <box size="0.012002 0.0556060854201 0.0110020008717" />
+      </geometry>
+    </collision>
+    <collision name="envelope_14">
+      <origin xyz="-0.0189749985002 -2.2562423195e-05 0.104" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.0556048892197 0.012002 0.0110020008717" />
+      </geometry>
+    </collision>
+    <collision name="envelope_15">
+      <origin xyz="-0.031374999322 6.77779201652e-09 0.0665" rpy="0 0 -1.57079632679" />
+      <geometry>
+        <box size="0.0554333784404 0.00500200081956 0.023002" />
+      </geometry>
+    </collision>
+    <collision name="envelope_16">
+      <origin xyz="-0.0189749985002 6.06647221631e-07 0.14" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.0441776511528 0.012002 0.0110020008717" />
+      </geometry>
+    </collision>
+    <collision name="envelope_17">
+      <origin xyz="-0.0189749985002 7.62061159885e-07 0.092" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.0441776174235 0.012002 0.0110020008717" />
+      </geometry>
+    </collision>
+    <collision name="envelope_18">
+      <origin xyz="-0.0326750027016 1.49011611938e-09 0.116" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.0142510111235" length="0.00400199879301" />
+      </geometry>
+    </collision>
+    <collision name="envelope_19">
+      <origin xyz="-0.0189749989659 2.6891695993e-06 0.152" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.0175812864079 0.012002 0.0110019999404" />
+      </geometry>
+    </collision>
+    <collision name="envelope_20">
+      <origin xyz="-0.0189749989659 -2.6854446167e-06 0.08" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.0175812864073 0.012002 0.0110019999404" />
+      </geometry>
+    </collision>
+    <collision name="envelope_21">
+      <origin xyz="-0.0344250034541 -4.76837158203e-10 0.115999984741" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.0110010283368" length="0.00150199931455" />
+      </geometry>
+    </collision>
+    <collision name="envelope_22">
+      <origin xyz="0.03027499374 5.70853899262e-09 0.0885" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00275101834365" length="0.011002001803" />
+      </geometry>
+    </collision>
+    <collision name="envelope_23">
+      <origin xyz="0.03027499374 0.0275000076294 0.116" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00275101743729" length="0.011002001803" />
+      </geometry>
+    </collision>
+    <collision name="envelope_24">
+      <origin xyz="0.0302749946713 -0.0274999923706 0.116000007629" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00275101337465" length="0.0110019999404" />
+      </geometry>
+    </collision>
+    <collision name="envelope_25">
+      <origin xyz="0.03027499374 9.9144313026e-10 0.1435" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00275100988335" length="0.011002001803" />
+      </geometry>
+    </collision>
+    <collision name="envelope_26">
+      <origin xyz="0.0302749946713 -0.0194454269409 0.13544543457" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00275100875505" length="0.0110019999404" />
+      </geometry>
+    </collision>
+    <collision name="envelope_27">
+      <origin xyz="0.03027499374 0.0194454460144 0.13544543457" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00275100842491" length="0.011002001803" />
+      </geometry>
+    </collision>
+    <collision name="envelope_28">
+      <origin xyz="0.0302749946713 -0.0194454307556 0.0965545654297" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00275100844505" length="0.0110019999404" />
+      </geometry>
+    </collision>
+    <collision name="envelope_29">
+      <origin xyz="0.03027499374 0.0194454421997 0.0965545654297" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00275100563597" length="0.011002001803" />
+      </geometry>
+    </collision>
+    <collision name="envelope_30">
+      <origin xyz="-0.00872499984689 0.0327977218628 0.102414749146" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00230102361538" length="0.011502000488" />
+      </geometry>
+    </collision>
+    <collision name="envelope_31">
+      <origin xyz="-0.00872499810066 -0.0327977142334 0.102414749146" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00230102361536" length="0.0115020002552" />
+      </geometry>
+    </collision>
+    <collision name="envelope_32">
+      <origin xyz="-0.0187249989249 0.0183861541748 0.134383422852" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00230102176762" length="0.0115020000224" />
+      </geometry>
+    </collision>
+    <collision name="envelope_33">
+      <origin xyz="-0.00872499810066 -0.0327977218628 0.129585250854" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00230102169796" length="0.0115020002552" />
+      </geometry>
+    </collision>
+    <collision name="envelope_34">
+      <origin xyz="-0.00872499833349 -0.0135852508545 0.148797729492" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00230101708556" length="0.0115019997895" />
+      </geometry>
+    </collision>
+    <collision name="envelope_35">
+      <origin xyz="-0.0087249991484 0.0135852689743 0.148797729492" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00230101660381" length="0.0115020000224" />
+      </geometry>
+    </collision>
+    <collision name="envelope_36">
+      <origin xyz="-0.0187249989249 0.0183834037781 0.0976138687134" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00230101613831" length="0.0115020000224" />
+      </geometry>
+    </collision>
+    <collision name="envelope_37">
+      <origin xyz="-0.0187249984592 -0.0183861427307 0.0976165924072" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00230101473427" length="0.0115020009537" />
+      </geometry>
+    </collision>
+    <collision name="envelope_38">
+      <origin xyz="-0.00872499833349 -0.0135852565765 0.0832022857666" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00230101479387" length="0.0115019997895" />
+      </geometry>
+    </collision>
+    <collision name="envelope_39">
+      <origin xyz="-0.0187249984592 -0.0183833999634 0.134386138916" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00230101394042" length="0.0115020009537" />
+      </geometry>
+    </collision>
+    <collision name="envelope_40">
+      <origin xyz="-0.00872499984689 0.0327977218628 0.129585266113" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00230101166127" length="0.011502000488" />
+      </geometry>
+    </collision>
+    <collision name="envelope_41">
+      <origin xyz="-0.0087249991484 0.0135852689743 0.0832022781372" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00230101144857" length="0.0115020000224" />
+      </geometry>
+    </collision>
+    <collision name="envelope_42">
+      <origin xyz="0.0347749944776 -0.00420579814911 0.131696289062" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00190102038179" length="0.00600200098348" />
+      </geometry>
+    </collision>
+    <collision name="envelope_43">
+      <origin xyz="0.0347749944776 -0.0114904823303 0.104509513855" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00190101206435" length="0.00600200098348" />
+      </geometry>
+    </collision>
+    <collision name="envelope_44">
+      <origin xyz="0.0347749944776 -0.0156962871552 0.111794189453" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00190101205304" length="0.00600200098348" />
+      </geometry>
+    </collision>
+    <collision name="envelope_45">
+      <origin xyz="0.0347749944776 0.00420582103729 0.131696289062" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.0019010120163" length="0.00600200098348" />
+      </geometry>
+    </collision>
+    <collision name="envelope_46">
+      <origin xyz="0.0347749944776 0.0156963062286 0.111794189453" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.0019010089765" length="0.00600200098348" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="right_link_005">
+    <collision name="envelope_1">
+      <origin xyz="-0.0134897097032 0.0477360980526 0.0366000190733" rpy="3.36034489123e-09 2.59340291464e-08 -1.28382444077" />
+      <geometry>
+        <box size="0.136694520025 0.0668184917732 0.0832020009234" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="right_link_006">
+    <collision name="envelope_1">
+      <origin xyz="0.0371699873358 2.23384376833e-08 0.186249999996" rpy="-1.57079630019 -2.22044604925e-16 0" />
+      <geometry>
+        <box size="0.0100020016391 0.281002001217 0.0460020000894" />
+      </geometry>
+    </collision>
+    <collision name="envelope_2">
+      <origin xyz="-1.11758708954e-08 2.38263374056e-08 0.0933750104606" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.0580020012803 0.0287520209212 0.0650364863534" />
+      </geometry>
+    </collision>
+    <collision name="envelope_3">
+      <origin xyz="0.00225223279096 2.02206733977e-08 0.218" rpy="0 0 -1.57079628536" />
+      <geometry>
+        <box size="0.0550020019183 0.0605319989999 0.014002" />
+      </geometry>
+    </collision>
+    <collision name="envelope_4">
+      <origin xyz="0.0180172314867 1.98657683774e-08 0.238" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.0550020009486 0.026002 0.0200020014156" />
+      </geometry>
+    </collision>
+    <collision name="envelope_5">
+      <origin xyz="-0.0170172536746 2.04890966406e-08 0.203749999404" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.0500020007451 0.0160020026226 0.031002001356" />
+      </geometry>
+    </collision>
+    <collision name="envelope_6">
+      <origin xyz="0.00641674368715 0.0200000200421 0.232973576681" rpy="-1.57079632679 -0.797445771537 -1.11022302463e-16" />
+      <geometry>
+        <box size="0.0657666718974 0.0250427707145 0.015002000596" />
+      </geometry>
+    </collision>
+    <collision name="envelope_7">
+      <origin xyz="0.00641674473342 -0.0199999801865 0.232973575776" rpy="2.34414694522 -8.46411127853e-08 1.5707964135" />
+      <geometry>
+        <box size="0.0150020018116 0.0657666706016 0.0250427684417" />
+      </geometry>
+    </collision>
+    <collision name="envelope_8">
+      <origin xyz="-0.0155172538757 5.90405008941e-09 0.151750009507" rpy="0 2.70809226155e-08 -1.57079632679" />
+      <geometry>
+        <cylinder radius="0.00800100715942" length="0.120001982837" />
+      </geometry>
+    </collision>
+    <collision name="envelope_9">
+      <origin xyz="0.0155172281265 7.39645212509e-09 0.151750009507" rpy="0 2.66730768583e-08 -1.57079632679" />
+      <geometry>
+        <cylinder radius="0.00800100500653" length="0.120001982842" />
+      </geometry>
+    </collision>
+    <collision name="envelope_10">
+      <origin xyz="0.0170172319631 2.04890966405e-08 0.203374999046" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.0500020007451 0.0152520019073 0.0310020000754" />
+      </geometry>
+    </collision>
+    <collision name="envelope_11">
+      <origin xyz="-1.02445483208e-08 2.49012374862e-08 0.008" rpy="0 0 -2.22044604925e-16" />
+      <geometry>
+        <box size="0.0530020012368 0.0470019897623 0.008002" />
+      </geometry>
+    </collision>
+    <collision name="envelope_12">
+      <origin xyz="0.015517231077 0.0200000247955 0.0802500228882" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.010607604215" length="0.015002000596" />
+      </geometry>
+    </collision>
+    <collision name="envelope_13">
+      <origin xyz="-0.0155172534287 0.0200000228882 0.0802500228882" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.0106076041096" length="0.015002000596" />
+      </geometry>
+    </collision>
+    <collision name="envelope_14">
+      <origin xyz="0.0155172329396 -0.0199999752045 0.0802500152588" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.0106076037092" length="0.015002000596" />
+      </geometry>
+    </collision>
+    <collision name="envelope_15">
+      <origin xyz="-0.0155172520317 -0.0199999771118 0.0802500152588" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.0106076036776" length="0.0150019996647" />
+      </geometry>
+    </collision>
+    <collision name="envelope_16">
+      <origin xyz="0.0275 1.00135803223e-08 0.04575" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.0175010189025" length="0.005002" />
+      </geometry>
+    </collision>
+    <collision name="envelope_17">
+      <origin xyz="0.00024457252584 2.32883128834e-08 0.00200000678191" rpy="-0.785400013888 -1.57079632679 0" />
+      <geometry>
+        <box size="0.00400198643617 0.0322234609339 0.0322234346142" />
+      </geometry>
+    </collision>
+    <collision name="envelope_18">
+      <origin xyz="0.0371699873358 -0.0199999904633 0.0802500228882" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00960101835353" length="0.0100020016391" />
+      </geometry>
+    </collision>
+    <collision name="envelope_19">
+      <origin xyz="0.0371699873358 0.020000005722 0.252880020142" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.0096010150407" length="0.0100020016391" />
+      </geometry>
+    </collision>
+    <collision name="envelope_20">
+      <origin xyz="0.0371699873358 -0.0199999961853 0.252880020142" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00960101343234" length="0.0100020016391" />
+      </geometry>
+    </collision>
+    <collision name="envelope_21">
+      <origin xyz="0.0275 2.56299972534e-09 0.32675" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.017001017302" length="0.005002002" />
+      </geometry>
+    </collision>
+    <collision name="envelope_22">
+      <origin xyz="0.0364999995 1.71661376953e-08 0.32675" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.0227330599589" length="0.013002003" />
+      </geometry>
+    </collision>
+    <collision name="envelope_23">
+      <origin xyz="0.0364999995 2.67028808594e-08 0.04575" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.0230010175345" length="0.013002003" />
+      </geometry>
+    </collision>
+    <collision name="envelope_24">
+      <origin xyz="0.02293361096 2.36928462982e-09 0.32675" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.0180010225823" length="0.00413478007991" />
+      </geometry>
+    </collision>
+    <collision name="envelope_25">
+      <origin xyz="0.0371699878358 0.0200000247955 0.08025" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00960103389746" length="0.0112020175018" />
+      </geometry>
+    </collision>
+    <collision name="envelope_26">
+      <origin xyz="-1.02445042338e-08 2.4214386938e-08 0.0455000015" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.0580020120564 0.067002007 0.0530020112368" />
+      </geometry>
+    </collision>
+    <collision name="envelope_27">
+      <origin xyz="0.0445836123228 2.98023223877e-09 0.32675" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.0220010130949" length="0.0031692266456" />
+      </geometry>
+    </collision>
+    <collision name="envelope_28">
+      <origin xyz="0.0445849944055 1.04904174805e-08 0.0457500038147" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.0220010137282" length="0.00317199081101" />
+      </geometry>
+    </collision>
+    <collision name="envelope_29">
+      <origin xyz="0.0255172317849 1.78815539573e-08 0.301375008606" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.0550020059375 0.100752019212 0.00500200481969" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="right_link_007">
+    <collision name="envelope_1">
+      <origin xyz="-0.00499999895692 2.14204192162e-08 0.0335000145133" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <box size="0.0700019952922 0.0550020015646 0.106002006199" />
+      </geometry>
+    </collision>
+    <collision name="envelope_2">
+      <origin xyz="-0.0685499962419 2.09941081266e-08 0.0335000190735" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.0230010396653" length="0.0351019869406" />
+      </geometry>
+    </collision>
+    <collision name="envelope_3">
+      <origin xyz="-0.0812098234892 -0.00147785758972 0.0329827346802" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.0220645871525" length="0.00676234390926" />
+      </geometry>
+    </collision>
+    <collision name="envelope_4">
+      <origin xyz="0.0325000071898 0.00757410168112 0.0439872243866" rpy="-0.625484450291 0 -2.22044604925e-16" />
+      <geometry>
+        <box size="0.00500200081956 0.0330065889086 0.0587401675595" />
+      </geometry>
+    </collision>
+    <collision name="envelope_5">
+      <origin xyz="-0.0856499969959 5.48362731934e-09 0.0335000114441" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.0230010164713" length="0.00470201995564" />
+      </geometry>
+    </collision>
+    <collision name="envelope_6">
+      <origin xyz="-0.0330000016838 0.00975001342151 0.0470000054124" rpy="-2.19628117812 0 0" />
+      <geometry>
+        <box size="0.00500199895692 0.0513074180248 0.0180020014959" />
+      </geometry>
+    </collision>
+    <collision name="envelope_7">
+      <origin xyz="-0.0325000025332 0.0195000038147 0.0605000076294" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00900101521167" length="0.0080020013113" />
+      </geometry>
+    </collision>
+    <collision name="envelope_8">
+      <origin xyz="0.0330000054091 0.0195000038147 0.0605000076294" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00900101521167" length="0.00800199758601" />
+      </geometry>
+    </collision>
+    <collision name="envelope_9">
+      <origin xyz="-0.0828781723976 -0.0050701842308 0.0138950214386" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00235101517117" length="0.0100020798702" />
+      </geometry>
+    </collision>
+    <collision name="envelope_10">
+      <origin xyz="-0.0828781723976 0.00507021045685 0.0531050033569" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00235101112591" length="0.0100020798702" />
+      </geometry>
+    </collision>
+    <collision name="envelope_11">
+      <origin xyz="-0.0828781723976 -0.0196049919128 0.0385702095032" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00235101036975" length="0.0100020798702" />
+      </geometry>
+    </collision>
+    <collision name="envelope_12">
+      <origin xyz="-0.0828781723976 0.0196050014496 0.0284298152924" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00235101005741" length="0.0100020798702" />
+      </geometry>
+    </collision>
+    <collision name="envelope_13">
+      <origin xyz="-0.0828757954124 -0.0124984252136 0.0471396372571" rpy="1.57079627758 0 -1.5707975153" />
+      <geometry>
+        <cylinder radius="0.00200128218468" length="0.00655361028418" />
+      </geometry>
+    </collision>
+    <collision name="envelope_14">
+      <origin xyz="-0.0828757954476 0.0124984360589 0.0198603810458" rpy="1.57079624722 2.22044604925e-16 -1.57079533819" />
+      <geometry>
+        <cylinder radius="0.00200127367358" length="0.00655360999412" />
+      </geometry>
+    </collision>
+    <collision name="envelope_15">
+      <origin xyz="-0.0828757955287 0.0170917721627 0.0405796561467" rpy="1.57079594103 0 -1.57079589052" />
+      <geometry>
+        <cylinder radius="0.00200127191166" length="0.00655360933361" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="right_link_008">
+    <collision name="envelope_1">
+      <origin xyz="-1.379047794e-08 1.49011611938e-08 0.003" rpy="0 0 -1.57079632679" />
+      <geometry>
+        <box size="0.0430020014603 0.0599484009231 0.006002" />
+      </geometry>
+    </collision>
+    <collision name="envelope_2">
+      <origin xyz="-1.10752880573e-05 -0.0234999854418 0.051" rpy="1.57079633144 -2.22044604925e-16 -3.14159262009" />
+      <geometry>
+        <box size="0.0743351239967 0.00600200001857 0.00400200086135" />
+      </geometry>
+    </collision>
+    <collision name="envelope_3">
+      <origin xyz="-1.10771507025e-05 0.0235000143001 0.051" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.00400200106277 0.006002 0.0743351201375" />
+      </geometry>
+    </collision>
+    <collision name="envelope_4">
+      <origin xyz="-1.26180621028e-08 -0.0234999855671 0.045" rpy="0 0 -1.57079629916" />
+      <geometry>
+        <box size="0.00400200140593 0.0730520037081 0.006002" />
+      </geometry>
+    </collision>
+    <collision name="envelope_5">
+      <origin xyz="-1.44756557425e-08 0.0235000145906 0.045" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.0040020016439 0.006002 0.073051999169" />
+      </geometry>
+    </collision>
+    <collision name="envelope_6">
+      <origin xyz="-1.38682714663e-08 0.0235000148812 0.039" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.00400200222504 0.006002 0.0712520000801" />
+      </geometry>
+    </collision>
+    <collision name="envelope_7">
+      <origin xyz="-1.20185722471e-08 -0.0234999855499 0.039" rpy="0 0 -1.57079629761" />
+      <geometry>
+        <box size="0.00400200143168 0.0712520040325 0.006002" />
+      </geometry>
+    </collision>
+    <collision name="envelope_8">
+      <origin xyz="-1.14224485688e-08 -0.0234999854538 0.033" rpy="0 0 -1.57079629244" />
+      <geometry>
+        <box size="0.00400200154639 0.0694520043648 0.006002" />
+      </geometry>
+    </collision>
+    <collision name="envelope_9">
+      <origin xyz="-1.32608872015e-08 0.0235000147332 0.033" rpy="0 0 -1.57079629216" />
+      <geometry>
+        <box size="0.0040020014095 0.0694520011297 0.006002" />
+      </geometry>
+    </collision>
+    <collision name="envelope_10">
+      <origin xyz="-1.26535029382e-08 0.0235000149476 0.027" rpy="-1.57079628298 -1.57079632022 0" />
+      <geometry>
+        <box size="0.00600200002629 0.0676520020775 0.00400200155693" />
+      </geometry>
+    </collision>
+    <collision name="envelope_11">
+      <origin xyz="-1.08249563097e-08 -0.0234999852243 0.027" rpy="-1.57079629147 -1.57079632444 0" />
+      <geometry>
+        <box size="0.00600200000944 0.0676520046829 0.00400200117074" />
+      </geometry>
+    </collision>
+    <collision name="envelope_12">
+      <origin xyz="-1.02272003351e-08 -0.0234999850742 0.021" rpy="-1.57079629114 -1.57079631082 0" />
+      <geometry>
+        <box size="0.0060020000639 0.0658520049991 0.00400200153957" />
+      </geometry>
+    </collision>
+    <collision name="envelope_13">
+      <origin xyz="-1.20461186566e-08 0.0235000149759 0.021" rpy="-1.57079628548 -1.5707963206 0" />
+      <geometry>
+        <box size="0.00600200002479 0.0658520029786 0.00400200137287" />
+      </geometry>
+    </collision>
+    <collision name="envelope_14">
+      <origin xyz="-1.14387343848e-08 0.0235000152268 0.015" rpy="-1.57079629083 -1.5707963214 0" />
+      <geometry>
+        <box size="0.00600200002158 0.0640520038682 0.00400200146194" />
+      </geometry>
+    </collision>
+    <collision name="envelope_15">
+      <origin xyz="-9.60981880857e-09 -0.0234999847561 0.015" rpy="-1.57079630411 -1.57079632339 0" />
+      <geometry>
+        <box size="0.00600200001361 0.0640520053012 0.00400200116417" />
+      </geometry>
+    </collision>
+    <collision name="envelope_16">
+      <origin xyz="-1.08313501065e-08 0.0235000152479 0.009" rpy="-1.57079629229 -1.57079632162 0" />
+      <geometry>
+        <box size="0.0060020000207 0.0622520047735 0.00400200135004" />
+      </geometry>
+    </collision>
+    <collision name="envelope_17">
+      <origin xyz="-8.96870511724e-09 -0.023499984515 0.009" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.00400200109731 0.006002 0.062252005612" />
+      </geometry>
+    </collision>
+    <collision name="envelope_18">
+      <origin xyz="-9.61385194387e-09 4.76837158203e-10 -0.00124999321997" rpy="0 0 -1.57079632679" />
+      <geometry>
+        <cylinder radius="0.0124510096661" length="0.00250198643994" />
+      </geometry>
+    </collision>
+    <collision name="envelope_19">
+      <origin xyz="-0.0110000101849 -0.000499986112118 0.0376421891451" rpy="-1.57079632679 -1.57079632679 0" />
+      <geometry>
+        <box size="0.00328637829018 0.00545144778085 0.0480020004172" />
+      </geometry>
+    </collision>
+    <collision name="envelope_20">
+      <origin xyz="0.0109999896958 -0.000499985180795 0.0376421891451" rpy="-1.57079632679 -1.57079632679 0" />
+      <geometry>
+        <box size="0.00328637829018 0.00545144778085 0.0480019985546" />
+      </geometry>
+    </collision>
+    <collision name="envelope_21">
+      <origin xyz="-0.0110196747542 -0.000499986112118 0.0349174652547" rpy="0 0 -2.22044604925e-16" />
+      <geometry>
+        <box size="0.00525453353408 0.0480020004172 0.00216706949067" />
+      </geometry>
+    </collision>
+    <collision name="envelope_22">
+      <origin xyz="0.0110196537324 -0.000499985180795 0.0349174652547" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.0480019985546 0.00216706949067 0.0052545324687" />
+      </geometry>
+    </collision>
+    <collision name="envelope_23">
+      <origin xyz="-0.0151441135406 -0.0139999857638 0.0274587535858" rpy="-1.57079632679 -1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.0027510069276" length="0.019002000786" />
+      </geometry>
+    </collision>
+    <collision name="envelope_24">
+      <origin xyz="0.0151440868378 -0.0139999845996 0.0274587535858" rpy="-1.57079632679 -1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00275100645086" length="0.0190019993891" />
+      </geometry>
+    </collision>
+    <collision name="envelope_25">
+      <origin xyz="-0.015144109726 0.0140000141691 0.0274587554932" rpy="-1.57079632679 -1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00275100400291" length="0.0190019998547" />
+      </geometry>
+    </collision>
+    <collision name="envelope_26">
+      <origin xyz="0.0151440906525 0.0140000155661 0.0274587554932" rpy="-1.57079632679 -1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00275100283101" length="0.019002000786" />
+      </geometry>
+    </collision>
+    <collision name="envelope_27">
+      <origin xyz="-9.47013418795e-09 -0.0234999842942 0.00525000665523" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.00400200065565 0.00150198668954 0.0603478023193" />
+      </geometry>
+    </collision>
+    <collision name="envelope_28">
+      <origin xyz="-1.11151386559e-08 0.0235000151903 0.00525000735372" rpy="0 0 -1.57079629275" />
+      <geometry>
+        <box size="0.00400200117214 0.0603478009736 0.00150198529255" />
+      </geometry>
+    </collision>
+    <collision name="envelope_29">
+      <origin xyz="-0.0127194475891 -0.017999985721 0.033" rpy="-1.57079632679 -2.22044604925e-16 0" />
+      <geometry>
+        <box size="0.0091297642112 0.006002 0.00500199988824" />
+      </geometry>
+    </collision>
+    <collision name="envelope_30">
+      <origin xyz="-0.0127194481212 0.0180000137529 0.033" rpy="-1.57079632679 -2.22044604925e-16 0" />
+      <geometry>
+        <box size="0.00912976341271 0.006002 0.00500199970375" />
+      </geometry>
+    </collision>
+    <collision name="envelope_31">
+      <origin xyz="0.0127194263007 -0.0179999852553 0.033" rpy="-1.57079632679 -1.57079632679 0" />
+      <geometry>
+        <box size="0.006002 0.00912975702477 0.00500200081956" />
+      </geometry>
+    </collision>
+    <collision name="envelope_32">
+      <origin xyz="0.0127194249702 0.0180000150576 0.033" rpy="0 0 -2.22044604925e-16" />
+      <geometry>
+        <box size="0.00912975622628 0.00500200081956 0.006002" />
+      </geometry>
+    </collision>
+    <collision name="envelope_33">
+      <origin xyz="-9.61385194387e-09 1.43051147461e-08 0.0447500071526" rpy="0 0 -1.57079632679" />
+      <geometry>
+        <cylinder radius="0.003751021241" length="0.00550201430511" />
+      </geometry>
+    </collision>
+    <collision name="envelope_34">
+      <origin xyz="-0.014410395476 -0.017999985721 0.0272363269329" rpy="-1.57079632679 -2.22044604925e-16 0" />
+      <geometry>
+        <box size="0.00744163509241 0.00552934613419 0.00500199988824" />
+      </geometry>
+    </collision>
+    <collision name="envelope_35">
+      <origin xyz="0.0144103711417 -0.0179999852553 0.0272363269329" rpy="-1.57079632679 -2.22044604925e-16 0" />
+      <geometry>
+        <box size="0.00744163160692 0.00552934613419 0.00500200081956" />
+      </geometry>
+    </collision>
+    <collision name="envelope_36">
+      <origin xyz="-0.0144103959417 0.0180000140599 0.0272363278642" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.00500199908975 0.00552934427154 0.00744163416109" />
+      </geometry>
+    </collision>
+    <collision name="envelope_37">
+      <origin xyz="0.0144103697448 0.0180000153208 0.0272363278642" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.00500200029328 0.00552934427154 0.00744163067559" />
+      </geometry>
+    </collision>
+    <collision name="envelope_38">
+      <origin xyz="-9.61385194387e-09 1.56164169312e-08 -0.00224999315105" rpy="0 0 -1.57079632679" />
+      <geometry>
+        <cylinder radius="0.00375102127149" length="0.00450198630211" />
+      </geometry>
+    </collision>
+    <collision name="envelope_39">
+      <origin xyz="3.95013505781e-06 0.0235000140965 0.0542500067949" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.00400200065565 0.000502013589859 0.0728292897474" />
+      </geometry>
+    </collision>
+    <collision name="envelope_40">
+      <origin xyz="3.95142755893e-06 -0.0234999854175 0.0542500067949" rpy="0 0 -1.57079629476" />
+      <geometry>
+        <box size="0.00400200074173 0.0728292872906 0.000502013589859" />
+      </geometry>
+    </collision>
+    <collision name="envelope_41">
+      <origin xyz="0.0151440906525 0.00800001528114 0.0274587478638" rpy="-1.57079632679 -1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00317642942108" length="0.00400200065565" />
+      </geometry>
+    </collision>
+    <collision name="envelope_42">
+      <origin xyz="-0.015144109726 0.00800001458265 0.0274587478638" rpy="-1.57079632679 -1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00317642894218" length="0.00400200018999" />
+      </geometry>
+    </collision>
+    <collision name="envelope_43">
+      <origin xyz="0.0151391852691 -0.00799998478033 0.0271503569807" rpy="-1.57079632679 -1.5548901717 1.88737914186e-15" />
+      <geometry>
+        <box size="0.00573599906188 0.0055020030376 0.00400200018999" />
+      </geometry>
+    </collision>
+    <collision name="envelope_44">
+      <origin xyz="-0.015139204317 -0.00799998571165 0.0271503570312" rpy="-1.57079632679 -0.0159062622427 0" />
+      <geometry>
+        <box size="0.00550200213035 0.00573599917636 0.00400200018999" />
+      </geometry>
+    </collision>
+    <collision name="envelope_45">
+      <origin xyz="-0.0112825672721 -0.017999985721 0.0377728797793" rpy="-1.57079632679 -1.57079632679 0" />
+      <geometry>
+        <box size="0.00354775955868 0.0065393151789 0.00500199988824" />
+      </geometry>
+    </collision>
+    <collision name="envelope_46">
+      <origin xyz="-0.0112825681112 0.0180000136606 0.0377728797793" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <box size="0.00354775955868 0.00500199988824 0.00653931499441" />
+      </geometry>
+    </collision>
+    <collision name="envelope_47">
+      <origin xyz="0.0112825487467 -0.0179999852553 0.0377728797793" rpy="-1.57079632679 -1.57079632679 0" />
+      <geometry>
+        <box size="0.00354775955868 0.00653931351845 0.00500200081956" />
+      </geometry>
+    </collision>
+    <collision name="envelope_48">
+      <origin xyz="0.0112825477232 0.0180000150576 0.0377728797793" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <box size="0.00354775955868 0.00500200081956 0.00653931333396" />
+      </geometry>
+    </collision>
+    <collision name="envelope_49">
+      <origin xyz="-0.0110000092536 -0.0224999859929 0.0377031311691" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.00400200065565 0.00340826233816 0.00633964639497" />
+      </geometry>
+    </collision>
+    <collision name="envelope_50">
+      <origin xyz="0.0109999906272 -0.0224999850616 0.0377031311691" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.00400199879301 0.00340826233816 0.00633964639497" />
+      </geometry>
+    </collision>
+    <collision name="envelope_51">
+      <origin xyz="-9.39518213272e-09 -0.00800000095367 0.0434937591702" rpy="0 0 -1.57079632679" />
+      <geometry>
+        <cylinder radius="0.0030010130494" length="0.00298951834035" />
+      </geometry>
+    </collision>
+    <collision name="envelope_52">
+      <origin xyz="-1.36494636536e-08 0.00799999904633 0.0434937591702" rpy="0 0 -1.57079632679" />
+      <geometry>
+        <cylinder radius="0.00300100649069" length="0.00298951834035" />
+      </geometry>
+    </collision>
+    <collision name="envelope_53">
+      <origin xyz="0.0274999847412 0.0200000153854 0.0315000076294" rpy="-1.57079632679 -1.57079632679 0" />
+      <geometry>
+        <cylinder radius="0.00250101017935" length="0.00300200049174" />
+      </geometry>
+    </collision>
+    <collision name="envelope_54">
+      <origin xyz="-0.0109294509984 -0.0224999859929 0.034856521368" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <box size="0.00228895726395 0.00400200065565 0.00572511139292" />
+      </geometry>
+    </collision>
+    <collision name="envelope_55">
+      <origin xyz="0.0109294327472 -0.0224999850616 0.034856521368" rpy="-1.57079632679 -2.22044604925e-16 0" />
+      <geometry>
+        <box size="0.00572511164276 0.00228895726395 0.00400199879301" />
+      </geometry>
+    </collision>
+    <collision name="envelope_56">
+      <origin xyz="-1.32147801687e-08 -0.00800000068613 0.033" rpy="2.07917426852e-08 4.50065258395e-08 0" />
+      <geometry>
+        <cylinder radius="0.00150101340057" length="0.00600200014867" />
+      </geometry>
+    </collision>
+    <collision name="envelope_57">
+      <origin xyz="0.0151440901682 0.0152500155382 0.027" rpy="-1.57079632679 -1.57079632679 0" />
+      <geometry>
+        <box size="0.006002 0.00800165672195 0.000502000081956" />
+      </geometry>
+    </collision>
+    <collision name="envelope_58">
+      <origin xyz="-0.0151441106573 0.0152500146069 0.027" rpy="-1.57079632679 -2.22044604925e-16 0" />
+      <geometry>
+        <box size="0.00800165672195 0.006002 0.000502000081956" />
+      </geometry>
+    </collision>
+    <collision name="envelope_59">
+      <origin xyz="0.0151440915652 -0.0152499848045 0.027" rpy="-1.57079632679 -2.22044604925e-16 0" />
+      <geometry>
+        <box size="0.00798101209444 0.006002 0.000502000081956" />
+      </geometry>
+    </collision>
+    <collision name="envelope_60">
+      <origin xyz="-0.0151441087946 -0.0152499857359 0.027" rpy="-1.57079632679 -2.22044604925e-16 0" />
+      <geometry>
+        <box size="0.00798101116312 0.006002 0.000502000081956" />
+      </geometry>
+    </collision>
+    <collision name="envelope_61">
+      <origin xyz="-0.0110000101849 0.0152500141412 0.0382770680189" rpy="-1.57079632679 -1.57079632679 0" />
+      <geometry>
+        <box size="0.00455613603783 0.00799098376524 0.000502001013279" />
+      </geometry>
+    </collision>
+    <collision name="envelope_62">
+      <origin xyz="0.0109999862034 0.0152500146069 0.0382770680189" rpy="1.57079632679 2.22044604925e-16 0" />
+      <geometry>
+        <box size="0.007990975849 0.00455613603783 0.000502000081956" />
+      </geometry>
+    </collision>
+    <collision name="envelope_63">
+      <origin xyz="0.0109999906272 -0.0152499850123 0.0382709641308" rpy="1.57079630358 0 -3.14159251637" />
+      <geometry>
+        <box size="0.00796655338008 0.00454392827313 0.000502000821293" />
+      </geometry>
+    </collision>
+    <collision name="envelope_64">
+      <origin xyz="-0.0110000090208 -0.0152499857359 0.0382709641308" rpy="-1.57079632679 -1.57079632679 0" />
+      <geometry>
+        <box size="0.00454392826152 0.00796655377713 0.000502000081956" />
+      </geometry>
+    </collision>
+    <collision name="envelope_65">
+      <origin xyz="-0.0109751254854 0.0152500146069 0.0342825845182" rpy="-1.57079632679 -2.22044604925e-16 0" />
+      <geometry>
+        <box size="0.00771382510547 0.00343683096361 0.000502000081956" />
+      </geometry>
+    </collision>
+    <collision name="envelope_66">
+      <origin xyz="0.0109751029193 0.0152500146069 0.0342825845182" rpy="1.57079632679 2.22044604925e-16 0" />
+      <geometry>
+        <box size="0.00771382002015 0.00343683096361 0.000502000081956" />
+      </geometry>
+    </collision>
+    <collision name="envelope_67">
+      <origin xyz="0.0109549380571 -0.0152499848045 0.0342886884063" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.000502000081956 0.0034246231873 0.00773996062623" />
+      </geometry>
+    </collision>
+    <collision name="envelope_68">
+      <origin xyz="-0.0109549562593 -0.0152499857359 0.0342886884063" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.000502000081956 0.0034246231873 0.00773996062096" />
+      </geometry>
+    </collision>
+    <collision name="envelope_69">
+      <origin xyz="-1.32107861567e-08 -0.00800000041895 0.0294937587902" rpy="-5.49131288219e-08 -1.15134372036e-07 -1.57079632679" />
+      <geometry>
+        <cylinder radius="0.00150101324996" length="0.00101448280223" />
+      </geometry>
+    </collision>
+    <collision name="envelope_70">
+      <origin xyz="0.0151542380811 -0.00802029891138 0.030316885896" rpy="0 0 -1.57079632679" />
+      <geometry>
+        <box size="0.00396137192788 0.0021996784079 0.000635771792054" />
+      </geometry>
+    </collision>
+    <collision name="envelope_71">
+      <origin xyz="-0.0151542570899 -0.0080202998427 0.030316885896" rpy="-1.57079632679 -2.22044604925e-16 0" />
+      <geometry>
+        <box size="0.00219967764322 0.000635771792054 0.00396137192788" />
+      </geometry>
+    </collision>
+    <collision name="envelope_72">
+      <origin xyz="-0.0151476484149 0.0152500146069 0.0307292932272" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.000502000081956 0.00146058645439 0.00584824592565" />
+      </geometry>
+    </collision>
+    <collision name="envelope_73">
+      <origin xyz="0.0151476270835 0.0152500155382 0.0307292932272" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.000502000081956 0.00146058645439 0.00584824237844" />
+      </geometry>
+    </collision>
+    <collision name="envelope_74">
+      <origin xyz="0.0151729854375 -0.0152499848045 0.0307241281122" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.000502000081956 0.00145025622439 0.00588064559941" />
+      </geometry>
+    </collision>
+    <collision name="envelope_75">
+      <origin xyz="-0.0151730059602 -0.0152499857359 0.0307241281122" rpy="1.57079632679 2.22044604925e-16 1.57079632679" />
+      <geometry>
+        <box size="0.000502000081956 0.00145025622439 0.00588064180686" />
+      </geometry>
+    </collision>
+    <collision name="envelope_76">
+      <origin xyz="0.0151401092633 0.0152500155382 0.0237294611409" rpy="-1.57079632679 -2.22044604925e-16 0" />
+      <geometry>
+        <box size="0.00397805824869 0.000543077718139 0.000502000081956" />
+      </geometry>
+    </collision>
+    <collision name="envelope_77">
+      <origin xyz="-0.0151401325785 0.0152500146069 0.0237294611409" rpy="1.57079632679 2.22044604925e-16 0" />
+      <geometry>
+        <box size="0.00397804927388 0.000543077718139 0.000502000081956" />
+      </geometry>
+    </collision>
+    <collision name="envelope_78">
+      <origin xyz="-0.0150994906905 -0.0152499857359 0.0237346262559" rpy="1.57079632679 2.22044604925e-16 0" />
+      <geometry>
+        <box size="0.0037269741919 0.000532747488141 0.000502000081956" />
+      </geometry>
+    </collision>
+    <collision name="envelope_79">
+      <origin xyz="0.015099472064 -0.0152499848045 0.0237346262559" rpy="-1.57079632679 -2.22044604925e-16 0" />
+      <geometry>
+        <box size="0.0037269741919 0.000532747488141 0.000502000081956" />
+      </geometry>
+    </collision>
+    <collision name="envelope_80">
+      <origin xyz="-9.31322437377e-09 1.47995015412e-08 0.0365596618503" rpy="-3.14159262255 -1.57079632679 0" />
+      <geometry>
+        <box size="0.00600200298344 0.030002002402 0.0280020019329" />
+      </geometry>
+    </collision>
+    <collision name="envelope_81">
+      <origin xyz="-9.54604169833e-09 -9.31322570593e-10 0.0394937590063" rpy="1.57079632679 2.22044604925e-16 1.57079637457" />
+      <geometry>
+        <box size="0.0217185242211 0.00698952001261 0.0102019991085" />
+      </geometry>
+    </collision>
+    <collision name="envelope_82">
+      <origin xyz="-9.81986522675e-09 0.00799999942174 0.0324937587902" rpy="0 0 -1.57079632679" />
+      <geometry>
+        <cylinder radius="0.00150101160445" length="0.0070144844196" />
+      </geometry>
+    </collision>
+    <collision name="envelope_83">
+      <origin xyz="-9.61385194387e-09 -8.86445737258e-10 0.0319937587082" rpy="0 0 -1.57079632679" />
+      <geometry>
+        <cylinder radius="0.00510100591822" length="0.00801448458356" />
+      </geometry>
+    </collision>
+    <collision name="envelope_84">
+      <origin xyz="-1.31507430066e-08 1.49011610446e-08 0.011250007406" rpy="0 0 -2.22044604925e-16" />
+      <geometry>
+        <box size="0.0600019967092 0.0430020043067 0.0105020168119" />
+      </geometry>
+    </collision>
+    <collision name="envelope_85">
+      <origin xyz="-9.61385194387e-09 1.5061795111e-08 0.0209999995" rpy="0 0 -1.57079632679" />
+      <geometry>
+        <cylinder radius="0.0037510233551" length="0.018002003" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="right_link_009_1">
+    <collision name="envelope_1">
+      <origin xyz="0.0624866142547 0.0303131637431 0.0330000184476" rpy="-2.14230799525 -1.57079632679 0" />
+      <geometry>
+        <box size="0.00500200268221 0.0629423430408 0.0145537448429" />
+      </geometry>
+    </collision>
+    <collision name="envelope_2">
+      <origin xyz="0.0624866142547 0.0303131637431 -0.00299998189439" rpy="-2.14230799525 -1.57079632679 0" />
+      <geometry>
+        <box size="0.00500199983003 0.0629423430408 0.0145537448429" />
+      </geometry>
+    </collision>
+    <collision name="envelope_3">
+      <origin xyz="0.0168192409258 0.0229140841 0.0275000175461" rpy="2.41609597119 -1.57079632679 0" />
+      <geometry>
+        <box size="0.00500200081956 0.0646083748429 0.0130967803223" />
+      </geometry>
+    </collision>
+    <collision name="envelope_4">
+      <origin xyz="0.0168192409258 0.0229140841 0.00250001804307" rpy="2.41609597119 -1.57079632679 0" />
+      <geometry>
+        <box size="0.00500200001192 0.0646083748429 0.0130967803223" />
+      </geometry>
+    </collision>
+    <collision name="envelope_5">
+      <origin xyz="0.0190412670129 0.00735589796154 0.0145000177645" rpy="-4.00664257327e-09 -2.63556845237e-08 4.13590306277e-25" />
+      <geometry>
+        <cylinder radius="0.00275100937954" length="0.0580019993609" />
+      </geometry>
+    </collision>
+    <collision name="envelope_6">
+      <origin xyz="0.00404126587458 0.0123558977973 0.0145000177511" rpy="6.20186446643e-09 7.31719151936e-09 -1.57079632679" />
+      <geometry>
+        <cylinder radius="0.0027510067672" length="0.0580019992979" />
+      </geometry>
+    </collision>
+    <collision name="envelope_7">
+      <origin xyz="0.0838224104624 0.0126854084477 0.0145000182194" rpy="8.35307556457e-09 9.96563476185e-09 -1.57079632679" />
+      <geometry>
+        <cylinder radius="0.00275102001665" length="0.0480020004649" />
+      </geometry>
+    </collision>
+    <collision name="envelope_8">
+      <origin xyz="0.0375412812171 0.042401683715 0.0145000182872" rpy="6.37268127157e-09 -9.90850204108e-08 8.27180612553e-25" />
+      <geometry>
+        <cylinder radius="0.00275101078312" length="0.0480020007833" />
+      </geometry>
+    </collision>
+    <collision name="envelope_9">
+      <origin xyz="0.0838223989308 0.0126854090511 -0.00799998178941" rpy="-5.02910128652e-07 -5.38684445051e-07 -1.57079632679" />
+      <geometry>
+        <cylinder radius="0.00404246617574" length="0.00500200508201" />
+      </geometry>
+    </collision>
+    <collision name="envelope_10">
+      <origin xyz="0.0375412826538 0.0424016799927 -0.00799998198636" rpy="0 0 -1.57079632679" />
+      <geometry>
+        <cylinder radius="0.00404246768978" length="0.0050020003539" />
+      </geometry>
+    </collision>
+    <collision name="envelope_11">
+      <origin xyz="0.019041267395 0.00735589790344 -0.00174998195507" rpy="0 0 -1.57079632679" />
+      <geometry>
+        <cylinder radius="0.0040010109822" length="0.00350199998435" />
+      </geometry>
+    </collision>
+    <collision name="envelope_12">
+      <origin xyz="0.0190412578583 0.00735589408875 0.0317500187084" rpy="0 0 -1.57079632679" />
+      <geometry>
+        <cylinder radius="0.00400101010134" length="0.00350200150502" />
+      </geometry>
+    </collision>
+    <collision name="envelope_13">
+      <origin xyz="0.00404125833511 0.0123558979034 0.0317500187084" rpy="0 0 -1.57079632679" />
+      <geometry>
+        <cylinder radius="0.00400100861086" length="0.00350200150502" />
+      </geometry>
+    </collision>
+    <collision name="envelope_14">
+      <origin xyz="0.00404125833511 0.0123558940887 -0.00174998195507" rpy="0 0 -1.57079632679" />
+      <geometry>
+        <cylinder radius="0.0040010083824" length="0.00350199998435" />
+      </geometry>
+    </collision>
+    <collision name="envelope_15">
+      <origin xyz="0.0190412578583 0.00735589885712 -0.0124999820255" rpy="0 0 -1.57079632679" />
+      <geometry>
+        <cylinder radius="0.0031764333471" length="0.00400199972433" />
+      </geometry>
+    </collision>
+    <collision name="envelope_16">
+      <origin xyz="0.00404125833511 0.0123558950424 -0.0124999820255" rpy="0 0 -1.57079632679" />
+      <geometry>
+        <cylinder radius="0.00317643102624" length="0.00400199972433" />
+      </geometry>
+    </collision>
+    <collision name="envelope_17">
+      <origin xyz="0.037541267395 0.0424016799927 -0.000249981971132" rpy="0 0 -1.57079632679" />
+      <geometry>
+        <cylinder radius="0.00400100647456" length="0.000502000016483" />
+      </geometry>
+    </collision>
+    <collision name="envelope_18">
+      <origin xyz="0.037541267395 0.0424016799927 0.0302500175312" rpy="0 0 -1.57079632679" />
+      <geometry>
+        <cylinder radius="0.00400100961571" length="0.000501999150634" />
+      </geometry>
+    </collision>
+    <collision name="envelope_19">
+      <origin xyz="0.0506316812667 0.0197395987904 0.0150000180636" rpy="1.57079632679 0 -3.0594188788" />
+      <geometry>
+        <box size="0.0730014554873 0.0310020020859 0.0275114980925" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="right_link_009_2">
+    <collision name="envelope_1">
+      <origin xyz="0.0192538648736 0.0148013514163 -0.0120000150055" rpy="0 0 -0.839702614606" />
+      <geometry>
+        <box size="0.0246754145211 0.0563746578198 0.0580020020564" />
+      </geometry>
+    </collision>
+    <collision name="envelope_2">
+      <origin xyz="0.0599111808904 0.0275107575924 -0.0115000163204" rpy="-0 1.57079632679 0" />
+      <geometry>
+        <box size="0.0490020055125 0.0377355904363 0.0558243657809" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="right_link_002_joint" type="revolute">
+    <origin xyz="0 -5.7500001e-10 0.005" rpy="0 0 0" />
+    <parent link="right_base_link" />
+    <child link="right_link_002" />
+    <axis xyz="0 0 1" />
+    <limit lower="-3.1415927" upper="3.1415927" effort="10" velocity="5.0" />
+  </joint>
+  <joint name="right_link_003_joint" type="revolute">
+    <origin xyz="0 -0.04565 0.078" rpy="-1.5707963 0 0" />
+    <parent link="right_link_002" />
+    <child link="right_link_003" />
+    <axis xyz="0 0 1" />
+    <limit lower="0" upper="3.1415927" effort="10" velocity="5.0" />
+  </joint>
+  <joint name="right_link_004_joint" type="revolute">
+    <origin xyz="-0.25267225 -0.025412494 0.045" rpy="0 -1.5707963 0.13962634" />
+    <parent link="right_link_003" />
+    <child link="right_link_004" />
+    <axis xyz="0 0 1" />
+    <limit lower="-3.1415927" upper="3.1415927" effort="10" velocity="5.0" />
+  </joint>
+  <joint name="right_link_005_joint" type="revolute">
+    <origin xyz="0.038025 -1.1851105e-10 0.116" rpy="1.5707963 1.43117 -1.5707963" />
+    <parent link="right_link_004" />
+    <child link="right_link_005" />
+    <axis xyz="0 0 1" />
+    <limit lower="-0.08726646259971647" upper="3.1415927" effort="10" velocity="5.0" />
+  </joint>
+  <joint name="right_link_006_joint" type="revolute">
+    <origin xyz="-0.003469142 0.08 0.0366" rpy="0 1.5707963 0" />
+    <parent link="right_link_005" />
+    <child link="right_link_006" />
+    <axis xyz="0 0 1" />
+    <limit lower="-3.1415927" upper="3.1415927" effort="10" velocity="5.0" />
+  </joint>
+  <joint name="right_link_007_joint" type="revolute">
+    <origin xyz="0.022367241 0 0.32675" rpy="0 -1.5707963 0" />
+    <parent link="right_link_006" />
+    <child link="right_link_007" />
+    <axis xyz="0 0 1" />
+    <limit lower="-2.268928" upper="2.268928" effort="10" velocity="5.0" />
+  </joint>
+  <joint name="right_link_008_joint" type="continuous">
+    <origin xyz="0.0455 0 0.0335" rpy="0 1.5707963 0" />
+    <parent link="right_link_007" />
+    <child link="right_link_008" />
+    <axis xyz="0 0 1" />
+    <limit effort="10" velocity="5.0" />
+  </joint>
+  <joint name="right_link_009_1_joint" type="revolute">
+    <origin xyz="0.015144101 -0.015 0.027458743" rpy="0 -1.5707963 -1.5707963" />
+    <parent link="right_link_008" />
+    <child link="right_link_009_1" />
+    <axis xyz="0 0 1" />
+    <limit lower="-0.26179939" upper="0.26179939" effort="10" velocity="5.0" />
+  </joint>
+  <joint name="right_link_009_2_joint" type="revolute">
+    <origin xyz="-0.015144101 -0.0125 0.027458743" rpy="0 -1.5707963 1.5707963" />
+    <parent link="right_link_008" />
+    <child link="right_link_009_2" />
+    <axis xyz="0 0 1" />
+    <limit lower="-0.26179939" upper="0.26179939" effort="10" velocity="5.0" />
+  </joint>
+  <joint name="right_mount" type="fixed">
+    <parent link="world" />
+    <child link="right_base_link" />
+    <origin xyz="0 -0.3 0" rpy="0 0 0" />
+  </joint>
+  <link name="right_tool0" />
+  <joint name="right_tool0_fixed" type="fixed">
+    <parent link="right_link_008" />
+    <child link="right_tool0" />
+    <!-- Grasp center in the wrist frame; base X is 0.0851 m with all seven arm joints at zero. -->
+    <origin xyz="3.48120595718e-09 -0.0024999832866 0.0838624864" rpy="0 0 0" />
+  </joint>
+</robot>

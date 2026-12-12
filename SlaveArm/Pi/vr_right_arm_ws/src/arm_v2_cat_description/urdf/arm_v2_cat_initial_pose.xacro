@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<!--
+  Single source of truth for the mock startup pose and MoveIt "initial" state.
+  Both the main URDF Xacro and the SRDF Xacro include this property fragment.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:property name="initial_joint1_rad" value="0.0"/>
+  <xacro:property name="initial_joint2_rad" value="-1.16"/>
+  <xacro:property name="initial_joint3_rad" value="-2.70"/>
+  <xacro:property name="initial_joint4_rad" value="0.0"/>
+  <xacro:property name="initial_joint5_rad" value="0.0"/>
+  <xacro:property name="initial_joint6_rad" value="0.0"/>
+</robot>

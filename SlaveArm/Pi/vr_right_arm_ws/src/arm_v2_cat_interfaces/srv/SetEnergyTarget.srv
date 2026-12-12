@@ -1,0 +1,5 @@
+# Set or remove the shared energy object from the native FCL world.
+geometry_msgs/PoseStamped pose
+bool enabled
+---
+bool success

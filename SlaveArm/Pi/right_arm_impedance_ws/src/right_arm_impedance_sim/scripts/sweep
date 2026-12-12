@@ -1,0 +1,116 @@
+#!/usr/bin/python3
+"""Select static stiffness against stated compliance targets and replay independent holding torques."""
+import argparse
+import csv
+import itertools
+import json
+from pathlib import Path
+import numpy as np
+from scipy.spatial.transform import Rotation
+from statics import Arm, AXES, G
+
+
+def verify_geometry(arm, poses):
+    """Check calibrated zero TCP and all 42 Jacobian entries by finite differences at each preset."""
+    zero=arm.fk(np.zeros(7))[0]
+    if np.max(abs(zero-[.0851,-.01036,.20206]))>1e-5:
+        raise RuntimeError(f'Zero TCP changed: {zero}')
+    worst=0.
+    for q in np.array(poses):
+        _,_,j=arm.fk(q)
+        for k,dq in enumerate(np.eye(7)*1e-6):
+            p1,r1,_=arm.fk(q+dq)
+            p0,r0,_=arm.fk(q-dq)
+            diff=np.r_[p1-p0, Rotation.from_matrix(r1@r0.T).as_rotvec()]/2e-6
+            worst=max(worst,float(max(abs(diff-j[:,k]))))
+    if worst>1e-6: raise RuntimeError('Jacobian verification failed')
+    return dict(zero_tcp_m=zero.tolist(),max_jacobian_error=worst)
+
+
+def replay(arm):
+    """Compare holding feedback to measured self-gravity plus the labelled payload at the TCP."""
+    out=[]
+    with (arm.share/'model/hold_samples.csv').open() as f:
+        for row in csv.DictReader(f):
+            q=np.array([float(row[f'q{i}']) for i in range(7)])
+            t=np.array([float(row[f't{i}']) for i in range(8)])
+            t[6]+=t[7]
+            _,r,j=arm.fk(q)
+            m=int(row['mass_g'])
+            predicted=arm.gravity(q)+j.T@arm.support(m/1000.,np.zeros(3),r)
+            residual=t[:7]-predicted
+            out.append(dict(id=row['id'],pose=row['pose'],mass_g=m,**dict(zip(AXES,residual))))
+    return out
+
+
+def write_csv(path,rows):
+    with path.open('w',newline='') as f:
+        writer=csv.DictWriter(f,fieldnames=rows[0].keys())
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def run(out):
+    arm=Arm()
+    cfg=arm.config
+    poses,masses=cfg['poses_rad'],cfg['payloads_kg']
+    geometry=verify_geometry(arm,poses)
+    kel=np.r_[cfg['translation_stiffness_N_per_m'],cfg['rotation_stiffness_Nm_per_rad']]
+    force,moment=cfg['design_force_N'],cfg['design_moment_Nm']
+    # Rank actual solved displacements. These response targets are design choices, not sensor readings.
+    candidates=[]
+    for kt,kr in itertools.product((120.,200.,320.),(1.5,3.,6.)):
+        k=np.array([kt]*3+[kr]*3)
+        errors=[];failed=0
+        for q0,axis,sign in itertools.product(poses,range(6),(-1,1)):
+            wrench=np.eye(6)[axis]*sign*(force if axis<3 else moment)
+            result=arm.equilibrium(q0,.4,.4,wrench,k)
+            target=cfg['design_displacement_m'] if axis<3 else np.deg2rad(cfg['design_rotation_deg'])
+            errors.append(abs(result['error'][axis]*sign/target-1.))
+            failed+=int(not result['converged'] or result['protocol_fraction']>=1.)
+        candidates.append(dict(translation=kt,rotation=kr,failed=failed,mean_relative_error=float(np.mean(errors))))
+    best=min(candidates,key=lambda c:(c['failed'],c['mean_relative_error']))
+    if not np.array_equal(kel,[best['translation']]*3+[best['rotation']]*3):
+        print('Packaged stiffness differs from best candidate for these response targets.')
+    cases=[]
+    def record(number, scenario, mass, estimate, wrench,com=(0,0,0)):
+        r=arm.equilibrium(poses[number-1],mass,estimate,wrench,kel,com)
+        cases.append(dict(pose=number,scenario=scenario,mass_kg=mass,estimated_kg=estimate,
+                          force_x=wrench[0],force_y=wrench[1],force_z=wrench[2],
+                          moment_x=wrench[3],moment_y=wrench[4],moment_z=wrench[5],
+                          actual_com_x_m=com[0],dx_mm=1000*r['error'][0],dy_mm=1000*r['error'][1],
+                          dz_mm=1000*r['error'][2],orientation_deg=np.rad2deg(np.linalg.norm(r['error'][3:])),
+                          converged=r['converged'],max_balance_Nm=r['balance'],
+                          max_protocol_fraction=r['protocol_fraction'],**dict(zip(AXES,r['torque']))))
+    dm=cfg['mass_uncertainty_kg']
+    for p,m in itertools.product(range(1,4),masses):
+        for est in sorted({m,m+dm,max(0.,m-dm)}):
+            record(p,'hold',m,est,np.zeros(6))
+            for axis,sign in itertools.product(range(6),(-1,1)):
+                w=np.eye(6)[axis]*sign*(force if axis<3 else moment)
+                record(p,'push',m,est,w)
+        if m>0:
+            for offset in [-.05,.05]:
+                record(p,'unknown_com',m,m,np.zeros(6),(offset,0,0))
+    residual=replay(arm)
+    support={str(p+1): dict(zip(AXES,(.2*G*arm.fk(q)[2][2]).tolist())) for p,q in enumerate(poses)}
+    out.mkdir(parents=True,exist_ok=True)
+    write_csv(out/'cases.csv',cases); write_csv(out/'stiffness_sweep.csv',candidates)
+    write_csv(out/'hold_residuals_Nm.csv',residual)
+    valid=[r for r in cases if r['converged']]
+    if not valid:raise RuntimeError('No equilibrium was found')
+    summary=dict(geometry=geometry,best_candidate=best,case_count=len(cases),converged=len(valid),
+                 protocol_exceeded=sum(int(r['max_protocol_fraction']>=1) for r in cases),
+                 max_balance_Nm=max(r['max_balance_Nm'] for r in valid),
+                 exact_mass_nominal_cases=sum(r['mass_kg']==r['estimated_kg'] and r['scenario']!='unknown_com' for r in cases),
+                 max_mass_error_hold_mm=max(abs(r['dz_mm']) for r in valid if r['scenario']=='hold'),
+                 static_delta_200g_Nm=support,replay_count=len(residual),
+                 median_absolute_hold_residual_Nm={a:float(np.median([abs(r[a]) for r in residual])) for a in AXES})
+    (out/'summary.json').write_text(json.dumps(summary,indent=2,allow_nan=False)+'\n')
+    print(json.dumps(summary,ensure_ascii=False,indent=2))
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output',type=Path,required=True,help='Directory for generated CSV and JSON results')
+    run(parser.parse_args().output)

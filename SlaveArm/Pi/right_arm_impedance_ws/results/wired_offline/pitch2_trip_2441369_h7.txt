@@ -1,0 +1,2 @@
+H7 impedance hold {"session":1664031509,"epoch":2441369,"time_ms":2592495,"reason":null}
+H7 impedance hold {"session":1664031509,"epoch":2441369,"time_ms":2592495,"reason":6,"diagnostic_ms":2592501,"accepted":26532,"accepted_peer_id":26533,"source_feedback_ms":2592490,"trip":{"time_ms":2592501,"session":1664031509,"epoch":2441369,"event_ms":2592493,"axis":3,"kind":2,"measured":-1.5091571807861328,"boundary":-1.399999976158142}}

@@ -1,0 +1,271 @@
+#!/usr/bin/python3
+"""Relay the operator's ROS display over TCP. The H7 torque graph stays local to the Pi."""
+import errno
+import itertools
+import re
+import select
+import socket
+import struct
+import time
+from collections import deque
+from functools import partial
+
+import rclpy
+from rclpy.callback_groups import ReentrantCallbackGroup
+from rclpy.executors import ExternalShutdownException
+from rclpy.node import Node
+from rclpy.qos import QoSProfile, DurabilityPolicy, ReliabilityPolicy
+from rclpy.serialization import serialize_message, deserialize_message
+from rclpy.task import Future
+from rosidl_runtime_py.utilities import get_message, get_service
+
+# Wire numbers remain stable. All payloads are serialized using the ROS interface type.
+# QoS 'retained' is for a late GUI; the sensor input can use best effort.
+TOPICS = {
+    1: ('/right/operator_intent','std_msgs/msg/String','volatile'),
+    2: ('/right/operator_state','std_msgs/msg/String','volatile'),
+    3: ('/tf','tf2_msgs/msg/TFMessage','volatile'),
+    4: ('/tf_static','tf2_msgs/msg/TFMessage','retained'),
+    5: ('/robot_description','std_msgs/msg/String','retained'),
+    6: ('/right/comparison_observed_joints','sensor_msgs/msg/JointState','sensor'),
+    7: ('/right/comparison_notice','std_msgs/msg/String','volatile'),
+    8: ('/right/tool_permission','std_msgs/msg/UInt64','volatile'),
+    9: ('/right/control_ready','std_msgs/msg/Bool','retained'),
+    10: ('/right/direct_mode','std_msgs/msg/Bool','retained'),
+    11: ('/right/plan_available','std_msgs/msg/Bool','retained'),
+    12: ('/right/collision_check_enabled','std_msgs/msg/Bool','retained'),
+    13: ('/right/direct_source','std_msgs/msg/String','retained'),
+    14: ('/right/direct_status','std_msgs/msg/String','volatile'),
+    15: ('/right/energy_state','geometry_msgs/msg/PoseArray','volatile'),
+    16: ('/impedance_sim/measured_arm','visualization_msgs/msg/MarkerArray','volatile'),
+    17: ('/impedance_sim/sim_outline','visualization_msgs/msg/Marker','volatile'),
+    18: ('/impedance_sim/displacement','visualization_msgs/msg/Marker','volatile'),
+    19: ('/impedance_sim/dynamic_result','std_msgs/msg/String','volatile'),
+}
+SERVICES = {32:('/right/select_direct_source','arm_v2_cat_interfaces/srv/SelectDirectSource')}
+for i, name in enumerate(('DescribeParameters','GetParameterTypes','GetParameters','ListParameters',
+                          'SetParameters','SetParametersAtomically'),33):
+    path=re.sub(r'(?<!^)(?=[A-Z])','_',name).lower()
+    SERVICES[i]=('/impedance_sim/cartesian/'+path,'rcl_interfaces/srv/'+name)
+
+HEADER=struct.Struct('!BII')  # topic/service, request ID (zero for topics), byte count.
+RESPONSE=64
+HELLO=b'ARM-DISPLAY\x01'
+MAX_FRAME=2*1024*1024
+
+
+class DisplayLink(Node):
+    def __init__(self):
+        super().__init__('arm_display_link')
+        role=self.declare_parameter('role','desktop').value
+        if role not in ('board','desktop'):
+            raise ValueError('Unknown display role')
+        self.board=role=='board'
+        self.addr=(self.declare_parameter('host','10.42.0.1').value,
+                   self.declare_parameter('port',18792).value)
+        self.sock=self.listener=None
+        self.connecting=False
+        self.retry_at=self.received=self.sent=0.
+        self.hello=False
+        self.generation=0
+        self.input=bytearray()
+        self.output=b''
+        self.latest={}
+        self.retained={}
+        self.rpc=deque()
+        self.waiting={}
+        self.board_calls={}
+        self.ids=itertools.count(1)
+        self.pubs={}
+        self.remote_clients={}
+        self.types={}
+        group=ReentrantCallbackGroup()
+        desktop_model=self.declare_parameter('desktop_robot_model',False).value
+        for tag,(name,interface,kind) in TOPICS.items():
+            # Desktop RViz constructs its model from joint feedback. Avoid producing
+            # and serializing duplicate link meshes and transforms on the controller.
+            if self.board and desktop_model and tag in (3,4,5,16):
+                continue
+            outbound=(tag!=1)==self.board
+            qos=QoSProfile(depth=1,durability=DurabilityPolicy.TRANSIENT_LOCAL if kind=='retained'
+                           else DurabilityPolicy.VOLATILE,reliability=ReliabilityPolicy.BEST_EFFORT
+                           if outbound and kind=='sensor' else ReliabilityPolicy.RELIABLE)
+            cls=get_message(interface)
+            if outbound:
+                self.create_subscription(cls,name,partial(self.sample,tag,kind),qos,raw=True)
+            else:
+                self.pubs[tag]=self.create_publisher(cls,name,qos)
+        for tag,(name,interface) in SERVICES.items():
+            cls=self.types[tag]=get_service(interface)
+            if self.board:
+                self.remote_clients[tag]=self.create_client(cls,name)
+            else:
+                async def forward(req,res,tag=tag):
+                    if not self.hello or len(self.waiting)>=32:
+                        return res
+                    ident=next(self.ids)
+                    future=Future(executor=self.executor)
+                    self.waiting[ident]=(tag,future,time.monotonic()+2.)
+                    self.rpc.append((tag,ident,serialize_message(req)))
+                    result=await future
+                    return res if result is None else result
+                self.create_service(cls,name,forward,callback_group=group)
+        self.create_timer(.01,self.tick)
+
+    def sample(self,tag,kind,raw):
+        if kind=='retained':
+            self.retained[tag]=raw
+        if self.hello:
+            self.latest[tag]=raw
+
+    def close_peer(self):
+        if self.sock:
+            self.sock.close()
+        self.sock=None
+        self.hello=self.connecting=False
+        self.generation+=1
+        self.input.clear()
+        self.latest.clear()
+        self.rpc.clear()
+        self.output=b''
+        for _,future,_ in self.waiting.values():
+            future.set_result(None)
+        self.waiting.clear()
+        for tag,future in self.board_calls.values():
+            self.remote_clients[tag].remove_pending_request(future)
+        self.board_calls.clear()
+
+    def attach(self,now):
+        if self.sock is None:
+            if self.board:
+                if self.listener is None:
+                    if now < self.retry_at:
+                        return False
+                    self.retry_at = now + .5
+                    listener = socket.socket()
+                    try:
+                        listener.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+                        listener.bind(self.addr)
+                        listener.listen(1)
+                        listener.setblocking(False)
+                    except OSError:
+                        listener.close()
+                        raise
+                    self.listener = listener
+                try:
+                    self.sock,_=self.listener.accept()
+                except BlockingIOError:
+                    return False
+            else:
+                if now<self.retry_at:
+                    return False
+                self.retry_at=now+.5
+                self.sock=socket.socket()
+                self.sock.setblocking(False)
+                err=self.sock.connect_ex(self.addr)
+                if err not in (0,errno.EINPROGRESS,errno.EWOULDBLOCK):
+                    raise OSError(err,'display connect')
+                self.connecting=bool(err)
+            self.sock.setblocking(False)
+            self.sock.setsockopt(socket.IPPROTO_TCP,socket.TCP_NODELAY,1)
+            self.sock.setsockopt(socket.IPPROTO_TCP,socket.TCP_USER_TIMEOUT,1600)
+            self.received=self.sent=now
+            self.output=HELLO
+        if self.connecting:
+            if not select.select([],[self.sock],[],0)[1]:
+                return False
+            error=self.sock.getsockopt(socket.SOL_SOCKET,socket.SO_ERROR)
+            if error:
+                raise OSError(error,'display connect')
+            self.connecting=False
+        return True
+
+    def dispatch(self,tag,ident,raw):
+        if tag==0 and ident==0 and not raw:
+            return
+        if tag in self.pubs and ident==0:
+            self.pubs[tag].publish(raw)
+        elif self.board and tag in self.remote_clients and ident:
+            client=self.remote_clients[tag]
+            if not client.service_is_ready() or len(self.board_calls)>=32:
+                self.rpc.append((tag+RESPONSE,ident,b''))
+                return
+            future=client.call_async(deserialize_message(raw,self.types[tag].Request))
+            self.board_calls[ident]=(tag,future)
+            def reply(result,generation=self.generation):
+                if generation==self.generation:
+                    self.board_calls.pop(ident,None)
+                    try: payload=serialize_message(result.result())
+                    except Exception: payload=b''
+                    self.rpc.append((tag+RESPONSE,ident,payload))
+            future.add_done_callback(reply)
+        elif not self.board and tag-RESPONSE in self.types and ident:
+            pending=self.waiting.pop(ident,None)
+            if pending:
+                original,future,_=pending
+                if original!=tag-RESPONSE: raise ValueError('display response type')
+                future.set_result(deserialize_message(raw,self.types[original].Response) if raw else None)
+        else:
+            raise ValueError('Unexpected display interface')
+
+    def tick(self):
+        now=time.monotonic()
+        try:
+            if self.sock and now-self.received>2.:
+                self.close_peer()
+            if not self.attach(now):
+                return
+            try: part=self.sock.recv(131072)
+            except BlockingIOError: part=None
+            if part==b'': raise ConnectionError('display disconnected')
+            if part:
+                self.received=now
+                self.input.extend(part)
+            if not self.hello and len(self.input)>=len(HELLO):
+                if self.input[:len(HELLO)]!=HELLO: raise ValueError('display version')
+                del self.input[:len(HELLO)]
+                self.hello=True
+                self.latest.update(self.retained)
+            while self.hello and len(self.input)>=HEADER.size:
+                tag,ident,size=HEADER.unpack_from(self.input)
+                if size>MAX_FRAME: raise ValueError('display frame too large')
+                end=HEADER.size+size
+                if len(self.input)<end: break
+                raw=bytes(self.input[HEADER.size:end])
+                del self.input[:end]
+                self.dispatch(tag,ident,raw)
+            for ident,(_,future,deadline) in list(self.waiting.items()):
+                if now>=deadline:
+                    del self.waiting[ident]
+                    future.set_result(None)
+            if not self.output and self.hello:
+                # One current sample per subject. Partial writes are finished before replacement.
+                records=list(self.rpc)
+                self.rpc.clear()
+                records.extend((tag,0,raw) for tag,raw in self.latest.items())
+                self.latest.clear()
+                if not records and now-self.sent>.35: records=[(0,0,b'')]
+                self.output=b''.join(HEADER.pack(tag,ident,len(raw))+raw for tag,ident,raw in records)
+            if self.output:
+                try: sent=self.sock.send(self.output)
+                except BlockingIOError: return
+                self.output=self.output[sent:]
+                self.sent=now
+        except (OSError,ValueError,TypeError,RuntimeError) as exc:
+            if self.hello: self.get_logger().info(f'显示链路重连 {exc}')
+            self.close_peer()
+
+
+def main():
+    rclpy.init()
+    node=DisplayLink()
+    try: rclpy.spin(node)
+    except (KeyboardInterrupt,ExternalShutdownException): pass
+    finally:
+        node.close_peer()
+        if node.listener: node.listener.close()
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__=='__main__': main()

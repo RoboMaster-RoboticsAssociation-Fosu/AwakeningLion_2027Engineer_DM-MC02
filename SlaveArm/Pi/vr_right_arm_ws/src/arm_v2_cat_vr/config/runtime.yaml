@@ -1,0 +1,186 @@
+# 本工程可调运行策略的唯一默认值来源；修改后重新构建并重启。
+# IK 参数在 kinematics.yaml；物理事实在共享模型，不在代码里重复定义。
+# 通信和有效性边界；毫秒单位在键名中明确。
+common:
+  feedback_timeout_ms: 1000
+  connection_timeout_ms: 2000
+  poll_interval_ms: 10
+  service_timeout_ms: 2000
+  wait_slice_ms: 20
+  quaternion_norm_tolerance: 0.001
+# 普通规划、执行与 mock 终点应用的默认策略。
+motion:
+  ready_timeout_ms: 1500
+  group_setup_timeout_s: 5.0
+  state_timeout_s: 2.0
+  endpoint_state_timeout_s: 0.1
+  mode_timeout_ms: 3500
+  endpoint_timeout_ms: 2000
+  endpoint_joint_tolerance_rad: 0.0001
+  plan_start_tolerance_rad: 0.02
+  # 实机执行前复核规划期间的实测姿态漂移；首帧另与 外部控制器 保持目标核对。
+  external_plan_start_tolerance_rad: 0.010
+  # 实机停稳后用实测姿态判断轨迹终点是否到位。
+  external_goal_joint_tolerance_rad: 0.070
+  external_goal_settle_timeout_s: 2.0
+  # 最终轨迹和执行前复核的段间采样：每轴变化不超过此步长，单位 rad。
+  trajectory_check_step_rad: 0.005
+  planning_time_s: 5.0
+  # 固定关节起终点，仅调用一次此规划器；失败直接返回。
+  primary_planner: RRTConnectkConfigDefault
+  # 原生定时允许有限修正，过大的数值异常直接拒绝；实际模型限值仍是上限。
+  timing_epsilon: 0.000001
+  timing_max_stretch: 1.25
+  # 末端与抓取共用局部/全局选解：比较有效逆解分支，再固定终点。
+  # 求解精度沿用 kinematics.yaml；最终验收仍使用目标容差。
+  pose_live_search_time_s: 0.2
+  pose_search_time_s: 8.0
+  pose_planning_attempt_time_s: 1.0
+  pose_local_ik_timeout_s: 0.03
+  pose_global_ik_timeout_s: 0.15
+  pose_ik_candidates: 4
+  pose_stop_optimization_on_valid_solution: true
+  goal_joint_tolerance_rad: 0.0001
+  velocity_scale: 1.0
+  acceleration_scale: 1.0
+  ik_timeout_max_s: 5.0
+  pregrasp_max_m: 0.5
+  execution_timeout_ms: 120000
+# 接近角及容差使用度；内部换算为弧度。采样数必须为 >=3 的奇数。
+# 在首个可行角度/距离比较两侧预抓取与直线接近的关节行程，再固定终点规划一次。
+grasp:
+  approach_deg: 0.0
+  tolerance_deg: 5.0
+  angle_samples: 5
+  ik_attempts_per_angle: 1
+  live_search_time_s: 0.25
+  search_time_s: 30.0
+  pregrasp_planning_time_s: 1.0
+  local_ik_timeout_s: 0.05
+  global_ik_timeout_s: 0.2
+  stop_optimization_on_valid_solution: true
+  # MoveIt 原生 CartesianInterpolator 的直线精度。
+  # 直线段以几何精度和上一步种子连续求解；变化权重只影响 IK。
+  cartesian_ik:
+    # 每点 IK 时间上限；0 沿用通用预算。
+    timeout_s: 0.0
+    position_threshold_m: 0.0005
+    orientation_threshold_rad: 0.005
+    minimal_displacement_weight: 0.0
+    center_joints_weight: 0.0
+    avoid_joint_limits_weight: 0.0
+    max_iterations: 1000
+    step_size: 0.001
+  cartesian_translation_precision_m: 0.001
+  cartesian_rotation_precision_rad: 0.01
+  cartesian_max_resolution: 1.0e-5
+  distance_step_m: 0.01
+  cartesian_step_m: 0.002
+  cartesian_rotation_step_rad: 0.007
+  complete_fraction_epsilon: 1.0e-06
+  segment_pause_s: 0.02
+  time_path_tolerance: 0.001
+  time_resample_s: 0.02
+  time_min_angle_change: 0.001
+  pregrasp_min_m: 0.1
+  # tool0 位于夹爪内部；范围需容纳夹爪前端和目标实体的安全间距。
+  pregrasp_max_m: 0.3
+  fixed_pregrasp: false
+  live_ik_timeout_s: 0.05
+# 数值退化判断，避免不稳定或未定义的抓取坐标轴。
+geometry:
+  norm_epsilon: 1.0e-12
+  approach_min_norm: 0.001
+# 能量单元显示与碰撞共用此真实网格、缩放及原点；初始 XYZ/RPY，单位 m/rad。
+energy:
+  initial_pose:
+  - 0.4
+  - 0.0
+  - 0.3
+  - 0.0
+  - 0.0
+  - 0.0
+  mesh_resource: package://arm_v2_cat_description/meshes/energy_unit/energy_unit_centered.obj
+  mesh_scale: 1.0
+  color_rgba:
+  - 0.95
+  - 0.55
+  - 0.1
+  - 0.9
+# 直控周期和看门狗；物理速度上限始终读取模型，不在这里复制。
+direct:
+  collision_check: true
+  heartbeat_ms: 100
+  # Fractional milliseconds allow cadence experiments above 1 kHz; model speed limits still apply.
+  servo_ms: 0.5
+  controller_poll_ms: 500
+  controller_timeout_ms: 2000
+  list_timeout_ms: 1000
+  collision_timeout_ms: 1000
+  switch_timeout_ms: 2000
+  switch_watchdog_ms: 3000
+# RViz 关节环刷新与显示尺寸。
+rings:
+  # The current RViz marker client loses update sequences above this measured stable cadence.
+  # RobotModel/TF and control keep their independent higher rates.
+  update_ms: 34
+  scale_m: 0.15
+# 界面显示、编辑范围与默认初值；真实 TF 和关节反馈仍为当前状态来源。
+gui:
+  window_width: 780
+  window_height: 680
+  ros_pump_ms: 1
+  status_update_ms: 250
+  mode_timeout_ms: 5000
+  live_update_ms: 1
+  close_timeout_ms: 2000
+  ik_goal_timeout_ms: 10000
+  motion_goal_timeout_ms: 180000
+  live_ik_timeout_s: 0.05
+  spin_decimals: 4
+  spin_step: 0.01
+  slider_units_per_rad: 10000
+  slider_step_rad: 0.01
+  slider_page_rad: 0.1
+  cartesian_limit_m: 10.0
+  rotation_limit_rad: 6.283185307179586
+  approach_limit_deg: 180.0
+  tolerance_limit_deg: 90.0
+  weight_max: 1.0
+  weight_step: 0.001
+  scale_min: 0.01
+  pose_position_tolerance_max_m: 1.0
+  pose_orientation_tolerance_max_rad: 3.141592653589793
+  marker_scale_m: 0.1
+  target_sphere_m: 0.035
+  target_color_rgba:
+  - 0.0
+  - 0.85
+  - 0.9
+  - 0.9
+  pose_import_max_bytes: 1048576
+  unbounded_joint_display_limit_rad: 10.0
+  initial_joint_target_rad: 0.0
+  initial_pose_target:
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 0.0
+# 整套启动默认开关和本机 ROS 通信环境。
+launch:
+  gui: true
+  rviz: true
+  rmw_implementation: rmw_cyclonedds_cpp
+  discovery_range: LOCALHOST
+
+# Local continuity bounds are independent of physical speed. Larger goals are retained and approached in steps.
+follow:
+  continuity_rad: 0.25
+  target_timeout_ms: 100
+  # Local Cartesian continuation; large final goals are retained until feedback reaches them.
+  translation_step_m: 0.02
+  rotation_step_rad: 0.08
+  step_refinements: 6
+  seed_perturbation_rad: 0.02

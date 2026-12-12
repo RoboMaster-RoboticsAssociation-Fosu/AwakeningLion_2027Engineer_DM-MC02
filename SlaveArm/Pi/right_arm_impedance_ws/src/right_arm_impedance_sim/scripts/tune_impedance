@@ -1,0 +1,527 @@
+#!/usr/bin/python3
+"""Size low-speed TCP gains against all motor outputs, then test recoil on the nonlinear plant."""
+
+import argparse
+import csv
+from concurrent.futures import ProcessPoolExecutor
+from itertools import product
+import json
+from pathlib import Path
+
+import numpy as np
+from scipy.optimize import differential_evolution
+from scipy.signal import find_peaks
+
+from cartesian_model import CartesianPlant
+from statics import Arm, AXES, G, JOINT_SPEED_LIMIT_RAD_S
+
+# Simultaneous bounded pose/twist errors in a short interaction. These are
+# evaluation conditions, distinct from the smaller errors used to measure settling.
+ERROR_M, ERROR_RAD = 0.010, np.deg2rad(2.0)
+SPEED_M_S, SPEED_RAD_S = 0.05, 0.20
+POSITION_BAND, ANGLE_BAND = 0.00065, 0.0025
+LOADS = (0.0, 0.4, 0.8)
+NAMES = ("Fx", "Fy", "Fz", "Mx", "My", "Mz")
+
+
+def operating_points(arm):
+    """Linearize the sampled six-dimensional feedback at each measured pose and load."""
+    points = []
+    cfg = arm.config
+    ratio = abs(np.asarray(cfg["motor_signed_ratio"][:7]))
+    peak = np.asarray(cfg["motor_catalogue"]["peak_Nm"])
+    for pose, mass in product((1, 2, 3), LOADS):
+        plant = CartesianPlant(arm, pose, mass, mass)
+        j = plant.jac
+        lin, ang = j[:3], j[3:]
+        null = np.eye(7) - np.linalg.pinv(j) @ j
+        inertia = plant.empty_inertia + mass * lin.T @ lin
+        bias = abs(arm.gravity(plant.q) + mass * G * lin[2])
+        # Bound any direction of payload COM offset <=50 mm and friction up to
+        # the H7 motion-limit speed. Both wrist drive allocations must fit.
+        bias += (
+            mass * G * 0.050 * np.linalg.norm(np.cross(ang.T, [0.0, 0.0, 1.0]), axis=1)
+        )
+        speed = np.full(7, JOINT_SPEED_LIMIT_RAD_S)
+        friction = np.maximum.reduce(
+            [abs(arm.motion_feedforward(v, v, plant.dt)[0]) for v in (speed, -speed)]
+        )
+        reserve = np.zeros(7)
+        reserve[-1] = cfg["motor_catalogue"]["grip_coordinate_reserve_Nm"]
+        base = (bias + friction + reserve) / ratio
+        points.append(
+            dict(
+                pose=pose,
+                mass=mass,
+                j=j,
+                null=null,
+                inertia=inertia,
+                dt=plant.dt,
+                jd=plant.joint_damping,
+                base=base / peak[:7],
+            )
+        )
+    return points
+
+
+def transition(point, gains, lag):
+    """Discrete state matrix of the implemented spring, damper and posture loop.
+
+    The optional one-sample lag delays feedback while plant damping acts immediately.
+    """
+    k, d = gains[:6], gains[6:]
+    j, dt = point["j"], point["dt"]
+    spring = j.T @ (k[:, None] * j) + 4.0 * point["null"]
+    damper = j.T @ (d[:, None] * j) + 1.4 * point["null"]
+    accel = -np.linalg.solve(point["inertia"], np.column_stack((spring, damper)))
+    drag = -np.linalg.solve(point["inertia"], np.diag(point["jd"]))
+    a = np.zeros((14 * (lag + 1), 14 * (lag + 1)))
+    a[:14, :14] = np.eye(14)
+    a[:7, 7:14] += dt * (np.eye(7) + dt * drag)
+    a[7:14, 7:14] += dt * drag
+    a[:14, -14:] += np.vstack((dt**2 * accel, dt * accel))
+    if lag:
+        a[14:, :-14] = np.eye(14)
+    return a
+
+
+def sampled_states(arm):
+    """Use all hold samples, every tenth dynamic sample and seeded interior configurations."""
+    rows = list(arm.config["poses_rad"])
+    for filename, stride in [("hold_samples.csv", 1), ("motion_validation.csv", 10)]:
+        with (arm.share / "model" / filename).open() as stream:
+            for i, row in enumerate(csv.DictReader(stream)):
+                if i % stride == 0:
+                    rows.append([float(row[f"q{j}"]) for j in range(7)])
+    rng = np.random.default_rng(45)
+    rows.extend(rng.dirichlet(np.ones(3), 80) @ np.asarray(arm.config["poses_rad"]))
+    return np.array(rows)
+
+
+def state_point(plant, q, mass):
+    """Construct the linearization for a held VR reference and centred payload."""
+    _, _, j = plant.arm.fk(q)
+    return dict(
+        j=j,
+        dt=plant.dt,
+        jd=plant.joint_damping,
+        null=np.eye(7) - np.linalg.pinv(j) @ j,
+        inertia=plant.empty_inertia + mass * j[:3].T @ j[:3],
+    )
+
+
+def workspace_stability(arm, gains):
+    """Check all sampled poses at both load endpoints with zero or one extra feedback cycle."""
+    qs = sampled_states(arm)
+    plant = CartesianPlant(arm)
+    rows = []
+    for mass, lag in product((0.0, 0.8), (0, 1)):
+        radii = [
+            max(
+                abs(
+                    np.linalg.eigvals(
+                        transition(state_point(plant, q, mass), gains, lag)
+                    )
+                )
+            )
+            for q in qs
+        ]
+        rows.append(
+            dict(
+                mass_kg=mass,
+                extra_feedback_ms=lag * 1000 * plant.dt,
+                states=len(qs),
+                unstable=sum(bool(r >= 1.0) for r in radii),
+                max_pole_magnitude=float(max(radii)),
+            )
+        )
+    return rows
+
+
+class GainStudy:
+    """Optimize six diagonal stiffnesses and six dampers using physical motor output margins."""
+
+    def __init__(self, arm):
+        self.points = operating_points(arm)
+        self.transport = next(
+            p for p in self.points if p["pose"] == 2 and p["mass"] == 0.4
+        )
+        catalogue = arm.config["motor_catalogue"]
+        self.scale = (
+            abs(np.array(arm.config["motor_signed_ratio"][:7]))
+            * catalogue["peak_Nm"][:7]
+        )
+        self.start = np.array(
+            [
+                9528.93407,
+                4662.32243,
+                1759.02333,
+                119.871394,
+                94.2361574,
+                138.525141,
+                168.609471,
+                25.2041827,
+                150.742491,
+                1.05890756,
+                2.05522326,
+                4.42572635,
+            ]
+        )
+        # Use distinct configurations with the least phase margin in the preliminary sweep.
+        qs = sampled_states(arm)
+        plant = CartesianPlant(arm)
+        extra = [state_point(plant, q, 0.0) for q in qs]
+        radii = [
+            max(abs(np.linalg.eigvals(transition(p, self.start, 1)))) for p in extra
+        ]
+        self.delay_points = [p for p in self.points if p["mass"] == 0.0]
+        selected = []
+        for i in np.argsort(-np.array(radii)):
+            if all(np.linalg.norm(qs[i] - q) > 0.42 for q in selected):
+                self.delay_points.append(extra[i])
+                selected.append(qs[i])
+                if len(selected) == 4:
+                    break
+        cap = capacity(arm)
+        self.loads = np.diag(
+            [
+                0.95
+                * min(
+                    row["peak"]
+                    for row in cap
+                    if row["pose"] == 2
+                    and row["mass_kg"] == 0.4
+                    and row["axis"] == name
+                )
+                for name in NAMES
+            ]
+        )
+
+    def envelope(self, x):
+        """Worst motor when translation, rotation and their velocity errors occur together."""
+        worst = []
+        for p in self.points:
+            jk = p["j"].T * x[:6]
+            jd = p["j"].T * x[6:]
+            applied = (
+                ERROR_M * np.linalg.norm(jk[:, :3], axis=1)
+                + ERROR_RAD * np.linalg.norm(jk[:, 3:], axis=1)
+                + SPEED_M_S * np.linalg.norm(jd[:, :3], axis=1)
+                + SPEED_RAD_S * np.linalg.norm(jd[:, 3:], axis=1)
+            )
+            fractions = p["base"] + applied / self.scale
+            i = int(np.argmax(fractions))
+            worst.append((float(fractions[i]), p["pose"], p["mass"], AXES[i]))
+        return max(worst)
+
+    def objective(self, x):
+        """Reject over-peak or unstable candidates before scoring stiffness and signed rebound."""
+        use = self.envelope(x)[0]
+        if use > 1.0:
+            return 25.0 + 100.0 * (use - 1.0)
+        rho = max(
+            max(abs(np.linalg.eigvals(transition(p, x, 1)))) for p in self.delay_points
+        )
+        if rho >= 1.0:
+            return 20.0 + 20.0 * (rho - 1.0)
+        p = self.transport
+        dt = p["dt"]
+        a = transition(p, x, 0)
+        accel = np.linalg.solve(p["inertia"], p["j"].T @ self.loads)
+        step = np.vstack((dt**2 * accel, dt * accel))
+        state = np.zeros((14, 6))
+        release = []
+        for i in range(76):
+            state = a @ state + step * min(1.0, (i + 1) / 25.0)
+            if i in (37, 54, 75):
+                release.append(state.copy())
+        release.append(np.linalg.solve(np.eye(14) - a, step))
+        # Reuse matrix powers to propagate 512 successive 4 ms samples for every pulse.
+        history = (a @ np.column_stack(release))[None, :, :]
+        power = a
+        for _ in range(9):
+            history = np.concatenate((history, power @ history))
+            power = power @ power
+        err = p["j"] @ history[:, :7, :]
+        band = np.array([POSITION_BAND] * 3 + [ANGLE_BAND] * 3)
+        outside = np.flatnonzero(np.max(abs(err) / band[:, None], axis=(1, 2)) > 1)
+        settle = (outside[-1] + 2) * dt if len(outside) else 0.0
+        rebounds = 0
+        second_peak = 0.0
+        for column, axis in enumerate(list(range(6)) * 4):
+            path = err[:, axis, column] / band[axis]
+            signs = np.sign(path[abs(path) > 1.0])
+            rebounds = max(rebounds, np.count_nonzero(np.diff(np.r_[1.0, signs])))
+            peaks, _ = find_peaks(path)
+            after = np.flatnonzero(path < 0.0)
+            if len(after):
+                second_peak = max(
+                    second_peak, np.max(path[peaks[peaks > after[0]]], initial=0.0)
+                )
+        size = np.mean(np.log(x[:6] / np.array([4500] * 3 + [105] * 3)))
+        return 0.70 * max(0.0, second_peak - 0.82) + settle + 0.15 * rebounds - size
+
+
+def motor_usage(arm, joint_torque, grip):
+    """Motor-output magnitudes with either sign of the specified grip effort."""
+    magnitude = np.abs(joint_torque)
+    magnitude[6] += grip
+    return np.r_[magnitude, grip] / np.abs(arm.config["motor_signed_ratio"])
+
+
+def nonlinear_case(args):
+    """Apply a measured-frame TCP load, hold it, release it, and inspect all axes during recovery."""
+    pose, mass, gains, unit, level, tag = args
+    arm = Arm()
+    p = CartesianPlant(arm, pose, mass, mass)
+    q0 = p.q.copy()
+    p.set_reference(q0, np.zeros(7))
+    p.k[:] = p.k_target[:] = gains[:6]
+    p.d[:] = p.d_target[:] = gains[6:]
+    cfg = arm.config["motor_catalogue"]
+    peak = np.asarray(cfg["peak_Nm"])
+    rated = np.asarray(cfg["rated_Nm"])
+    worst = np.zeros(8)
+    speed_at_peak = np.zeros(8)
+    motor_ratio = abs(np.asarray(arm.config["motor_signed_ratio"]))
+    clipped = limited = False
+    direction = np.asarray(unit, dtype=float)
+    wrench = direction * level
+    dur = 1.6 if tag != "short" else 0.22
+    ramp = min(0.2, dur / 2)
+    for i in range(round(dur / p.dt)):
+        p.external = wrench * min(1.0, (i + 1) * p.dt / ramp)
+        p.step()
+        use = motor_usage(arm, p.command, cfg["grip_coordinate_reserve_Nm"])
+        motor_rpm = np.abs(np.r_[p.dq, p.dq[6]] * motor_ratio) * 60 / (2 * np.pi)
+        speed_at_peak = np.where(use > worst, motor_rpm, speed_at_peak)
+        worst = np.maximum(worst, use)
+        clipped |= bool(np.any(p.saturated))
+        limited |= bool(np.any(p.at_limit))
+    loaded_peak_fraction = float(np.max(worst / peak))
+    held = p.error()
+    hold_use = use / rated
+    # Track sign changes in the applied direction, excluding sub-band noise.
+    metric = direction / np.linalg.norm(direction)
+    projection = float(held @ metric)
+    band = POSITION_BAND if np.any(direction[:3]) else ANGLE_BAND
+    sign = np.sign(projection)
+    count = 0
+    last = 0
+    p.external[:] = 0
+    for i in range(round(2.0 / p.dt)):
+        p.step()
+        e = p.error()
+        v = float(e @ metric)
+        if abs(v) > band and np.sign(v) != sign:
+            count += 1
+            sign = np.sign(v)
+        if (
+            abs(v) > band
+            or np.linalg.norm(e[:3]) > POSITION_BAND
+            or np.linalg.norm(e[3:]) > ANGLE_BAND
+        ):
+            last = i + 1
+        use = motor_usage(arm, p.command, cfg["grip_coordinate_reserve_Nm"])
+        motor_rpm = np.abs(np.r_[p.dq, p.dq[6]] * motor_ratio) * 60 / (2 * np.pi)
+        speed_at_peak = np.where(use > worst, motor_rpm, speed_at_peak)
+        worst = np.maximum(worst, use)
+        clipped |= bool(np.any(p.saturated))
+        limited |= bool(np.any(p.at_limit))
+    index = int(np.argmax(worst / peak))
+    return dict(
+        pose=pose,
+        mass_kg=mass,
+        wrench=wrench.tolist(),
+        tag=tag,
+        held_mm=float(np.linalg.norm(held[:3]) * 1000.0),
+        held_deg=float(np.rad2deg(np.linalg.norm(held[3:]))),
+        settle_s=(last + 1) * p.dt,
+        crossings=count,
+        clipped=clipped,
+        joint_limit=limited,
+        loaded_peak_fraction=loaded_peak_fraction,
+        peak_fraction=float(worst[index] / peak[index]),
+        limiting_motor=(tuple(AXES) + ("GripDrive",))[index],
+        motor_max_Nm=worst.tolist(),
+        motor_rpm_at_peak=speed_at_peak.tolist(),
+        hold_max_rated_fraction=float(np.max(hold_use)),
+    )
+
+
+def capacity(arm):
+    """Signed static TCP wrench headroom at the calibrated pose, with gravity and gripping."""
+    cfg = arm.config
+    peak = np.asarray(cfg["motor_catalogue"]["peak_Nm"])
+    rated = np.asarray(cfg["motor_catalogue"]["rated_Nm"])
+    ratio = np.abs(cfg["motor_signed_ratio"][:7])
+    reserve = np.zeros(7)
+    reserve[-1] = cfg["motor_catalogue"]["grip_coordinate_reserve_Nm"]
+    rows = []
+    for pose, mass, axis, sign in product((1, 2, 3), LOADS, range(6), (-1, 1)):
+        p = CartesianPlant(arm, pose, mass, mass)
+        base = arm.gravity(p.q) + mass * G * p.jac[2]
+        # External wrench induces the opposite controller reaction.
+        slope = -sign * p.jac[axis]
+        row = {"pose": pose, "mass_kg": mass, "axis": NAMES[axis], "sign": sign}
+        for name, limits in [("peak", peak), ("rated", rated)]:
+            cap = limits[:7] * ratio - reserve
+            if np.any(abs(base) > cap):
+                index = int(np.argmax(abs(base) / cap))
+                available = 0.0
+            else:
+                root = np.divide(
+                    cap - np.sign(slope) * base,
+                    abs(slope),
+                    out=np.full(7, np.inf),
+                    where=abs(slope) > 1e-10,
+                )
+                index = int(np.argmin(root))
+                available = float(root[index])
+            row[name] = available
+            row[name + "_axis"] = AXES[index]
+        rows.append(row)
+    return rows
+
+
+def normal_tasks(gains):
+    """Cover both signs of each force and moment and two diagonal force directions."""
+    dirs = list(np.eye(6))
+    dirs.append(np.array([1.0, 1.0, 1.0, 0.0, 0.0, 0.0]) / np.sqrt(3.0))
+    return [
+        (
+            pose,
+            mass,
+            gains,
+            d.tolist(),
+            sign * (12.0 if np.any(d[:3]) else 0.8),
+            "normal",
+        )
+        for pose, mass, d, sign in product((1, 2, 3), LOADS, dirs, (-1.0, 1.0))
+    ]
+
+
+def summarize(rows):
+    """Report the worst case and number of violations across the entire selected scenario set."""
+    return dict(
+        cases=len(rows),
+        worst_settle_s=max(r["settle_s"] for r in rows),
+        max_crossings=max(r["crossings"] for r in rows),
+        clipped_cases=sum(r["clipped"] for r in rows),
+        joint_limit_cases=sum(r["joint_limit"] for r in rows),
+        worst_peak_fraction=max(r["peak_fraction"] for r in rows),
+        max_rated_at_hold=max(r["hold_max_rated_fraction"] for r in rows),
+        max_deflection_mm=max(r["held_mm"] for r in rows),
+        max_rotation_deg=max(r["held_deg"] for r in rows),
+    )
+
+
+def short_load(args):
+    """Bracket the largest unclipped 220 ms pulse at this pose and in this signed direction."""
+    gains, row = args
+    axis = NAMES.index(row["axis"])
+    unit = (np.eye(6)[axis] * row["sign"]).tolist()
+    lower, upper = 0.0, row["peak"] * 1.3
+    best = None
+    for _ in range(12):
+        level = (lower + upper) / 2
+        trial = nonlinear_case((row["pose"], 0.4, gains, unit, level, "short"))
+        if trial["clipped"] or trial["joint_limit"] or trial["peak_fraction"] > 0.995:
+            upper = level
+        else:
+            best = trial
+            lower = level
+    if best is None:
+        raise ValueError(f"No feasible pulse in {row}")
+    best["peak_wrench_axis"] = row["axis"]
+    return best
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument(
+        "--search",
+        action="store_true",
+        help="Repeat the final seeded differential-evolution search.",
+    )
+    args = parser.parse_args()
+    arm = Arm()
+    profile = arm.config["combined_impedance"]
+    gains = np.concatenate(
+        [
+            profile[name]
+            for name in (
+                "linear_stiffness",
+                "angular_stiffness",
+                "linear_damping",
+                "angular_damping",
+            )
+        ]
+    )
+    study = GainStudy(arm)
+    cap = capacity(arm)
+    use, pose, mass, axis = study.envelope(gains)
+    report = {
+        "configured_gains": gains.tolist(),
+        "envelope": dict(peak_fraction=use, pose=pose, mass_kg=mass, axis=axis),
+        "conditions": {
+            "position_error_m": ERROR_M,
+            "angle_error_rad": ERROR_RAD,
+            "speed_error_m_s": SPEED_M_S,
+            "angular_speed_error_rad_s": SPEED_RAD_S,
+            "settle_band_m": POSITION_BAND,
+            "settle_band_rad": ANGLE_BAND,
+            "reference_bus_V": 24,
+            "com_offset_bound_m": 0.05,
+            "peak_pulse_s": 0.22,
+            "normal_hold_s": 1.6,
+        },
+        "workspace": workspace_stability(arm, gains),
+        "static_tcp_capacity": cap,
+        "dynamic": {},
+    }
+    if args.search:
+        bounds = (
+            [(1500, 15000)] * 3 + [(25, 400)] * 3 + [(25, 500)] * 3 + [(0.4, 8.0)] * 3
+        )
+        opt = differential_evolution(
+            study.objective,
+            bounds,
+            seed=2031,
+            workers=args.jobs,
+            updating="deferred",
+            maxiter=230,
+            popsize=13,
+            tol=0.002,
+            polish=False,
+            x0=study.start,
+        )
+        report["search"] = {
+            "raw_gains": opt.x.tolist(),
+            "evaluations": int(opt.nfev),
+            "score": float(opt.fun),
+        }
+    with ProcessPoolExecutor(max_workers=args.jobs) as workers:
+        for label, values in [
+            ("old_panel_max", [800.0] * 3 + [12.0] * 3 + [80.0] * 3 + [3.0] * 3),
+            ("motor_tuned", gains.tolist()),
+        ]:
+            rows = list(workers.map(nonlinear_case, normal_tasks(values), chunksize=3))
+            report["dynamic"][label] = {"summary": summarize(rows), "cases": rows}
+        conditions = [(gains, row) for row in cap if row["mass_kg"] == 0.4]
+        report["short_pulses"] = list(workers.map(short_load, conditions))
+    args.output.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+    )
+    print(
+        json.dumps(
+            {name: item["summary"] for name, item in report["dynamic"].items()},
+            indent=2,
+        )
+    )
+
+
+if __name__ == "__main__":
+    main()

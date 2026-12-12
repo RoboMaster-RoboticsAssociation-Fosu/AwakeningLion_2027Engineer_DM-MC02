@@ -1,0 +1,45 @@
+#!/usr/bin/python3
+"""Replay joint feedback through exactly the gravity, friction and inertia functions used by H7."""
+import argparse
+import csv
+import json
+from pathlib import Path
+
+import numpy as np
+from statics import Arm, AXES
+
+def run(arm, samples):
+    """Report joint-side residuals per segment, with every matched reference counted once."""
+    stages = {}
+    with samples.open(encoding='utf8') as f:
+        for row in csv.DictReader(f):
+            q, speed, previous, effort, logged = (np.array([float(row[f'{col}{i}']) for i in range(7)])
+                for col in ('q','v','prev_v','tau','logged_g'))
+            friction, inertia = arm.motion_feedforward(speed, previous, float(row['dt_s']))
+            gravity = arm.gravity(q)
+            errors = np.array([effort-logged-friction-inertia, effort-gravity, effort-gravity-friction-inertia])
+            stage = row['stage']
+            if stage not in stages:
+                stages[stage] = [0,np.zeros((3,7))]
+            stages[stage][0] += 1
+            stages[stage][1] += errors**2
+    def summary(n, squared):
+        names = ['logged_gravity_plus_motion','updated_gravity_only','updated_gravity_plus_motion']
+        return dict(samples=n,rmse_Nm=dict(zip(names,np.sqrt(squared/n).tolist())))
+    if not stages:
+        raise ValueError('No matched trajectory samples')
+    return dict(axes=AXES,total=summary(sum(x[0] for x in stages.values()),sum(x[1] for x in stages.values())),
+                segments={name:summary(*v) for name,v in stages.items()})
+
+if __name__=='__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--samples',type=Path,help='Matched joint trajectory CSV (defaults to the independent validation segment)')
+    parser.add_argument('--output',type=Path)
+    args = parser.parse_args()
+    model = Arm()
+    result = run(model,args.samples or model.share/'model/motion_validation.csv')
+    text = json.dumps(result,indent=2,allow_nan=False)+'\n'
+    if args.output:
+        args.output.write_text(text,encoding='utf8')
+    else:
+        print(text,end='')
