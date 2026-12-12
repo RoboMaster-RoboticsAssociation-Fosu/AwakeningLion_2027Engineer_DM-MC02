@@ -34,12 +34,21 @@ if ($LASTEXITCODE -ne 0) { throw "EIDE exit $LASTEXITCODE" }
 
 ### Task 与 System 的关系
 
-- [FreeRTOS 入口](../../Core/Src/freertos.c)启动 `InputTask`、`ArmTask`、`ServiceTask`。Task 负责调度时机、调用顺序和状态交接。System 封装具体子系统的状态和处理接口，由所属 Task 调用 `Process` 或 `Step`。
+- [FreeRTOS 入口](../../Core/Src/freertos.c)启动 `InputTask`、`ArmTask`、`UsbTask`、`ServiceTask`。Task 负责调度时机、调用顺序和状态交接。System 封装具体子系统的状态和处理接口，由所属 Task 调用 `Process` 或 `Step`。
 - [InputTask](../APP/input_task.c) 调度 `RcSystem` 和 `BoardLinkSystem`，统一判断遥控许可，从选定输入 System 取出命令，再用 `ArmTask_Notify()` 提交 `ArmTaskCommand_t`。
-- [ServiceTask](../APP/service_task.c) 调度 `LedSystem`、`DebugLinkSystem` 和 `ArmUsbSystem`。USB 和 DebugLink 的接收处理与命令取用分属服务和输入路径，跨 Task 通过各自的接口交接。
+- [ServiceTask](../APP/service_task.c) 调度 `LedSystem` 和 `DebugLinkSystem`。
+- [UsbTask](../APP/usb_task.c) 直接负责 USB 收发队列、会话、协议处理和反馈发布。CubeMX 创建 `AboveNormal`、2 KiB 栈的线程，`StartUsbTask()` 初始化 USB_DEVICE 后调用 `UsbTask_Run()`。CDC 回调通知该任务，InputTask 通过 `UsbTask_TakeArmCommand()` 接收命令。重生成后核对线程创建、USB 初始化和业务入口各执行一次。
 - [ArmTask](../APP/arm_task.c) 持有运动控制状态，负责反馈检查、控制计算和电机下发。USB 和 DebugLink 用 `ArmTask_ReadSnapshot()` 读反馈；新增输入沿用统一命令接口。
 
+- 末端阻抗模式用 SW2 中、SW1 上、IW 任意边沿选择。派端 ROS 处理规划，C++ 控制器从 H7 快速反馈计算七轴关节侧力矩。H7 检查会话、许可和源反馈时效，再执行力矩并本地控制夹爪开度及腕爪力矩分配。报文与时基见[有线阻抗协议](../../docs/usb_communication.md#泰山派有线阻抗反馈)，实机限幅见[对照工程](../../tools/corig_cartesian_impedance/README.md)。
+
+- H7 本地承重保持使用实测重补和 CMSIS-DSP 单精度成对正余弦。Keil 和 EIDE 对动力学补偿文件使用 `-O2`，有效性判断保留 IEEE 浮点语义。板上按 1 ms 调度，Keil Watch 的 `g_arm_tcp_timing` 记录每次工作的周期数、最大工作耗时、最大相邻起始间隔和调度错过次数。周期数乘一百万再除以运行时 `SystemCoreClock` 得到微秒。台架检查须让 samples 持续增长，并同时查看 max_cycles、max_period_cycles 和 deadline_misses。
+
+- 上位机位置控制按[动作 13 修订号 2](../../docs/usb_communication.md#上位机控制模式附加力矩)核对本地 PID 和夹爪开度。旧阻抗力矩模式的验收单独记录。
+
 ## 当前工作
+
+- CubeMX `usbTask` 与独立 Pi 桥已通过离线回归。此次固件的烧录、八电机 CAN 下发与停流保持等待同批台架验收，由 [Pi 分区](../../Pi/.agent/README.md#当前工作)记录配套版本和结果。
 
 - 2026-12-03 新重补已完成主机构建与 ROS 回放，覆盖低肩角、大肩角、两侧 Roll1 及两种腕姿的 Roll2，用户反馈 Roll2 两侧仍无法保持。新一轮已修复负腕姿在四个留出点的重补方向，保留原 Pitch1 局部项；用户随后确认整体效果明显改善。正、负腕姿的松手保持结果仍待逐项记录。[实测数据与评估](../../data/analysis/report.md)
 

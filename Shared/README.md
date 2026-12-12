@@ -31,7 +31,7 @@ SlaveArm、Chassis 和后续 MasterArm 的公共源码只在本目录维护。
 | Chassis | DJI、BMI088、PC_Comm、PID、Mahony、CRC、VOFA、BoardLink、DWT、HAL/CMSIS、FreeRTOS、USB |
 | MasterArm | 当前仅保留目录说明；完成业务设计后引用需要的公共库 |
 
-ArmUsb/arm_usb_messages.[ch] 保存派与从臂的USB业务报文定义和编解码；收发队列、会话和任务交接由从臂APP/arm_usb_system.[ch]管理。
+ArmUsb/arm_usb_messages.[ch] 保存派与从臂的USB业务报文定义和编解码；收发队列、会话和任务交接由从臂APP/usb_task.[ch]管理。
 BoardLink 的帧格式和两种负载编解码各保存一份。Remote_Info_t 和 INS_t 也使用共同定义。
 接收/发送哪种消息、如何更新快照和如何通知控制任务，仍由各板的 board_link_system.c 和 input_task.c 决定。
 从臂机械臂专用算法在 SlaveArm/User/Algorithm/Arm，其中夹爪控制已加入固件编译。底盘腿部 VMC 算法保存在 Chassis/User/Algorithm/VMC。

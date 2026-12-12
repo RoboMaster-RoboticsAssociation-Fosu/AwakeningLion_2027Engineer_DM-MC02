@@ -8,7 +8,7 @@
 
 UART5实体DBUS / USB网页DBUS → RcSystem来源选择 → InputTask遥控许可；正式 USB 输入 → InputTask → ArmTask → CAN1（Yaw、Pitch1）/ CAN2（其余四台达妙与两台 RS05）。CAN3 保留外设初始化，但不再承担电机收发。
 
-固定任务：InputTask、ArmTask、ServiceTask。InputTask 周期1ms；ServiceTask的LED/DebugLink及反馈采样周期10ms，USB接收/完成通知可提前唤醒IO处理。
+CubeMX 创建 InputTask、ArmTask、UsbTask 和 ServiceTask。InputTask 周期为 1 ms，ServiceTask 每 10 ms 处理 LED 和 DebugLink。CDC 收发与复位事件直接唤醒 UsbTask。
 从臂使用六台达妙、两台 RS05 的 MIT 控制，支持 Keil/DebugLink 目标和增益调试及电机故障灯。
 装配调试阶段各轴独立确认使能、发送和报错，单轴未接入或异常不再阻断其他轴。
 DebugLink 请求由 ServiceTask 解析并暂存，InputTask 选择输入来源，再通过
@@ -64,7 +64,7 @@ MasterArm 当前仅保留目录说明，尚无可编译业务工程。共享目�
 
 ## USB历史与网页输入
 
-从臂业务编解码位于 `Shared/Protocol/ArmUsb/arm_usb_messages.[ch]`；同级BoardLink只负责通用字节组帧。`arm_usb_system.h`公开八类类型及唯一 `g_arm_usb` 总实例；ServiceTask拥有FIFO和协议，USB回调仅复制/标记/通知。
+从臂业务编解码位于 `Shared/Protocol/ArmUsb/arm_usb_messages.[ch]`；同级BoardLink只负责通用字节组帧。[UsbTask](../User/APP/usb_task.c) 持有 FIFO 和协议状态，Keil 可通过 `g_arm_usb` 观察。CDC 回调复制接收数据、标记完成或复位，并通知 UsbTask。
 
 64组×512B待发送FIFO保留历史，每10ms采一组；USB忙时等待，完成回调唤醒续发，满时丢弃新组计数，断开/复位清空。单独在途副本在完整CDC传输完成前不复用。
 

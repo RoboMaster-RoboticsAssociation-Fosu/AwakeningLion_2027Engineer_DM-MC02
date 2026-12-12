@@ -15,4 +15,8 @@
 
 ## 当前工作
 
-无。
+右臂现用[上位机控制工程](../tools/corig_cartesian_impedance/README.md)、泰山派常驻 ROS、[独立 USB 桥](../Pi/arm_bridge/README.md)和 H7 位置闭环。[Pi 分区](../Pi/.agent/README.md#当前工作)记录已切换版本和待验动作。旧有线阻抗对照单独保留，H7 由操作者烧录。
+
+门槛与恢复规则见项目根 `AGENTS.md`「全工程门槛的创建与恢复」。离线版已覆盖过期力矩丢弃、观测端断连、连续腕角、采样续收和会话重新接管。CoRig 工程在隔离实例逐一打开。台架验收项见 [Pi 工程说明](../Pi/README.md#部署和台架验收)。
+
+历史力矩模式的接触附加量和位置模式的本地 PID 按 [USB 协议修订号](../docs/usb_communication.md#上位机控制模式附加力矩)区分。

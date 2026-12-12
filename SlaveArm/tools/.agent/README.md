@@ -39,6 +39,8 @@ ros2 run right_arm_impedance_sim dynamics_replay
 
 空间阻抗的交互入口为 Windows PowerShell 的 `wsl.exe -d Ubuntu-24.04-E -u xuyan -- bash /home/xuyan/workspace/right_arm_impedance_ws/run_cartesian.sh`。验收时在 Windows 前台最大化 RViz，拖动夹爪和连杆，松开后确认外力归零。用连续运动时模型区域的可见画面变化核对流畅度。若 WSL 内画面更新而桌面冻结，检查 Weston 的共享内存 I/O 错误和 `use_gfxredir`。确认可中断 WSL 任务后，从 Windows 关闭 WSL 并从登录桌面冷启动，复查 `use_gfxredir = 1` 和实际窗口。
 
+- [实机 VR](../corig_cartesian_impedance/README.md)回归要在 Grip 换手后复查 Menu 校准目标和松手预览，分别检查目标受阻后匹配 STOP 回执再撤回、实测起点碰撞时停止。五个采集适配器共享 [h7_control_common.py](../h7_control_common.py)，加载 ROS 接口后对各 ros_adapter 目录运行[轨迹回执回放](../../tests/test_ros_trajectory_receipts.py)。
+
 ## 当前工作
 
 - [夹持称重](../corig_payload_weighing/README.md)三个姿态均已记录空夹、400 g、800 g，并保存了标定。归档正式标定在 8 次独立 800 g 取放中有 2 次通过、6 次力矩不一致。[逐次结果](../../data/analysis/weighing_validation.csv)可按试次复核。项目说明中 8 次低可信对应另一套离线静力学候选算法。称重精度仍待验证。
