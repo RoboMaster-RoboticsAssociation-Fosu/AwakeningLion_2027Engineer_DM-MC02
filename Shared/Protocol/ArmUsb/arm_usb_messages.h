@@ -15,6 +15,20 @@
 #define ARM_USB_FEEDBACK_BYTES 97U
 #define ARM_USB_FEEDBACK_FRAME_BYTES (BOARD_LINK_HEADER_BYTES + ARM_USB_FEEDBACK_BYTES + 2U)
 #define ARM_USB_CONTROL_BYTES 42U
+/* Seven signed joint efforts in 5 mNm units plus optional jaw opening (0..10000). */
+#define ARM_USB_EFFORT_BYTES 38U
+#define ARM_USB_HOST_LOAD_STATE_BYTES 78U
+#define ARM_USB_HOST_LOAD_TTL_MS 35U
+#define ARM_USB_HOST_LOAD_POSITION_PID 2U /* action 13 revision: opening and H7 PID. */
+#define ARM_USB_HOST_LOAD_PHASE 0x80U /* Bit 7 of compact state phase advertises closed-loop host control. */
+/* Optional seven 5 mNm contact additions; baseline is independently executable. */
+#define ARM_USB_CONTACT_EFFORT_BYTES (ARM_USB_EFFORT_BYTES + 14U)
+#define ARM_USB_WIRED_SAMPLE_MS 5U
+#define ARM_USB_WIRED_STATE_BYTES 86U
+#define ARM_USB_EFFORT_TTL_MS 150U
+#define ARM_USB_CARTESIAN_BYTES 130U
+#define ARM_USB_CARTESIAN_STATE_BYTES 88U
+#define ARM_USB_MOTION_TRIP_BYTES 26U
 #define ARM_USB_HOME_CONTROL_BYTES 78U
 #define ARM_USB_TIMED_CONTROL_BYTES 74U
 /* 能力位与临时归零诊断共用旧帧中的保留高位，旧读取端仍可解析。 */
@@ -49,6 +63,10 @@ typedef enum
     ARM_USB_MESSAGE_POINT = 0x26,
     ARM_USB_MESSAGE_DELTA = 0x27,
     ARM_USB_MESSAGE_PROGRESS = 0x28,
+    ARM_USB_MESSAGE_CARTESIAN = 0x29,
+    ARM_USB_MESSAGE_MOTION_TRIP = 0x2C,
+    ARM_USB_MESSAGE_WIRED_STATE = 0x2D,
+    ARM_USB_MESSAGE_HOST_LOAD_STATE = 0x2E,
     ARM_USB_MESSAGE_REMOTE = 0x30
 } ArmUsbMessage_e;
 
@@ -77,7 +95,10 @@ typedef enum
     ARM_USB_CONTROL_DRIVE_TARGET, /* 七轴关节角 + grip控制侧驱动角；仍为机构联动。 */
     ARM_USB_CONTROL_MOTOR_TARGET, /* 单个电机控制侧驱动角；value为rad，禁止Roll3/grip联动。 */
     ARM_USB_CONTROL_TIMED_REFERENCE = 9, /* 七轴 q/dq 和轨迹相对时间，保持夹爪开度。 */
-    ARM_USB_CONTROL_TORQUE_MODE = 10 /* value：0 合成、1 闭环、2 重补。 */
+    ARM_USB_CONTROL_TORQUE_MODE = 10,
+    ARM_USB_CONTROL_EFFORT = 12,
+    ARM_USB_CONTROL_HOST_LOAD = 13, /* Independent grant-bound supplemental torque; never extends a trajectory lease. */
+    ARM_USB_CONTROL_CARTESIAN = 11 /* Absolute base-frame pose, twist and gains. */
 } ArmUsbControlAction_e;
 
 /** @brief 新会话必须先 STOP；序号保证流新鲜，request_id 防止重复执行用户动作。 */
@@ -87,6 +108,8 @@ typedef struct
     uint32_t request_id;
     uint8_t action;
     uint8_t target_mask;           /* TARGET/DRIVE_TARGET: bit0..6关节角、bit7开度/驱动角；SET_ZERO:单电机。 */
+    uint32_t cart_epoch, cart_stamp, cart_revision;
+    float cart[27]; /* p, xyzw, twist, K, D, payload kg and opening. */
     float joint_rad[7];
     float joint_velocity_rad_s[7]; /* TIMED_REFERENCE：关节控制侧 rad/s。 */
     uint32_t trajectory_time_ms; /* 开始帧为 0，其后递增。 */
@@ -168,6 +191,25 @@ size_t ArmUsbMessages_EncodeProgress(uint32_t session, uint32_t segment, uint32_
 
 /** @brief 校验类型、长度和八轴有限值；失败时保持 command 不变。 */
 bool ArmUsbMessages_DecodeCommand(const BoardLinkFrame_t *frame, ArmUsbCommand_t *command);
+
+/** Mode epoch and accepted revision are sampled together with the eight motor-side outputs. */
+/** HAL sample stamp, USB session, physical selection, receipt, motor masks, then 7 applied and 8 base motor N·m values.
+ * Applied is seven-axis joint-side; base is eight physical drives, before the supplemental torque. */
+size_t ArmUsbMessages_EncodeHostLoadState(uint32_t stamp, uint32_t session, uint32_t epoch, uint32_t receipt,
+    uint8_t valid, uint8_t limited, const float applied[7], const float base[8],
+    uint16_t sequence, uint8_t *out, size_t capacity);
+
+size_t ArmUsbMessages_EncodeWiredState(uint32_t stamp, uint32_t session, uint32_t epoch,
+    uint8_t phase, uint8_t valid, const float position[7], const float velocity[7], float opening,
+    const float torque[8], uint32_t motor_clock_ms, const uint32_t received_ms[8], const uint8_t tx_source_age[8],
+    const uint8_t tx_completion_ms[8], uint16_t sequence, uint8_t *out, size_t capacity);
+/** Optional joint-intervention evidence paired with a slow diagnostic snapshot. */
+size_t ArmUsbMessages_EncodeMotionTrip(uint32_t stamp, uint32_t session, uint32_t epoch,
+    uint32_t event_stamp, uint8_t axis, uint8_t kind, float measured, float boundary,
+    uint16_t sequence, uint8_t *out, size_t capacity);
+size_t ArmUsbMessages_EncodeCartesian(uint32_t stamp, uint32_t session, uint32_t epoch,
+    uint32_t accepted, uint32_t revision, const uint8_t flags[4], const float sent[8],
+    const float caps[8], uint16_t seq, uint8_t *out, size_t capacity);
 
 /** @brief 新控制帧的字段/动作校验，失败不更改 control；不判断遥控或设备执行。 */
 bool ArmUsbMessages_DecodeControl(const BoardLinkFrame_t *frame, ArmUsbControl_t *control);

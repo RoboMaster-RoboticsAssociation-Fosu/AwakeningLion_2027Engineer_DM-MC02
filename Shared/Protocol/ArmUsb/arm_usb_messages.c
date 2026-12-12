@@ -177,13 +177,58 @@ bool ArmUsbMessages_DecodeControl(const BoardLinkFrame_t *frame, ArmUsbControl_t
 {
     ArmUsbControl_t decoded = {0};
     uint32_t joint;
+    const bool contact = frame && frame->length == ARM_USB_CONTACT_EFFORT_BYTES;
     if (frame == NULL || control == NULL || frame->type != ARM_USB_MESSAGE_CONTROL ||
-        (frame->length != ARM_USB_CONTROL_BYTES && frame->length != ARM_USB_HOME_CONTROL_BYTES &&
-         frame->length != ARM_USB_TIMED_CONTROL_BYTES)) { return false; }
+        (!contact && frame->length != ARM_USB_CONTROL_BYTES && frame->length != ARM_USB_HOME_CONTROL_BYTES &&
+         frame->length != ARM_USB_TIMED_CONTROL_BYTES && frame->length != ARM_USB_CARTESIAN_BYTES && frame->length != ARM_USB_EFFORT_BYTES)) { return false; }
     decoded.session = arm_usb_read_u32(&frame->payload[0]);
     decoded.request_id = arm_usb_read_u32(&frame->payload[4]);
     decoded.action = frame->payload[8];
     decoded.target_mask = frame->payload[9];
+    if (decoded.action == ARM_USB_CONTROL_EFFORT || decoded.action == ARM_USB_CONTROL_HOST_LOAD ||
+        frame->length == ARM_USB_EFFORT_BYTES || contact) {
+        if (!decoded.session || !decoded.request_id ||
+            (decoded.action != ARM_USB_CONTROL_EFFORT && decoded.action != ARM_USB_CONTROL_HOST_LOAD) ||
+            decoded.target_mask || (!contact && frame->length != ARM_USB_EFFORT_BYTES) ||
+            (contact && decoded.action == ARM_USB_CONTROL_HOST_LOAD)) { return false; }
+        decoded.cart_epoch = arm_usb_read_u32(frame->payload + 10);
+        decoded.cart_stamp = arm_usb_read_u32(frame->payload + 14);
+        decoded.cart_revision = arm_usb_read_u32(frame->payload + 18);
+        if (!decoded.cart_epoch || !decoded.cart_revision) { return false; }
+        for (unsigned i=0; i<7; ++i) {
+            const uint8_t *p = frame->payload + 22 + 2*i;
+            int32_t code = p[0] | ((int32_t)p[1]<<8);
+            decoded.cart[i] = (float)(code >= 32768 ? code-65536 : code)*0.005f;
+        }
+        if (contact) {
+            for (unsigned i=0; i<7; ++i) {
+                const uint8_t *p = frame->payload + ARM_USB_EFFORT_BYTES + i*2;
+                int32_t code = p[0] | ((int32_t)p[1]<<8);
+                decoded.cart[7+i] = (float)(code >= 32768 ? code-65536 : code)*0.005f;
+            }
+        }
+        unsigned jaw = frame->payload[36] | ((unsigned)frame->payload[37]<<8);
+        if (jaw > 10000U && jaw != 65535U) { return false; }
+        decoded.value = jaw == 65535U ? -1.0f : (float)jaw*0.0001f;
+        *control = decoded;
+        return true;
+    }
+    if (decoded.action == ARM_USB_CONTROL_CARTESIAN || frame->length == ARM_USB_CARTESIAN_BYTES)
+    {
+        if (!decoded.session || !decoded.request_id || decoded.action != ARM_USB_CONTROL_CARTESIAN ||
+            decoded.target_mask || frame->length != ARM_USB_CARTESIAN_BYTES) { return false; }
+        decoded.cart_epoch = arm_usb_read_u32(frame->payload + 10);
+        decoded.cart_stamp = arm_usb_read_u32(frame->payload + 14);
+        decoded.cart_revision = arm_usb_read_u32(frame->payload + 18);
+        for (unsigned i = 0; i < 27; ++i) {
+            decoded.cart[i] = arm_usb_read_float(frame->payload + 22 + 4*i);
+            if (!isfinite(decoded.cart[i])) { return false; }
+        }
+        if (!decoded.cart_epoch || !decoded.cart_revision || decoded.cart[26] < 0 || decoded.cart[26] > 1)
+        { return false; }
+        *control = decoded;
+        return true;
+    }
     if (decoded.session == 0U || decoded.request_id == 0U || decoded.action > ARM_USB_CONTROL_TORQUE_MODE ||
         decoded.action == ARM_USB_CONTROL_CAPTURE_OPEN) { return false; }
     for (joint = 0U; joint < 7U; ++joint)
@@ -244,6 +289,104 @@ bool ArmUsbMessages_DecodeControl(const BoardLinkFrame_t *frame, ArmUsbControl_t
         !(decoded.value >= 16.0f && decoded.value <= 31.0f && decoded.value == (float)(uint8_t)decoded.value)) { return false; }
     *control = decoded;
     return true;
+}
+
+/** Compact, independent state sample. Invalid measurements clear the validity mask. */
+static size_t arm_usb_fill_effort_state(uint32_t stamp, uint32_t session, uint32_t epoch,
+    uint8_t phase, uint8_t valid, const float position[7], const float velocity[7],
+    float opening, uint8_t *body)
+{
+    size_t offset = 14U;
+    arm_usb_write_u32(body,stamp); arm_usb_write_u32(body+4,session); arm_usb_write_u32(body+8,epoch);
+    body[12] = phase;
+    for (unsigned i=0; i<14; ++i) {
+        float scaled = i<7 ? position[i]*5000.0f : velocity[i-7]*1000.0f;
+        if (i == 6U) {
+            /* Float32 represents 2^31 exactly. Check before the signed conversion. */
+            if (!(scaled >= -2147483648.0f && scaled < 2147483648.0f)) {
+                valid &= (uint8_t)~(1U << i);
+                scaled = 0.0f;
+            }
+            arm_usb_write_u32(body + offset, (uint32_t)(int32_t)roundf(scaled));
+            offset += 4U;
+            continue;
+        }
+        if (!(fabsf(scaled)<=32767.0f)) { valid &= (uint8_t)~(1U<<(i%7)); scaled=0; }
+        uint16_t code = (uint16_t)(int16_t)roundf(scaled);
+        body[offset++]=(uint8_t)code; body[offset++]=(uint8_t)(code>>8);
+    }
+    if (!(fabsf(opening)<=3.2767f)) { valid &= 0x7FU; opening=0; }
+    uint16_t jaw=(uint16_t)(int16_t)roundf(opening*10000.0f);
+    body[13]=valid; body[offset++]=(uint8_t)jaw; body[offset++]=(uint8_t)(jaw>>8);
+    return offset;
+}
+
+size_t ArmUsbMessages_EncodeHostLoadState(uint32_t stamp, uint32_t session, uint32_t epoch, uint32_t receipt,
+    uint8_t valid, uint8_t limited, const float applied[7], const float base[8],
+    uint16_t sequence, uint8_t *out, size_t capacity)
+{
+    uint8_t body[ARM_USB_HOST_LOAD_STATE_BYTES];
+    arm_usb_write_u32(body, stamp);
+    arm_usb_write_u32(body + 4, session);
+    arm_usb_write_u32(body + 8, epoch);
+    arm_usb_write_u32(body + 12, receipt);
+    body[16] = valid;
+    body[17] = limited;
+    for (unsigned i = 0; i < 7; ++i) { arm_usb_write_float(body + 18 + 4*i, applied[i]); }
+    for (unsigned i = 0; i < 8; ++i) { arm_usb_write_float(body + 46 + 4*i, base[i]); }
+    return BoardLinkProtocol_Encode(ARM_USB_MESSAGE_HOST_LOAD_STATE, sequence, body, sizeof(body), out, capacity);
+}
+
+size_t ArmUsbMessages_EncodeWiredState(uint32_t stamp, uint32_t session, uint32_t epoch,
+    uint8_t phase, uint8_t valid, const float position[7], const float velocity[7], float opening,
+    const float torque[8], uint32_t motor_clock_ms, const uint32_t received_ms[8], const uint8_t tx_source_age[8],
+    const uint8_t tx_completion_ms[8], uint16_t sequence, uint8_t *out, size_t capacity)
+{
+    uint8_t body[ARM_USB_WIRED_STATE_BYTES];
+    size_t offset = arm_usb_fill_effort_state(stamp, session, epoch, phase, valid, position, velocity, opening, body);
+    for (unsigned i = 0; i < 8U; ++i) {
+        float scaled = torque[i] * 200.0f;
+        uint32_t age = motor_clock_ms - received_ms[i];
+        /* Unavailable torque only invalidates its observation, never the joint position. */
+        bool usable = (valid & (1U << i)) != 0U && fabsf(scaled) <= 32767.0f && age < 255U;
+        uint16_t code = usable ? (uint16_t)(int16_t)roundf(scaled) : 0U;
+        body[offset + 2U*i] = (uint8_t)code;
+        body[offset + 2U*i + 1U] = (uint8_t)(code >> 8);
+        body[offset + 16U + i] = usable ? (uint8_t)age : 255U;
+    }
+    memcpy(body + offset + 24U, tx_source_age, 8U);
+    memcpy(body + offset + 32U, tx_completion_ms, 8U);
+    return BoardLinkProtocol_Encode(ARM_USB_MESSAGE_WIRED_STATE, sequence, body, sizeof(body), out, capacity);
+}
+
+size_t ArmUsbMessages_EncodeMotionTrip(uint32_t stamp, uint32_t session, uint32_t epoch,
+    uint32_t event_stamp, uint8_t axis, uint8_t kind, float measured, float boundary,
+    uint16_t sequence, uint8_t *out, size_t capacity)
+{
+    uint8_t body[ARM_USB_MOTION_TRIP_BYTES];
+    arm_usb_write_u32(body,stamp);
+    arm_usb_write_u32(body+4,session);
+    arm_usb_write_u32(body+8,epoch);
+    arm_usb_write_u32(body+12,event_stamp);
+    body[16]=axis; body[17]=kind;
+    arm_usb_write_float(body+18,measured);
+    arm_usb_write_float(body+22,boundary);
+    return BoardLinkProtocol_Encode(ARM_USB_MESSAGE_MOTION_TRIP,sequence,body,sizeof(body),out,capacity);
+}
+
+size_t ArmUsbMessages_EncodeCartesian(uint32_t stamp, uint32_t session, uint32_t epoch,
+    uint32_t accepted, uint32_t revision, const uint8_t flags[4], const float sent[8],
+    const float caps[8], uint16_t seq, uint8_t *out, size_t capacity)
+{
+    uint8_t body[ARM_USB_CARTESIAN_STATE_BYTES];
+    const uint32_t header[] = {stamp, session, epoch, accepted, revision};
+    for (unsigned i=0; i<5; ++i) { arm_usb_write_u32(body+4*i,header[i]); }
+    memcpy(body+20,flags,4);
+    for (unsigned i=0; i<8; ++i) {
+        arm_usb_write_float(body+24+4*i,sent[i]);
+        arm_usb_write_float(body+56+4*i,caps[i]);
+    }
+    return BoardLinkProtocol_Encode(ARM_USB_MESSAGE_CARTESIAN,seq,body,sizeof(body),out,capacity);
 }
 
 size_t ArmUsbMessages_EncodeDiagnostics(const ArmUsbDiagnostics_t *feedback, uint16_t sequence,
