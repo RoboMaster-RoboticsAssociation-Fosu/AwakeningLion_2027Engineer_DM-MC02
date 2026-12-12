@@ -1,6 +1,8 @@
 """Replay stationary telemetry without connecting a controller or writing to a user's calibration."""
 import copy
 import importlib
+import json
+from contextlib import closing
 import os
 from pathlib import Path
 import sys
@@ -41,16 +43,52 @@ class WeighingTests(unittest.TestCase):
         same=copy.deepcopy(rows[0]);same['label']=400
         self.assertEqual(fit([rows[0],same]),{})
 
+    def test_wrist_coupling_and_drive_eight_health(self):
+        from corig_payload_weighing.weighing import joint_effort
+        frame = sample(0, 400, 10)
+        initial = joint_effort(frame)
+        frame['feedback_torque_nm'][6] -= .75
+        frame['feedback_torque_nm'][7] += .75
+        self.assertAlmostEqual(joint_effort(frame)[6], initial[6])
+        for change in (dict(motion_feedback_mask=127), dict(motor_fault_mask=128),
+                       dict(motor_link=[4]*7+[0]), dict(feedback_torque_nm=[0]*7)):
+            invalid = dict(frame, **change)
+            self.assertIsNone(joint_effort(invalid))
+            self.assertFalse(WeightWindow().push(invalid))
+            self.assertEqual(fit([trial(0, 0), dict(pose=0, label=400, frames=[invalid])]), {})
+
+    def test_migrate_only_active_and_observable_presets(self):
+        from corig_payload_weighing.records import Records
+        with tempfile.TemporaryDirectory() as directory:
+            store = Records('a', Path(directory)/'samples.sqlite3')
+            rows = [trial(p, grams) for p in (0, 1) for grams in (0, 400)]
+            for row in rows:
+                store.save_trial(row)
+            before = store.trials()
+            with closing(store.connect()) as db, db:
+                db.execute('INSERT INTO calibration_400g VALUES(?,?)',
+                           ('a', json.dumps({'0': {}, '2': {}})))
+            expected = {'0': fit(rows)['0']}
+            self.assertEqual(store.model(), expected)
+            self.assertEqual(Records('a', store.path).model(), expected)
+            self.assertEqual(store.trials(), before)
+
     def test_gripper_and_gaps_restart_window(self):
         window=WeightWindow()
         for i in range(0,500,10): self.assertFalse(window.push(sample(0,400,i)))
         self.assertTrue(window.push(sample(0,400,500)))
         self.assertFalse(window.push(sample(0,400,500)))
-        self.assertFalse(window.push(sample(0,400,570)))
+        self.assertTrue(window.push(sample(0,400,570)))
         f=sample(0,400,580);f['grip_drive_rad']+=.02
         self.assertFalse(window.push(f));self.assertIn('夹爪',window.reason)
         f=sample(0,400,590);f['flags']=0
         self.assertFalse(window.push(f));self.assertEqual(window.reason,'H7 未使能')
+
+    def test_sparse_endpoints_and_actual_timeout(self):
+        window=WeightWindow()
+        for stamp in (0,250,501,1001):
+            self.assertFalse(window.push(sample(0,400,stamp)))
+        self.assertEqual(len(window.frames),1)
 
     def test_delete_only_confirmed_row_and_invalidate_one_pose(self):
         from corig_payload_weighing.records import Records

@@ -7,7 +7,7 @@ import uuid
 from pathlib import Path
 from contextlib import closing
 
-from .weighing import fit
+from .weighing import TORQUE_BASIS, fit
 
 
 class Records:
@@ -30,12 +30,23 @@ class Records:
                     for rid, data in db.execute('SELECT id,data FROM trials WHERE host=? ORDER BY id', (self.host,))]
 
     def model(self):
-        if self.path.exists():
-            with closing(self.connect()) as db:
-                row = db.execute('SELECT data FROM calibration_400g WHERE host=?', (self.host,)).fetchone()
-                if row:
-                    return json.loads(row[0])
-        return {}
+        """Rebuild previously active legacy presets once from their saved raw trials."""
+        if not self.path.exists():
+            return {}
+        with closing(self.connect()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            row = db.execute('SELECT data FROM calibration_400g WHERE host=?', (self.host,)).fetchone()
+            models = json.loads(row[0]) if row else {}
+            legacy = {pose for pose, model in models.items() if 'torque_basis' not in model}
+            if legacy:
+                rows = db.execute('SELECT data FROM trials WHERE host=? ORDER BY id', (self.host,))
+                trials = [json.loads(raw) for raw, in rows]
+                rebuilt = fit([trial for trial in trials if str(trial['pose']) in legacy])
+                if rebuilt:
+                    models.update(rebuilt)
+                    db.execute('UPDATE calibration_400g SET data=? WHERE host=?',
+                               (json.dumps(models, allow_nan=False), self.host))
+            return {p: m for p, m in models.items() if m.get('torque_basis') == TORQUE_BASIS}
 
     def save_trial(self, record):
         with closing(self.connect()) as db, db:

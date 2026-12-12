@@ -11,7 +11,7 @@ import threading
 import time
 
 from .records import Records
-from .weighing import AXES, LABELS, WARN_RAD, TIMEOUT_MS, WeightWindow, deviation, estimate, means, nearest
+from .weighing import joint_effort, LABELS, WARN_RAD, TIMEOUT_MS, WeightWindow, deviation, estimate, means, nearest
 
 
 class Reader:
@@ -98,13 +98,18 @@ class Observer:
 
     def consume(self, batch, started, now):
         """Keep the H7 clock for continuity and the local monotonic clock for deadline and button edges."""
-        if batch['session'] != self.session or batch['gap']:
+        if batch['session'] != self.session:
             self.window.clear()
             if self.pending:
-                self.message = '样本不连续，本次记录已取消'
+                self.message = 'H7 会话已变化，本次记录已取消'
             self.pending = self.frame = self.grams = self.last_at = self.seen_ms = None
             self.session = batch['session']
             self.trend.clear()
+        elif batch['gap']:
+            self.window.clear()
+            self.grams = None
+            if self.pending:
+                self.message = '记录历史缺段，正在重新收集当前窗口'
         latest_ready = False
         for f in batch['frames']:
             if self.seen_ms is not None and f['ms'] <= self.seen_ms:
@@ -120,9 +125,11 @@ class Observer:
             latest_ready = self.window.push(f)
             if f['sample_fresh']:
                 self.last_at = observed_at
-            if self.pending and self.window.reason in ('H7 未使能', '反馈无效'):
+            if self.pending and self.window.reason == 'H7 未使能':
                 self.pending = None
-                self.message = '有效反馈中断，本次记录已取消'
+                self.message = 'H7 已失能，本次记录已取消'
+            elif self.pending and self.window.reason == '反馈无效':
+                self.message = '本帧反馈无效，正在重新收集当前窗口'
             self.reason = self.window.reason
             if not latest_ready:
                 self.grams = None
@@ -196,7 +203,7 @@ class Observer:
         has_q = len(q)==7 and all(isinstance(v,(float,int)) and math.isfinite(v) for v in q)
         pose = nearest(q) if has_q else None
         delta = deviation(q, pose) if has_q else []
-        tau = f.get('feedback_torque_nm', [])[:7]
+        tau = joint_effort(f) or []
         reference = self.calibration_pose(q) if has_q else None
         model = self.models.get(str(reference))
         if now - self.trace_at >= .11:

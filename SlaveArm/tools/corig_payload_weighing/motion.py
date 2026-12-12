@@ -12,6 +12,7 @@ pending_id = None
 pending_connection = None
 requested_pose = None
 last_message = ''
+last_failure = ''
 worker_stop = None
 hold_request = None
 
@@ -74,7 +75,7 @@ def link_state():
 
 
 def status(session):
-    global pending_id, pending_connection, last_message, hold_request
+    global pending_id, pending_connection, last_message, hold_request, last_failure
     with control._lock:
         owned, linked, peer = link_state()
         feedback = control._current.get('feedback') or {}
@@ -82,15 +83,19 @@ def status(session):
         if pending_id is not None:
             if (not linked or not peer.get('usb_feedback_live') or control._socket is not pending_connection[0]
                     or feedback.get('session') != pending_connection[1]):
-                reset_request('控制会话已变化，恢复后请重新规划当前姿态')
+                last_failure = '控制会话已变化，恢复后请重新规划当前姿态'
+                reset_request(last_failure)
             elif reply.get('id') == pending_id:
                 last_message = reply.get('message') or reply.get('phase','')
+                if reply.get('phase') == 'failed':
+                    last_failure = last_message
                 if reply.get('phase') in ('completed','failed'):
                     pending_id = pending_connection = None
             elif time.monotonic() - pending_connection[2] > 2.0:
                 # No acknowledgement for this id. Drop the lease before offering another request.
                 control._disconnect(control._current, 'ROS 未确认请求，重新连接中', recoverable=True)
-                reset_request('ROS 未确认本次请求，请在恢复后重试')
+                last_failure = 'ROS 未确认本次请求，请在恢复后重试'
+                reset_request(last_failure)
                 linked = False
         flags = feedback.get('flags', 0)
         invalid = ''
@@ -140,10 +145,12 @@ def status(session):
             elif errors := hold_errors(feedback):
                 detail = '、'.join(errors)
             elif not peer.get('ros_ready'):
-                detail = 'H7 已保持，等待 ROS 规划器和上一动作释放'
+                detail = peer.get('ros_ready_reason') or 'H7 已保持，等待 ROS 规划器和上一动作释放'
             else:
                 ready = True
-                detail = last_message or 'ROS 已就绪，等待选择姿态'
+                detail = last_message if last_message and last_message != last_failure else 'ROS 已就绪，等待选择姿态'
+        if last_failure and last_failure not in detail:
+            detail = f'{detail} ｜ 上次动作：{last_failure}'
         return dict(owned=owned, linked=linked, ready=ready, can_prepare=can_prepare,
                     pending=pending_id is not None or (hold_request is not None and not hold_expired),
                     pose=requested_pose, message=detail)
@@ -151,7 +158,7 @@ def status(session):
 
 def move(pose, session):
     """ROS snapshots the measured joints, collision-checks and times the full path before execution."""
-    global pending_id, pending_connection, requested_pose, last_message
+    global pending_id, pending_connection, requested_pose, last_message, last_failure
     if type(pose) is not int or pose not in range(len(POSES)):
         raise ValueError('请选择姿态 1、2 或 3')
     with control._lock:
@@ -161,6 +168,7 @@ def move(pose, session):
         pending_id = control._current['request_id']
         pending_connection = (control._socket, session, time.monotonic())
         requested_pose = pose
+        last_failure = ''
         last_message = f'已提交姿态 {pose+1}，等待 ROS 规划'
         return pending_id
 
@@ -189,8 +197,9 @@ def request_hold(session):
 
 def close():
     """Disconnect the motion owner and shut down just the ROS launch it created."""
-    global worker_stop
+    global worker_stop, last_failure
     with control._lock:
+        last_failure = ''
         if worker_stop is not None:
             worker_stop.set()
             worker_stop = None

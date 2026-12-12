@@ -29,7 +29,8 @@ class MotionTests(unittest.TestCase):
                 _current=state, _last_feedback=time.monotonic(), _connecting=False, _tx=bytearray()):
             with self.assertRaises(ValueError):
                 motion.move(0, 17)
-            peer['ros_ready'] = False
+            peer.update(ros_ready=False,ros_ready_reason='ROS 实机规划服务未就绪')
+            self.assertIn(peer['ros_ready_reason'],motion.status(18)['message'])
             with self.assertRaises(ValueError):
                 motion.move(0, 18)
             self.assertFalse(motion.control._tx)

@@ -10,6 +10,7 @@ POSES = (
     (-.2705, 1.8910, 1.1900, 1.1428, .8875, 1.1330, -1.0973),
 )
 LABELS = (0, 400, 800)
+TORQUE_BASIS = 'coupled_wrist_v1'
 WARN_RAD = .01
 WINDOW_MS = 500
 TIMEOUT_MS = 500
@@ -27,8 +28,21 @@ def nearest(q):
     return min(range(len(POSES)), key=lambda p: max(map(abs, deviation(q, p))))
 
 
+def joint_effort(frame):
+    """Signed drive feedback maps to six independent joints and one coupled wrist."""
+    values = frame.get('feedback_torque_nm')
+    if (not isinstance(values, (list, tuple)) or len(values) != 8
+            or frame.get('motion_feedback_mask', 0) & 255 != 255
+            or frame.get('motor_fault_mask', 255) & 255 or frame.get('motor_link') != [4] * 8
+            or not all(type(v) in (int, float) and math.isfinite(v) for v in values)):
+        return None
+    return [*values[:6], values[6] + values[7]]
+
+
 def means(frames, field):
-    return [mean(values) for values in zip(*(f[field][:7] for f in frames))]
+    vectors = ([joint_effort(f) for f in frames] if field == 'feedback_torque_nm'
+               else [f[field][:7] for f in frames])
+    return [mean(values) for values in zip(*vectors)]
 
 
 def fit(records):
@@ -36,21 +50,25 @@ def fit(records):
     models = {}
     for pose in range(3):
         groups = [[r for r in records if r['pose'] == pose and r['label'] == label] for label in (0, 400)]
+        # Old raw windows may lack a healthy eighth drive. Keep the trial in history.
+        groups = [[[joint_effort(f) for f in r['frames']] for r in group] for group in groups]
+        groups = [[window for window in group if window and all(v is not None for v in window)]
+                  for group in groups]
         if not all(groups):
             continue
-        centers = [[means(r['frames'], 'feedback_torque_nm') for r in group] for group in groups]
+        centers = [[[mean(axis) for axis in zip(*window)] for window in group] for group in groups]
         empty, loaded = ([median(v) for v in zip(*group)] for group in centers)
         slope = [(l - e) / .4 for l, e in zip(loaded, empty)]
         # Measure both stationary jitter and between-placement scatter, in joint-side N·m.
         noise = []
         for j in range(7):
-            within = [pstdev(f['feedback_torque_nm'][j] for f in r['frames']) for group in groups for r in group]
+            within = [pstdev(v[j] for v in window) for group in groups for window in group]
             between = [pstdev(row[j] for row in group) for group in centers]
             noise.append(max(median(within), *between, .005))
         # A 400 g placement must change the combined signal beyond measured noise.
         if sum((.4 * s / n) ** 2 for s, n in zip(slope, noise)) < 9:
             continue
-        models[str(pose)] = dict(empty=empty, slope=slope, noise=noise)
+        models[str(pose)] = dict(torque_basis=TORQUE_BASIS, empty=empty, slope=slope, noise=noise)
     return models
 
 
@@ -81,7 +99,7 @@ class WeightWindow:
         if self.last_ms is not None:
             if stamp <= self.last_ms:
                 return False
-            if stamp - self.last_ms > 60:
+            if stamp - self.last_ms >= TIMEOUT_MS:
                 self.clear()
         self.last_ms = stamp
         ok = (f['sample_fresh'] and f['flags'] & 1 and f['valid_mask'] & 127 == 127
@@ -92,8 +110,8 @@ class WeightWindow:
             self.clear('H7 未使能')
             return False
         finite = all(isinstance(v, (float, int)) and math.isfinite(v)
-                     for key in ('position', 'feedback_torque_nm', 'velocity_rad_s') for v in f[key][:7])
-        if not ok or not finite or grip is None or not math.isfinite(grip):
+                     for key in ('position', 'velocity_rad_s') for v in f[key][:7])
+        if not ok or not finite or joint_effort(f) is None or grip is None or not math.isfinite(grip):
             self.clear('反馈无效')
             return False
         if not f['joints_still']:
@@ -101,12 +119,19 @@ class WeightWindow:
             return False
         # The gripper drive follows Roll3; this relative angle changes with opening.
         self.frames.append(f)
-        while len(self.frames) > 1 and stamp - self.frames[1]['ms'] >= WINDOW_MS:
-            self.frames.popleft()
+        # Credit at most the previous 60 ms continuity interval per observation.
+        # A gap therefore takes extra samples; two distant endpoints cannot prove a plateau.
+        coverage = 0
+        for i in range(len(self.frames)-1, 0, -1):
+            coverage += min(60, self.frames[i]['ms'] - self.frames[i-1]['ms'])
+            if coverage >= WINDOW_MS:
+                for _ in range(i-1):
+                    self.frames.popleft()
+                break
         gripper = [v['grip_drive_rad'] - v['position'][6] for v in self.frames]
         if max(gripper) - min(gripper) > .003:
             self.clear('等待夹爪停稳')
             return False
-        ready = stamp - self.frames[0]['ms'] >= WINDOW_MS
+        ready = coverage >= WINDOW_MS
         self.reason = '稳定' if ready else '等待采样窗'
         return ready
