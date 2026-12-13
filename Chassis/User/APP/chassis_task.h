@@ -1,7 +1,7 @@
 /**
  ******************************************************************************
  * @file    chassis_task.h
- * @brief   六台 M3508、四台 DM-J4340 的底盘控制与逐台调试接口。
+ * @brief   遥控四麦轮、双履带及四台 DM-J4340 腿控制接口。
  ******************************************************************************
  */
 
@@ -14,6 +14,11 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+
+/* 0：屏蔽 4340 的手动归零和姿态切换；1：恢复腿控制。 */
+#ifndef CHASSIS_LEG_CONTROL_ENABLED
+#define CHASSIS_LEG_CONTROL_ENABLED  (1U)
+#endif
 
 /**
  * @brief 底盘车轮在控制数组中的固定顺序。
@@ -47,52 +52,156 @@ typedef enum
     CHASSIS_LEG_COUNT
 } ChassisLeg_e;
 
-/** @brief 调试器电机编号；0 不选择电机，同一时刻只运行一个编号。 */
+/** @brief SW2 阶段；UP 平时控麦轮并允许自动动作，MID 扩展控制，DOWN 先下降再失能。 */
 typedef enum
 {
-    CHASSIS_TEST_MOTOR_NONE = 0,
-    CHASSIS_TEST_WHEEL_RIGHT_FRONT,
-    CHASSIS_TEST_WHEEL_LEFT_FRONT,
-    CHASSIS_TEST_WHEEL_LEFT_BACK,
-    CHASSIS_TEST_WHEEL_RIGHT_BACK,
-    CHASSIS_TEST_TRACK_LEFT,
-    CHASSIS_TEST_TRACK_RIGHT,
-    CHASSIS_TEST_LEG_RIGHT_FRONT,
-    CHASSIS_TEST_LEG_LEFT_FRONT,
-    CHASSIS_TEST_LEG_LEFT_BACK,
-    CHASSIS_TEST_LEG_RIGHT_BACK,
-    CHASSIS_TEST_MOTOR_COUNT
-} ChassisTestMotor_e;
+    CHASSIS_CONTROL_LOCKED = 0,
+    CHASSIS_CONTROL_HOMING,
+    CHASSIS_CONTROL_MID_READY,
+    CHASSIS_CONTROL_MOVE_TO_INITIAL,
+    CHASSIS_CONTROL_ACTION = CHASSIS_CONTROL_MOVE_TO_INITIAL, /* 兼容原自动动作入口。 */
+    CHASSIS_CONTROL_ACTIVE,
+    CHASSIS_CONTROL_EXTENDED,
+    CHASSIS_CONTROL_MOVE_TO_GROUND
+} ChassisControlPhase_e;
 
-/** @brief 调试入口的当前结果；发送成功不代表实机已执行运动。 */
+/** @brief 动作编号，与每行动作所控制的前腿、后腿、麦轮、履带分组区分。 */
 typedef enum
 {
-    CHASSIS_TEST_IDLE = 0,
-    CHASSIS_TEST_REMOTE_LOCKED,
-    CHASSIS_TEST_WAIT_FEEDBACK,
-    CHASSIS_TEST_ENABLING,
-    CHASSIS_TEST_RUNNING,
-    CHASSIS_TEST_STOPPING,
-    CHASSIS_TEST_INVALID_COMMAND,
-    CHASSIS_TEST_FEEDBACK_LOST,
-    CHASSIS_TEST_MOTOR_FAULT,
-    CHASSIS_TEST_SEND_FAILED
-} ChassisTestStatus_e;
+    CHASSIS_ACTION_INITIAL = 0,
+    CHASSIS_ACTION_GROUND,
+    CHASSIS_ACTION_STEP_UP
+} ChassisActionId_e;
 
-/* BEGIN 首版调试器入口：仅用于逐台验证总线、速度环与腿部角度 PD。
- * 编辑顺序：run=0 -> 修改 motor -> 等待停止 -> run=1 -> 修改目标。
- * 正式遥控/姿态目标接入并验证后移除此入口；不作为未来控制协议预留层。
- */
+/** @brief 共用自动动作进度，包含手动归零、初始位、下降和上台阶。 */
+typedef enum
+{
+    CHASSIS_LEG_TRANSITION_IDLE = 0,
+    CHASSIS_LEG_TRANSITION_RUNNING,
+    CHASSIS_LEG_TRANSITION_DONE,
+    CHASSIS_LEG_TRANSITION_FAILED
+} ChassisLegTransitionStatus_e;
+
+/** @brief 单台电机最近一次归零结果；结束时更新，不门控正常使能和动作。 */
+typedef enum
+{
+    CHASSIS_LEG_HOMING_FAILED = 0,
+    CHASSIS_LEG_HOMING_SUCCEEDED
+} ChassisLegHomingStatus_e;
+
+#if CHASSIS_LEG_CONTROL_ENABLED
+/** @brief 正常腿控制共用的使能/失能记录；实例由底盘任务持有。 */
 typedef struct
 {
-    uint32_t motor;      /* ChassisTestMotor_e；切换电机自动清除 run。 */
-    uint32_t run;        /* 0 停止，1 请求测试；还必须取得遥控输出许可。 */
-    float speed_rpm;    /* M3508 减速前电机转速，带符号 rpm。 */
-    float position_deg; /* J4340 输出轴绝对角度，deg；不增加机械行程限位。 */
-    float leg_kp;       /* H7 位置增益，N.m/rad；不是 MIT 报文中的 kp。 */
-    float leg_kd;       /* H7 阻尼增益，N.m.s/rad；不是 MIT 报文中的 kd。 */
-} ChassisTestCommand_t;
-/* END 首版调试器入口。 */
+    uint8_t enable_sent_mask;
+    uint8_t disable_sent_mask;
+    uint8_t target_initialized_mask;
+    uint32_t enable_sequence[CHASSIS_LEG_COUNT];
+    uint32_t disable_sequence[CHASSIS_LEG_COUNT];
+    bool management_started;
+    uint32_t management_time_ms;
+} ChassisLegManagement_t;
+
+/** @brief 每条腿单向寻找一次；稳定计时清零不重启整次归零。 */
+typedef enum
+{
+    CHASSIS_LEG_HOME_WAIT_ENABLE = 0,
+    CHASSIS_LEG_HOME_SEEKING,
+    CHASSIS_LEG_HOME_WAIT_ZERO,
+    CHASSIS_LEG_HOME_WAIT_DISABLE,
+    CHASSIS_LEG_HOME_DONE,
+    CHASSIS_LEG_HOME_FAILED
+} ChassisLegHomeState_e;
+
+typedef struct
+{
+    ChassisLegHomeState_e state; /* 仅用于手动归零步骤。 */
+    bool feedback_seen;
+    bool verifying;
+    float target_position_rad; /* 正常控制目标使用电机保存的零位坐标。 */
+    float start_position_rad;
+    float verify_position_rad;
+    uint32_t verify_start_ms;
+    uint32_t feedback_sequence;
+    uint32_t command_start_ms;
+} ChassisLegHome_t;
+
+/** @brief 动作只按四组安排，前后腿各包含两台 4340。 */
+typedef enum
+{
+    CHASSIS_ACTION_FRONT_ANGLE = 0,
+    CHASSIS_ACTION_REAR_ANGLE,
+    CHASSIS_ACTION_WHEEL_SPEED,
+    CHASSIS_ACTION_TRACK_SPEED,
+    CHASSIS_ACTION_TARGET_COUNT
+} ChassisActionTarget_e;
+
+/** @brief 按 start_ms 排序；同一组的多段命令不得重叠。 */
+typedef struct
+{
+    ChassisActionTarget_e target;
+    float value;       /* 前/后腿：相对零位 rad；麦轮/履带：前后速度 m/s。 */
+    uint32_t start_ms;
+    uint32_t move_ms;  /* 腿的移动时间，或麦轮/履带的运行时间。 */
+    uint32_t hold_ms;  /* 腿继续跟踪终点的时间；麦轮/履带通常填 0。 */
+} ChassisActionCommand_t;
+
+typedef struct
+{
+    const ChassisActionCommand_t *command;
+    float start_position_rad[2];
+    bool finished;
+} ChassisActionChannel_t;
+
+/** @brief 不用的 3508 输出零电流；不用或完成的腿保持锁存的反馈位置。 */
+typedef struct
+{
+    const ChassisActionCommand_t *commands;
+    uint32_t command_count;
+    uint32_t next_command;
+    uint32_t start_ms;
+    uint32_t duration_ms;
+    ChassisActionChannel_t channel[CHASSIS_ACTION_TARGET_COUNT];
+    float wheel_speed_m_s;
+    float track_speed_m_s;
+    float leg_velocity_rad_s[CHASSIS_LEG_COUNT];
+    bool wheel_pid_active;
+    bool track_pid_active;
+} ChassisAction_t;
+
+/** @brief 自动动作共用的使能、启动与下降失能记录。 */
+typedef struct
+{
+    bool active;
+    bool motion_finished;
+    ChassisControlPhase_e phase;
+    ChassisActionId_e action; /* 开始时锁存，执行期间不随新请求改变。 */
+    uint32_t phase_start_ms;
+    uint32_t disable_start_ms;
+} ChassisLegTransition_t;
+
+/** @brief 任务上下文的一次腿反馈快照；不是额外的跨周期反馈缓存。 */
+typedef struct
+{
+    float position_rad;
+    float velocity_rad_s;
+    float torque_nm;
+    DM_Motor_State_e state;
+    uint32_t sequence;
+    bool fresh;
+    bool valid; /* 及时收到反馈，且位置、速度数值有效。 */
+} ChassisLegFeedback_t;
+#endif
+
+/** @brief 单腿 H7 外部位置 PD 参数；可在调试器 Watch 中逐腿调整。 */
+typedef struct
+{
+    volatile float kp; /* 比例增益，N·m/rad。 */
+    volatile float kd; /* 阻尼增益，N·m·s/rad。 */
+} ChassisLegPdParam_t;
+
+/** @brief 四腿柔顺参数；力矩上限未配置时继续使用原 PD。 */
+
 
 /**
  * @brief 底盘固定实例；各 CAN 反馈仅由对应 ISR 更新，控制由 ChassisTask 持有。
@@ -105,17 +214,21 @@ typedef struct
     DJI_Motor_Info_t track_motor[CHASSIS_TRACK_COUNT];
     PidController_t track_speed_pid[CHASSIS_TRACK_COUNT];
     float track_speed_reference_rpm[CHASSIS_TRACK_COUNT];
+    ChassisLegPdParam_t leg_pd[CHASSIS_LEG_COUNT];
     DM_Motor_Info_t leg_motor[CHASSIS_LEG_COUNT];
-    /* 仅在 MIT 控制帧成功入队后更新，含驱动协议限幅，不代表实测力矩。 */
+    /* 最近成功入队帧的 MIT 力矩字段（经协议限幅），不是电机实际输出力矩。 */
     float leg_submitted_torque_nm[CHASSIS_LEG_COUNT];
-    volatile ChassisTestCommand_t command; /* 调试器异步输入；不是线程同步锁。 */
-    uint32_t active_test_motor;            /* 只读观测；停止确认期间仍保留旧编号。 */
-    ChassisTestStatus_e test_status;       /* 只读观测。 */
+    volatile ChassisLegHomingStatus_e leg_homing_status[CHASSIS_LEG_COUNT]; /* 各台分别记录：0 失败，1 成功。 */
+    volatile bool leg_fault; /* 运行故障只失能腿组；新的 MID->UP 才允许恢复。 */
+    volatile ChassisLegTransitionStatus_e leg_transition_status;
+    /* 本次阶段执行过一次后发布，供 input 确认完成结果属于本次请求。 */
+    volatile ChassisControlPhase_e applied_phase;
+    volatile ChassisActionId_e requested_action; /* input 写入，底盘在动作开始时读取。 */
 } ChassisTask_t;
 
 /**
  * @brief 底盘任务实例。
- * @note command 供调试器编辑；反馈由 ISR 发布；其余字段由 ChassisTask 写入。
+ * @note 反馈由 ISR 发布；PID/PD 参数可在调试器修改；控制目标由 ChassisTask 更新。
  */
 extern ChassisTask_t g_chassis;
 
@@ -143,12 +256,17 @@ void ChassisTask_OnCan3Rx(uint32_t identifier,
                           uint8_t *data,
                           uint32_t data_len);
 
+#if CHASSIS_LEG_CONTROL_ENABLED
+/** @brief 查找动作表并返回条数；输出指针可传 NULL，空表或无效编号返回 0。 */
+uint32_t ChassisAction_Get(ChassisActionId_e action,
+                          const ChassisActionCommand_t **commands);
+#endif
+
 /**
- * @brief 发布本周期整车输出许可并唤醒底盘任务。
- * @param enabled true 允许闭环输出；false 清测试运行请求、零电流并失能腿电机。
- * @note 仅在任务上下文调用；任务尚未启动时通知会被安全忽略。
+ * @brief 发布 input 选择的底盘控制阶段。
+ * @note 底盘按任务周期独立推进已启动的自动流程。
  */
-void ChassisTask_Notify(bool enabled);
+void ChassisTask_Notify(ChassisControlPhase_e phase);
 
 /**
  * @brief 运行底盘控制任务生命周期。
