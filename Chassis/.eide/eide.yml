@@ -1,8 +1,8 @@
 version: "4.1"
-name: Chassis
+name: CtrlBoard-H7_IMU
 type: ARM
 deviceName: STM32H723VGTx
-packDir: .pack/Keil/STM32H7xx_DFP.4.1.0
+packDir: ""
 srcDirs: []
 virtualFolder:
   name: <virtual_root>
@@ -50,6 +50,8 @@ virtualFolder:
       folders:
         - name: STM32H7xx_HAL_Driver
           files:
+            - path: ../Shared/Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_tim.c
+            - path: ../Shared/Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_tim_ex.c
             - path: ../Shared/Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_pcd.c
             - path: ../Shared/Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_pcd_ex.c
             - path: ../Shared/Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_ll_usb.c
@@ -72,8 +74,6 @@ virtualFolder:
             - path: ../Shared/Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_fdcan.c
             - path: ../Shared/Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_spi.c
             - path: ../Shared/Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_spi_ex.c
-            - path: ../Shared/Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_tim.c
-            - path: ../Shared/Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_tim_ex.c
             - path: ../Shared/Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_uart.c
             - path: ../Shared/Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_uart_ex.c
           folders: []
@@ -87,8 +87,10 @@ virtualFolder:
         - path: ../Shared/Devices/BMI088/BMI088Middleware.c
         - path: ../Shared/Devices/DJI_Motor/DJI_Motor.c
         - path: ../Shared/Devices/DM_Motor/DM_Motor.c
-        - path: ../Shared/Devices/QD4310_Motor/QD4310_Motor.c
+        - path: ../Shared/Devices/Stepper_Motor/Stepper_Motor.c
         - path: ../Shared/Devices/PC_Comm/PC_Comm.c
+        - path: ../Shared/Devices/QD4310_Motor/QD4310_Motor.c
+        - path: ../Shared/Devices/Remote_Control/Remote_Control.c
       folders: []
     - name: Algorithm
       files:
@@ -105,6 +107,8 @@ virtualFolder:
       folders:
         - name: FreeRTOS
           files:
+            - path: ../Shared/ThirdParty/FreeRTOS/ARM_CM4F_AC6/port.c
+            - path: ../Shared/Middlewares/Third_Party/FreeRTOS/Source/portable/Common/mpu_wrappers_v2.c
             - path: ../Shared/Middlewares/Third_Party/FreeRTOS/Source/croutine.c
             - path: ../Shared/Middlewares/Third_Party/FreeRTOS/Source/event_groups.c
             - path: ../Shared/Middlewares/Third_Party/FreeRTOS/Source/list.c
@@ -114,7 +118,6 @@ virtualFolder:
             - path: ../Shared/Middlewares/Third_Party/FreeRTOS/Source/timers.c
             - path: ../Shared/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2/cmsis_os2.c
             - path: ../Shared/Middlewares/Third_Party/FreeRTOS/Source/portable/MemMang/heap_4.c
-            - path: ../Shared/ThirdParty/FreeRTOS/ARM_CM4F_AC6/port.c
           folders: []
         - name: USB_Device_Library
           files:
@@ -128,16 +131,18 @@ virtualFolder:
         - path: User/APP/ins_task.c
         - path: User/APP/chassis_task.c
         - path: User/APP/input_task.c
-        - path: User/APP/board_link_system.c
+        - path: User/APP/rc_system.c
         - path: User/APP/service_task.c
         - path: User/APP/led_system.c
         - path: User/APP/vofa_system.c
+        - path: User/APP/board_link_system.c
       folders: []
     - name: Protocol
       files:
         - path: ../Shared/Protocol/VOFA/vofa.c
         - path: ../Shared/Protocol/BoardLink/board_link_protocol.c
         - path: ../Shared/Protocol/BoardLink/board_link_payload.c
+        - path: ../Shared/Protocol/DbgDisp/DbgDisp.c
       folders: []
     - name: bsp
       files:
@@ -146,12 +151,6 @@ virtualFolder:
         - path: User/Bsp/bsp_can.c
         - path: User/Bsp/bsp_usb.c
         - path: User/Bsp/bsp_ws2812.c
-      folders: []
-    - name: Controller
-      files: []
-      folders: []
-    - name: Config
-      files: []
       folders: []
     - name: ::CMSIS
       files: []
@@ -166,38 +165,38 @@ targets:
       defineList:
         - USE_HAL_DRIVER
         - STM32H723xx
+        - USE_PWR_LDO_SUPPLY
       incList:
-        - .
         - Core/Inc
         - ../Shared/Drivers/STM32H7xx_HAL_Driver/Inc
         - ../Shared/Drivers/STM32H7xx_HAL_Driver/Inc/Legacy
         - ../Shared/Drivers/CMSIS/Device/ST/STM32H7xx/Include
         - ../Shared/Drivers/CMSIS/Include
         - ../Shared/Drivers/CMSIS/DSP/Include
-        - ../Shared/Middlewares/Third_Party/FreeRTOS/Source/include
-        - ../Shared/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2
-        - ../Shared/Drivers/CMSIS/RTOS2/Include
         - ../Shared/ThirdParty/FreeRTOS/ARM_CM4F_AC6
         - ../Shared/Algorithm/mahony
         - User/APP
         - User/Bsp
-        - ../Shared/Bsp
         - ../Shared/Devices/BMI088
         - ../Shared/Algorithm/PID
         - ../Shared/Devices/Remote_Control
         - ../Shared/Devices/DJI_Motor
         - ../Shared/Devices/DM_Motor
-        - ../Shared/Devices/QD4310_Motor
         - ../Shared/Algorithm/CRC
         - USB_DEVICE/App
         - USB_DEVICE/Target
         - ../Shared/Middlewares/ST/STM32_USB_Device_Library/Core/Inc
         - ../Shared/Middlewares/ST/STM32_USB_Device_Library/Class/CDC/Inc
         - ../Shared/Devices/PC_Comm
+        - ../Shared/Devices/QD4310_Motor
+        - ../Shared/Protocol/DbgDisp
         - ../Shared/Protocol/VOFA
+        - ../Shared/Middlewares/Third_Party/FreeRTOS/Source/include
+        - ../Shared/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2
+        - ../Shared/Drivers/CMSIS/RTOS2/Include
         - ../Shared/Protocol/BoardLink
-        - .cmsis/include
-        - MDK-ARM/RTE/_CtrlBoard-H7_IMU
+        - ../Shared/Bsp
+        - ../Shared/Devices/Stepper_Motor
       libList: []
     excludeList: []
     settings:

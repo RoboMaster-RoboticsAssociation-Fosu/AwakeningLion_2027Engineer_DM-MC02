@@ -4,8 +4,6 @@
             "path": "."
         }
     ],
-    "settings": {
-        "EIDE.Option.EnableClangdConfigGenerator": false
-    },
+    "settings": {},
     "extensions": {}
 }
