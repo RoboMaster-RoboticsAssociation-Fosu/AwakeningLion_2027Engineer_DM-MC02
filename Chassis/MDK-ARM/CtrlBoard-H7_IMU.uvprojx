@@ -7,7 +7,7 @@
       <TargetName>CtrlBoard-H7_IMU</TargetName>
       <ToolsetNumber>0x4</ToolsetNumber>
       <ToolsetName>ARM-ADS</ToolsetName>
-      <pCCUsed>6120000::V6.12::.\ARMCLANG</pCCUsed>
+      <pCCUsed>6160000::V6.16::ARMCLANG</pCCUsed>
       <uAC6>1</uAC6>
       <TargetOption>
         <TargetCommonOption>
@@ -335,7 +335,7 @@
               <MiscControls>-Wno-ignored-attributes</MiscControls>
               <Define>USE_HAL_DRIVER,STM32H723xx,USE_PWR_LDO_SUPPLY</Define>
               <Undefine />
-              <IncludePath>../Core/Inc;../../Shared/Drivers/STM32H7xx_HAL_Driver/Inc;../../Shared/Drivers/STM32H7xx_HAL_Driver/Inc/Legacy;../../Shared/Drivers/CMSIS/Device/ST/STM32H7xx/Include;../../Shared/Drivers/CMSIS/Include;../../Shared/Drivers/CMSIS/DSP/Include;../../Shared/ThirdParty/FreeRTOS/ARM_CM4F_AC6;../../Shared/Algorithm/mahony;../User/APP;../User/Bsp;../../Shared/Devices/BMI088;../../Shared/Algorithm/PID;../../Shared/Devices/Remote_Control;../../Shared/Devices/DJI_Motor;../../Shared/Devices/DM_Motor;../../Shared/Algorithm/CRC;../USB_DEVICE/App;../USB_DEVICE/Target;../../Shared/Middlewares/ST/STM32_USB_Device_Library/Core/Inc;../../Shared/Middlewares/ST/STM32_USB_Device_Library/Class/CDC/Inc;../../Shared/Devices/PC_Comm;../../Shared/Devices/QD4310_Motor;../../Shared/Protocol/VOFA;../../Shared/Middlewares/Third_Party/FreeRTOS/Source/include;../../Shared/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../../Shared/Drivers/CMSIS/RTOS2/Include;../../Shared/Protocol/BoardLink;../../Shared/Bsp</IncludePath>
+              <IncludePath>../Core/Inc;../../Shared/Drivers/STM32H7xx_HAL_Driver/Inc;../../Shared/Drivers/STM32H7xx_HAL_Driver/Inc/Legacy;../../Shared/Drivers/CMSIS/Device/ST/STM32H7xx/Include;../../Shared/Drivers/CMSIS/Include;../../Shared/Drivers/CMSIS/DSP/Include;../../Shared/ThirdParty/FreeRTOS/ARM_CM4F_AC6;../../Shared/Algorithm/mahony;../User/APP;../User/Bsp;../../Shared/Devices/BMI088;../../Shared/Algorithm/PID;../../Shared/Devices/Remote_Control;../../Shared/Devices/DJI_Motor;../../Shared/Devices/DM_Motor;../../Shared/Algorithm/CRC;../USB_DEVICE/App;../USB_DEVICE/Target;../../Shared/Middlewares/ST/STM32_USB_Device_Library/Core/Inc;../../Shared/Middlewares/ST/STM32_USB_Device_Library/Class/CDC/Inc;../../Shared/Devices/PC_Comm;../../Shared/Devices/QD4310_Motor;../../Shared/Protocol/DbgDisp;../../Shared/Protocol/VOFA;../../Shared/Middlewares/Third_Party/FreeRTOS/Source/include;../../Shared/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../../Shared/Drivers/CMSIS/RTOS2/Include;../../Shared/Protocol/BoardLink;../../Shared/Bsp</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -1097,6 +1097,11 @@
               <FileType>1</FileType>
               <FilePath>../../Shared/Devices/QD4310_Motor/QD4310_Motor.c</FilePath>
             </File>
+            <File>
+              <FileName>Remote_Control.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\Shared\Devices\Remote_Control\Remote_Control.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -1755,6 +1760,11 @@
               <FileType>1</FileType>
               <FilePath>..\User\APP\board_link_system.c</FilePath>
             </File>
+            <File>
+              <FileName>rc_system.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\User\APP\rc_system.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -1774,6 +1784,11 @@
               <FileName>board_link_payload.c</FileName>
               <FileType>1</FileType>
               <FilePath>../../Shared/Protocol/BoardLink/board_link_payload.c</FilePath>
+            </File>
+            <File>
+              <FileName>DbgDisp.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../../Shared/Protocol/DbgDisp/DbgDisp.c</FilePath>
             </File>
           </Files>
         </Group>

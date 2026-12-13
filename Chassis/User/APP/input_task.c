@@ -4,6 +4,7 @@
  */
 #include "input_task.h"
 #include "board_link_system.h"
+#include "rc_system.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include "stm32h7xx_hal.h"
@@ -20,8 +21,8 @@ void InputTask_Run(void)
         uint8_t sw2;
         bool ready;
 
-        BoardLinkSystem_Process(HAL_GetTick());
-        ready = g_board_link_system.remote_valid && !remote_ctrl.rc_lost;
+        RcSystem_Process();
+        ready = (RcSystem_IsReady() != 0U) && !remote_ctrl.rc_lost;
         sw2 = remote_ctrl.rc.s[REMOTE_SWITCH_SW2];
         if (ready)
         {
