@@ -1,7 +1,7 @@
 /**
  ******************************************************************************
  * @file    chassis_task.h
- * @brief   遥控四麦轮、双履带及四台 DM-J4340 腿控制接口。
+ * @brief   麦轮、履带、四腿和龙门架控制接口。
  ******************************************************************************
  */
 
@@ -10,6 +10,7 @@
 
 #include "DJI_Motor.h"
 #include "DM_Motor.h"
+#include "Stepper_Motor.h"
 #include "pid.h"
 
 #include <stdbool.h>
@@ -18,6 +19,11 @@
 /* 0：屏蔽 4340 的手动归零和姿态切换；1：恢复腿控制。 */
 #ifndef CHASSIS_LEG_CONTROL_ENABLED
 #define CHASSIS_LEG_CONTROL_ENABLED  (1U)
+#endif
+
+/* 参数实测前关闭龙门架执行；CAN 查询和反馈不受此开关影响。 */
+#ifndef CHASSIS_GANTRY_CONTROL_ENABLED
+#define CHASSIS_GANTRY_CONTROL_ENABLED (0U)
 #endif
 
 /**
@@ -52,28 +58,33 @@ typedef enum
     CHASSIS_LEG_COUNT
 } ChassisLeg_e;
 
-/** @brief SW2 阶段；UP 平时控麦轮并允许自动动作，MID 扩展控制，DOWN 先下降再失能。 */
+/** @brief SW2控制阶段；普通MID->DOWN先下降，自动动作中DOWN立即保护。 */
 typedef enum
 {
     CHASSIS_CONTROL_LOCKED = 0,
     CHASSIS_CONTROL_HOMING,
     CHASSIS_CONTROL_MID_READY,
-    CHASSIS_CONTROL_MOVE_TO_INITIAL,
-    CHASSIS_CONTROL_ACTION = CHASSIS_CONTROL_MOVE_TO_INITIAL, /* 兼容原自动动作入口。 */
+    CHASSIS_CONTROL_ACTION,
     CHASSIS_CONTROL_ACTIVE,
     CHASSIS_CONTROL_EXTENDED,
-    CHASSIS_CONTROL_MOVE_TO_GROUND
+    CHASSIS_CONTROL_MOVE_TO_GROUND,
+    CHASSIS_CONTROL_GANTRY_HOMING,
+    CHASSIS_CONTROL_STOP
 } ChassisControlPhase_e;
 
-/** @brief 动作编号，与每行动作所控制的前腿、后腿、麦轮、履带分组区分。 */
+/** @brief 动作编号，与每行动作控制的电机通道区分。 */
 typedef enum
 {
     CHASSIS_ACTION_INITIAL = 0,
     CHASSIS_ACTION_GROUND,
-    CHASSIS_ACTION_STEP_UP
+    CHASSIS_ACTION_STEP_UP,
+    CHASSIS_ACTION_GANTRY_EXTEND,
+    CHASSIS_ACTION_GANTRY_INSTALL,
+    CHASSIS_ACTION_GANTRY_RETURN,
+    CHASSIS_ACTION_STARTUP /* 首次使能：四腿初始位与龙门架回零分别执行。 */
 } ChassisActionId_e;
 
-/** @brief 共用自动动作进度，包含手动归零、初始位、下降和上台阶。 */
+/** @brief 归零、姿态和龙门架动作共用的执行进度。 */
 typedef enum
 {
     CHASSIS_LEG_TRANSITION_IDLE = 0,
@@ -126,13 +137,15 @@ typedef struct
     uint32_t command_start_ms;
 } ChassisLegHome_t;
 
-/** @brief 动作只按四组安排，前后腿各包含两台 4340。 */
+/** @brief 六个动作通道：前腿、后腿、麦轮、履带、龙门架X/Z。 */
 typedef enum
 {
     CHASSIS_ACTION_FRONT_ANGLE = 0,
     CHASSIS_ACTION_REAR_ANGLE,
     CHASSIS_ACTION_WHEEL_SPEED,
     CHASSIS_ACTION_TRACK_SPEED,
+    CHASSIS_ACTION_GANTRY_X_ANGLE,
+    CHASSIS_ACTION_GANTRY_Z_ANGLE,
     CHASSIS_ACTION_TARGET_COUNT
 } ChassisActionTarget_e;
 
@@ -140,10 +153,10 @@ typedef enum
 typedef struct
 {
     ChassisActionTarget_e target;
-    float value;       /* 前/后腿：相对零位 rad；麦轮/履带：前后速度 m/s。 */
+    float value;       /* 腿、龙门架：输出轴相对零位 rad；麦轮/履带：m/s。 */
     uint32_t start_ms;
-    uint32_t move_ms;  /* 腿的移动时间，或麦轮/履带的运行时间。 */
-    uint32_t hold_ms;  /* 腿继续跟踪终点的时间；麦轮/履带通常填 0。 */
+    uint32_t move_ms;  /* 角度通道插值时间，或麦轮/履带运行时间。 */
+    uint32_t hold_ms;  /* 角度通道终点跟踪时间；麦轮/履带通常填0。 */
 } ChassisActionCommand_t;
 
 typedef struct
@@ -153,7 +166,7 @@ typedef struct
     bool finished;
 } ChassisActionChannel_t;
 
-/** @brief 不用的 3508 输出零电流；不用或完成的腿保持锁存的反馈位置。 */
+/** @brief 动作执行进度、各通道插值和行走PID标记。 */
 typedef struct
 {
     const ChassisActionCommand_t *commands;
@@ -179,8 +192,9 @@ typedef struct
     uint32_t phase_start_ms;
     uint32_t disable_start_ms;
 } ChassisLegTransition_t;
+#endif
 
-/** @brief 任务上下文的一次腿反馈快照；不是额外的跨周期反馈缓存。 */
+/** @brief 本周期电机反馈快照，四腿与龙门架共用。 */
 typedef struct
 {
     float position_rad;
@@ -191,14 +205,20 @@ typedef struct
     bool fresh;
     bool valid; /* 及时收到反馈，且位置、速度数值有效。 */
 } ChassisLegFeedback_t;
-#endif
 
-/** @brief 单腿 H7 外部位置 PD 参数；可在调试器 Watch 中逐腿调整。 */
+/** @brief 外部位置PD参数；四腿和Z轴可分别在Watch调整。 */
 typedef struct
 {
     volatile float kp; /* 比例增益，N·m/rad。 */
     volatile float kd; /* 阻尼增益，N·m·s/rad。 */
 } ChassisLegPdParam_t;
+
+typedef enum
+{
+    CHASSIS_GANTRY_X = 0,
+    CHASSIS_GANTRY_Z,
+    CHASSIS_GANTRY_AXIS_COUNT
+} ChassisGantryAxis_e;
 
 /** @brief 四腿柔顺参数；力矩上限未配置时继续使用原 PD。 */
 typedef struct
@@ -225,25 +245,44 @@ typedef struct
  */
 typedef struct
 {
+    /* CAN1：麦轮。 */
     DJI_Motor_Info_t wheel_motor[CHASSIS_WHEEL_COUNT];
     PidController_t wheel_speed_pid[CHASSIS_WHEEL_COUNT];
     float wheel_speed_reference_rpm[CHASSIS_WHEEL_COUNT];
-    DJI_Motor_Info_t track_motor[CHASSIS_TRACK_COUNT];
-    PidController_t track_speed_pid[CHASSIS_TRACK_COUNT];
-    float track_speed_reference_rpm[CHASSIS_TRACK_COUNT];
+
+    /* CAN2：四腿。 */
     ChassisLegPdParam_t leg_pd[CHASSIS_LEG_COUNT];
     DM_Motor_Info_t leg_motor[CHASSIS_LEG_COUNT];
     /* 最近成功入队帧的 MIT 力矩字段（经协议限幅），不是电机实际输出力矩。 */
     float leg_submitted_torque_nm[CHASSIS_LEG_COUNT];
     volatile ChassisLegHomingStatus_e leg_homing_status[CHASSIS_LEG_COUNT]; /* 各台分别记录：0 失败，1 成功。 */
     volatile bool leg_fault; /* 运行故障只失能腿组；新的 MID->UP 才允许恢复。 */
+    volatile bool leg_suspension_enabled; /* Input 选择，底盘仅在 ACTIVE 阶段接入。 */
+    ChassisLegSuspensionParam_t leg_suspension[CHASSIS_LEG_COUNT];
+    ChassisLegSuspensionState_t leg_suspension_state;
+
+    /* CAN3：履带。 */
+    DJI_Motor_Info_t track_motor[CHASSIS_TRACK_COUNT];
+    PidController_t track_speed_pid[CHASSIS_TRACK_COUNT];
+    float track_speed_reference_rpm[CHASSIS_TRACK_COUNT];
+
+    /* 龙门架：X在CAN3，Z在CAN2。 */
+    Stepper_Motor_Info_t gantry_x_motor; /* CAN3，地址3。 */
+    DM_Motor_Info_t gantry_z_motor;      /* CAN2，ID5。 */
+    ChassisLegPdParam_t gantry_z_pd;
+    float gantry_target_position_rad[CHASSIS_GANTRY_AXIS_COUNT];
+    float gantry_target_velocity_rad_s[CHASSIS_GANTRY_AXIS_COUNT];
+    volatile float gantry_x_manual_speed_rad_s; /* Input发布的X轴手动速度请求。 */
+    volatile bool gantry_feedback_ready[CHASSIS_GANTRY_AXIS_COUNT];
+    volatile ChassisLegHomingStatus_e gantry_homing_status[CHASSIS_GANTRY_AXIS_COUNT];
+    bool gantry_enabled; /* 遥控离线保持使能意图，不触发回零或失能。 */
+    volatile bool gantry_fault;
+    volatile ChassisLegTransitionStatus_e gantry_transition_status;
+
     volatile ChassisLegTransitionStatus_e leg_transition_status;
     /* 本次阶段执行过一次后发布，供 input 确认完成结果属于本次请求。 */
     volatile ChassisControlPhase_e applied_phase;
     volatile ChassisActionId_e requested_action; /* input 写入，底盘在动作开始时读取。 */
-    volatile bool leg_suspension_enabled; /* Input 选择，底盘仅在 ACTIVE 阶段接入。 */
-    ChassisLegSuspensionParam_t leg_suspension[CHASSIS_LEG_COUNT];
-    ChassisLegSuspensionState_t leg_suspension_state;
 } ChassisTask_t;
 
 /**
@@ -266,17 +305,18 @@ void ChassisTask_OnCan1Rx(uint32_t identifier,
                           uint8_t *data,
                           uint32_t data_len);
 
-/** @brief 分发 CAN2 的 J4340 反馈；校验反馈 CAN ID 和负载内电机 ID。 */
+/** @brief 分发CAN2四腿/Z轴反馈；校验CAN ID和负载内电机ID。 */
 void ChassisTask_OnCan2Rx(uint32_t identifier,
                           const uint8_t *data,
                           uint32_t data_len);
 
-/** @brief 分发 CAN3 的左右履带 M3508 反馈，不与 CAN1 相同 ID 混用。 */
+/** @brief 分发CAN3履带反馈；步进扩展帧由BSP交给步进驱动解析。 */
 void ChassisTask_OnCan3Rx(uint32_t identifier,
                           uint8_t *data,
                           uint32_t data_len);
 
 #if CHASSIS_LEG_CONTROL_ENABLED
+bool ChassisAction_IsGantry(ChassisActionId_e action);
 /** @brief 查找动作表并返回条数；输出指针可传 NULL，空表或无效编号返回 0。 */
 uint32_t ChassisAction_Get(ChassisActionId_e action,
                           const ChassisActionCommand_t **commands);

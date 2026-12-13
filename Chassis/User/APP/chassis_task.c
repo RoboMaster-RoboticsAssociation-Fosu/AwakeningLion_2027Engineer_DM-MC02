@@ -1,13 +1,13 @@
 /**
  ******************************************************************************
  * @file    chassis_task.c
- * @brief   麦轮/履带联动、四条 J4340 手动归零及外部 PD 控制。
+ * @brief   麦轮、履带、四腿和龙门架控制。
  *
  * 控制链路：
  * 遥控阶段：遥控快照 -> 麦轮解算/履带速度映射 -> 六路速度 PID -> CAN1/CAN3。
- * 归零阶段：四腿独立寻位与限速 -> 达妙设零 -> 失能确认。
- * 正常阶段：使用电机保存的零位，遥控底盘并用 H7 外部 PD 控制腿位置。
- * CAN1=四麦轮，CAN2=四条腿，CAN3=左右履带。
+ * 归零阶段：四腿或龙门架各轴独立寻位 -> 设零 -> 失能确认。
+ * 正常阶段：四腿/Z轴使用外部PD，X轴使用驱动板位置闭环。
+ * CAN1=四麦轮，CAN2=四腿/Z轴，CAN3=履带/X轴。
  ******************************************************************************
  */
 
@@ -43,13 +43,11 @@
 #define CHASSIS_MAX_TRACK_SPEED_MPS (1.3F)
 #define CHASSIS_M3508_REDUCTION_RATIO (19.0F)
 
-/* 2027 底盘尺寸，单位 m；腿长供后续连杆控制使用 */
+/* 2027 底盘尺寸，单位 m */
 #define CHASSIS_WHEELBASE_M (0.440F)
 #define CHASSIS_TRACK_WIDTH_M (0.464F)
 #define CHASSIS_WHEEL_CIRCUMFERENCE_M (0.487F)
 #define CHASSIS_TRACK_DRIVE_RADIUS_M (0.044F)
-#define CHASSIS_FRONT_LEG_LENGTH_M (0.140F)
-#define CHASSIS_REAR_LEG_LENGTH_M (0.170F)
 
 /* 腿角度相对机械零位；下限 0°，活动上限供遥控和归零搜索共用 */
 #define CHASSIS_LEG_FRONT_MAX_ANGLE_RAD (200.0F * 0.0174532925F)
@@ -65,6 +63,17 @@
 #define CHASSIS_LEG_REAR_HOMING_TORQUE_NM (4.5F)
 #define CHASSIS_LEG_HOMING_SPEED_LIMIT_RAD_S (45.0F * 0.0174532925F) /* 45°/s */
 #define CHASSIS_LEG_HOME_ALL_MASK ((1U << CHASSIS_LEG_COUNT) - 1U)
+
+/* 步进每20ms查询一次系统状态，完整回复沿用电机50ms反馈超时。 */
+#define CHASSIS_STEPPER_PERIOD_MS (20U)
+#define CHASSIS_GANTRY_X_HOMING_DIRECTION (1)
+#ifndef CHASSIS_GANTRY_X_HOMING_SPEED_RAD_S
+#define CHASSIS_GANTRY_X_HOMING_SPEED_RAD_S (0.0F)
+#endif
+#define CHASSIS_GANTRY_Z_HOMING_DIRECTION (1.0F)
+#ifndef CHASSIS_GANTRY_Z_HOMING_TORQUE_NM
+#define CHASSIS_GANTRY_Z_HOMING_TORQUE_NM (0.0F)
+#endif
 
 /* 电机实例与任务状态 */
 ChassisTask_t g_chassis = {
@@ -149,6 +158,33 @@ ChassisTask_t g_chassis = {
             .last_status = PID_STATUS_OK,
         },
     },
+#if CHASSIS_LEG_CONTROL_ENABLED
+    .leg_motor = {
+        [CHASSIS_LEG_RIGHT_FRONT] = DM_MOTOR_CREATE(Mit_mode, DM_J4340, 0x01U, 0x11U),
+        [CHASSIS_LEG_LEFT_FRONT] = DM_MOTOR_CREATE(Mit_mode, DM_J4340, 0x02U, 0x12U),
+        [CHASSIS_LEG_LEFT_BACK] = DM_MOTOR_CREATE(Mit_mode, DM_J4340, 0x03U, 0x13U),
+        [CHASSIS_LEG_RIGHT_BACK] = DM_MOTOR_CREATE(Mit_mode, DM_J4340, 0x04U, 0x14U),
+    },
+    /* 四条腿的外部 PD 参数彼此独立；数值是待实机调整的测试起点。 */
+    .leg_pd = {
+        [CHASSIS_LEG_RIGHT_FRONT] = {.kp = 150.0F, .kd = 2.0F},
+        [CHASSIS_LEG_LEFT_FRONT] = {.kp = 150.0F, .kd = 2.0F},
+        [CHASSIS_LEG_LEFT_BACK] = {.kp = 150.0F, .kd = 2.0F},
+        [CHASSIS_LEG_RIGHT_BACK] = {.kp = 150.0F, .kd = 2.0F},
+    },
+    /* 待调初值：{kp, kd}、ki、软区 rad、边界刚度、工作力矩上限 N·m。 */
+    /* 上限 0 表示未配置，不接入悬挂；其余数值未经实机验证。 */
+    .leg_suspension_enabled = false,
+    .leg_suspension = {
+        {{50.0F, 0.5F}, 5.0F, 35.0F * 0.0174532925F, 50.0F, 15.0F},
+        {{50.0F, 0.5F}, 5.0F, 35.0F * 0.0174532925F, 50.0F, 15.0F},
+        {{80.0F, 0.5F}, 5.0F, 10.0F * 0.0174532925F, 70.0F, 17.0F},
+        {{80.0F, 0.5F}, 5.0F, 10.0F * 0.0174532925F, 70.0F, 17.0F},
+    },
+    .leg_homing_status = {CHASSIS_LEG_HOMING_FAILED},
+    .leg_fault = false,
+    .leg_transition_status = CHASSIS_LEG_TRANSITION_IDLE,
+#endif
     .track_motor = {
         [CHASSIS_TRACK_LEFT] = {
             .Motor_Type = DJI_M3508,
@@ -183,33 +219,12 @@ ChassisTask_t g_chassis = {
             .last_status = PID_STATUS_OK,
         },
     },
-#if CHASSIS_LEG_CONTROL_ENABLED
-    .leg_motor = {
-        [CHASSIS_LEG_RIGHT_FRONT] = DM_MOTOR_CREATE(Mit_mode, DM_J4340, 0x01U, 0x11U),
-        [CHASSIS_LEG_LEFT_FRONT] = DM_MOTOR_CREATE(Mit_mode, DM_J4340, 0x02U, 0x12U),
-        [CHASSIS_LEG_LEFT_BACK] = DM_MOTOR_CREATE(Mit_mode, DM_J4340, 0x03U, 0x13U),
-        [CHASSIS_LEG_RIGHT_BACK] = DM_MOTOR_CREATE(Mit_mode, DM_J4340, 0x04U, 0x14U),
-    },
-    /* 四条腿的外部 PD 参数彼此独立；数值是待实机调整的测试起点。 */
-    .leg_pd = {
-        [CHASSIS_LEG_RIGHT_FRONT] = {.kp = 150.0F, .kd = 2.0F},
-        [CHASSIS_LEG_LEFT_FRONT] = {.kp = 150.0F, .kd = 2.0F},
-        [CHASSIS_LEG_LEFT_BACK] = {.kp = 150.0F, .kd = 2.0F},
-        [CHASSIS_LEG_RIGHT_BACK] = {.kp = 150.0F, .kd = 2.0F},
-    },
-    /* 待调初值：{kp, kd}、ki、软区 rad、边界刚度、工作力矩上限 N·m。 */
-    /* 上限 0 表示未配置，不接入悬挂；其余数值未经实机验证。 */
-    .leg_suspension_enabled = false,
-    .leg_suspension = {
-        {{50.0F, 0.5F}, 5.0F, 35.0F * 0.0174532925F, 50.0F, 15.0F},
-        {{50.0F, 0.5F}, 5.0F, 35.0F * 0.0174532925F, 50.0F, 15.0F},
-        {{80.0F, 0.5F}, 5.0F, 10.0F * 0.0174532925F, 70.0F, 17.0F},
-        {{80.0F, 0.5F}, 5.0F, 10.0F * 0.0174532925F, 70.0F, 17.0F},
-    },
-    .leg_homing_status = {CHASSIS_LEG_HOMING_FAILED},
-    .leg_fault = false,
-    .leg_transition_status = CHASSIS_LEG_TRANSITION_IDLE,
-#endif
+    .gantry_x_motor = {.Set = {
+        .motor_Addr = STEPPER_MOTOR_ADDR,
+        .pulses_per_rev = 3200U, /* MotType=1.8°、MStep=16：360/1.8*16。 */
+    }},
+    .gantry_z_motor = DM_MOTOR_CREATE(Mit_mode, DM_J4310, 0x05U, 0x15U),
+    .gantry_z_pd = {.kp = 150.0F, .kd = 2.0F},
 };
 
 static osThreadId_t g_chassis_task_thread = NULL;
@@ -221,6 +236,19 @@ static ChassisLegManagement_t g_chassis_leg_management;
 static ChassisLegHome_t g_chassis_leg_home[CHASSIS_LEG_COUNT];
 static ChassisLegTransition_t g_chassis_leg_transition;
 static ChassisAction_t g_chassis_action;
+#if CHASSIS_GANTRY_CONTROL_ENABLED
+static uint8_t g_chassis_gantry_enable_sent;
+static uint8_t g_chassis_gantry_target_initialized;
+static uint32_t g_chassis_gantry_enable_sequence[CHASSIS_GANTRY_AXIS_COUNT];
+static uint32_t g_chassis_gantry_management_ms;
+static uint32_t g_chassis_gantry_position_ms;
+static uint32_t g_chassis_gantry_start_ms;
+static ChassisLegHome_t g_chassis_gantry_home[CHASSIS_GANTRY_AXIS_COUNT];
+static ChassisAction_t g_chassis_gantry_action;
+static ChassisLegTransition_t g_chassis_gantry_transition;
+static volatile bool g_chassis_gantry_stop_requested;
+static bool g_chassis_gantry_x_speed_mode;
+#endif
 /* 上电、归零或着地后保持失能，等待 MID->UP 确认使能并回初始位。 */
 static bool g_chassis_legs_disabled = true;
 static uint32_t g_chassis_leg_homing_start_ms;
@@ -234,6 +262,17 @@ static const ChassisActionCommand_t g_chassis_initial_action[] = {
 static const ChassisActionCommand_t g_chassis_ground_action[] = {
     {CHASSIS_ACTION_FRONT_ANGLE, CHASSIS_LEG_FRONT_GROUND_ANGLE_RAD, 0U, 1400U, 300U},
     {CHASSIS_ACTION_REAR_ANGLE, CHASSIS_LEG_REAR_GROUND_ANGLE_RAD, 0U, 1400U, 300U},
+};
+
+/* 在末尾标记前填写动作，单位和其余角度通道一样为rad，按start_ms排序。 */
+static const ChassisActionCommand_t g_chassis_gantry_extend_action[] = {
+    {CHASSIS_ACTION_TARGET_COUNT, 0.0F, 0U, 0U, 0U},
+};
+static const ChassisActionCommand_t g_chassis_gantry_install_action[] = {
+    {CHASSIS_ACTION_TARGET_COUNT, 0.0F, 0U, 0U, 0U},
+};
+static const ChassisActionCommand_t g_chassis_gantry_return_action[] = {
+    {CHASSIS_ACTION_TARGET_COUNT, 0.0F, 0U, 0U, 0U},
 };
 
 // // 快速
@@ -267,6 +306,10 @@ typedef struct
     uint8_t sw1;
     bool ready;
 } ChassisRemoteSnapshot_t;
+
+static ChassisLegFeedback_t g_chassis_gantry_feedback[CHASSIS_GANTRY_AXIS_COUNT];
+static uint32_t g_chassis_stepper_query_ms;
+
 
 /* 公共限幅与遥控死区 */
 static float chassis_clamp(float value, float minimum, float maximum)
@@ -332,8 +375,11 @@ static void chassis_stop_wheels(void)
 
 #if CHASSIS_LEG_CONTROL_ENABLED
     /* 旧总流程每周期调用停止入口；正在执行的动作闭环保留上一周期 PID 状态。 */
-    const bool keep_pid = g_chassis_leg_transition.active &&
-        g_chassis_action.wheel_pid_active;
+    const bool keep_pid = (g_chassis_leg_transition.active
+#if CHASSIS_GANTRY_CONTROL_ENABLED
+        || g_chassis_gantry_transition.active
+#endif
+        ) && g_chassis_action.wheel_pid_active;
     g_chassis_action.wheel_pid_active = false;
 #else
     const bool keep_pid = false;
@@ -356,8 +402,11 @@ static void chassis_stop_tracks(void)
 
 #if CHASSIS_LEG_CONTROL_ENABLED
     /* 旧总流程每周期调用停止入口；正在执行的动作闭环保留上一周期 PID 状态。 */
-    const bool keep_pid = g_chassis_leg_transition.active &&
-        g_chassis_action.track_pid_active;
+    const bool keep_pid = (g_chassis_leg_transition.active
+#if CHASSIS_GANTRY_CONTROL_ENABLED
+        || g_chassis_gantry_transition.active
+#endif
+        ) && g_chassis_action.track_pid_active;
     g_chassis_action.track_pid_active = false;
 #else
     const bool keep_pid = false;
@@ -371,6 +420,23 @@ static void chassis_stop_tracks(void)
         g_chassis.track_motor[track].Data.SET_Current = 0;
         g_chassis.track_speed_reference_rpm[track] = 0.0F;
     }
+}
+
+static void chassis_stop_gantry(void)
+{
+    g_chassis.gantry_enabled = false;
+    const bool x_sent = Stepper_Motor_Set_Cmd(&g_chassis.gantry_x_motor, Stepper_Disable) == HAL_OK;
+    const bool z_sent = DM_Disable_Motor(&hfdcan2, 0x05U, Mit_mode, 0U) == 0U;
+    if (!x_sent || !z_sent)
+    {
+        g_chassis.gantry_fault = true;
+    }
+#if CHASSIS_LEG_CONTROL_ENABLED && CHASSIS_GANTRY_CONTROL_ENABLED
+    g_chassis_gantry_x_speed_mode = false;
+    g_chassis_gantry_transition.active = false;
+    g_chassis_gantry_action.commands = NULL;
+    g_chassis.gantry_transition_status = CHASSIS_LEG_TRANSITION_FAILED;
+#endif
 }
 
 /**
@@ -517,72 +583,50 @@ static void chassis_mecanum_calculate(float vx_m_s,
     }
 }
 
-/** @brief 根据四轮 RPM 目标和反馈分别计算 C620 电流命令。 */
-static bool chassis_update_wheel_speed_control(
-    const int16_t wheel_speed_rpm[CHASSIS_WHEEL_COUNT])
+/** @brief 履带线速度换算为左右电机RPM，手动和自动动作共用。 */
+static void chassis_track_speed_to_rpm(float speed_m_s, float reference_rpm[CHASSIS_TRACK_COUNT])
 {
-    uint8_t wheel;
-
-    if (wheel_speed_rpm == NULL)
-    {
-        return false;
-    }
-    for (wheel = 0U; wheel < (uint8_t)CHASSIS_WHEEL_COUNT; ++wheel)
-    {
-        float current_command;
-        if (pid_compute(&g_chassis.wheel_speed_pid[wheel],
-                g_chassis.wheel_speed_reference_rpm[wheel],
-                (float)wheel_speed_rpm[wheel],
-                CHASSIS_TASK_PERIOD_S,
-                &current_command) != PID_STATUS_OK)
-        {
-            return false;
-        }
-        g_chassis.wheel_motor[wheel].Data.SET_Current =
-            (int16_t)current_command;
-    }
-    return true;
+    const float rpm = chassis_clamp(
+        speed_m_s * 60.0F * CHASSIS_M3508_REDUCTION_RATIO /
+            (2.0F * 3.14159265F * CHASSIS_TRACK_DRIVE_RADIUS_M),
+        -(float)MAX_3508_RPM, (float)MAX_3508_RPM);
+    reference_rpm[CHASSIS_TRACK_LEFT] = rpm;
+    reference_rpm[CHASSIS_TRACK_RIGHT] = -rpm;
 }
 
-/** @brief 根据两台履带电机的 RPM 目标和反馈分别计算 C620 电流命令。 */
-static bool chassis_update_track_speed_control(
-    const int16_t track_speed_rpm[CHASSIS_TRACK_COUNT])
+/** @brief 麦轮/履带共用速度环计算，各台电机保留独立PID状态。 */
+static bool chassis_update_speed_control(bool tracks, const int16_t speed_rpm[])
 {
-    uint8_t track;
+    const uint8_t count = tracks ? (uint8_t)CHASSIS_TRACK_COUNT : (uint8_t)CHASSIS_WHEEL_COUNT;
+    DJI_Motor_Info_t *motor = tracks ? g_chassis.track_motor : g_chassis.wheel_motor;
+    PidController_t *pid = tracks ? g_chassis.track_speed_pid : g_chassis.wheel_speed_pid;
+    const float *reference = tracks ? g_chassis.track_speed_reference_rpm : g_chassis.wheel_speed_reference_rpm;
+    uint8_t index;
 
-    if (track_speed_rpm == NULL)
+    if (speed_rpm == NULL)
     {
         return false;
     }
-
-    for (track = 0U; track < (uint8_t)CHASSIS_TRACK_COUNT; ++track)
+    for (index = 0U; index < count; ++index)
     {
         float current_command;
-
-        if (pid_compute(&g_chassis.track_speed_pid[track],
-                g_chassis.track_speed_reference_rpm[track],
-                (float)track_speed_rpm[track],
+        if (pid_compute(&pid[index], reference[index], (float)speed_rpm[index],
                 CHASSIS_TASK_PERIOD_S,
                 &current_command) != PID_STATUS_OK)
         {
             return false;
         }
 
-        g_chassis.track_motor[track].Data.SET_Current =
-            (int16_t)current_command;
+        motor[index].Data.SET_Current = (int16_t)current_command;
     }
-
     return true;
 }
 
-#if CHASSIS_LEG_CONTROL_ENABLED
-/* DM4340 反馈、力矩 PD 与角度换算 */
-/** @brief 调用者持有临界区；位置、状态、序号及新鲜度使用同一采样时间。 */
-static ChassisLegFeedback_t chassis_copy_leg_feedback_locked(
-    uint32_t leg, uint32_t now_ms)
+/** @brief 调用者持有临界区；四腿和Z轴共用DM反馈读取。 */
+static ChassisLegFeedback_t chassis_copy_dm_feedback_locked(
+    const DM_Motor_Info_t *motor, uint32_t now_ms)
 {
     ChassisLegFeedback_t feedback;
-    const DM_Motor_Info_t *motor = &g_chassis.leg_motor[leg];
 
     feedback.position_rad = motor->Data.pos;
     feedback.velocity_rad_s = motor->Data.vel;
@@ -596,6 +640,37 @@ static ChassisLegFeedback_t chassis_copy_leg_feedback_locked(
     return feedback;
 }
 
+/** @brief 步进完整系统回复与DM反馈共用时间戳、序号和时效判断。 */
+static void chassis_read_gantry_feedback(void)
+{
+    const Stepper_Motor_Info_t *motor = &g_chassis.gantry_x_motor;
+    ChassisLegFeedback_t *x = &g_chassis_gantry_feedback[CHASSIS_GANTRY_X];
+    ChassisLegFeedback_t *z = &g_chassis_gantry_feedback[CHASSIS_GANTRY_Z];
+
+    taskENTER_CRITICAL();
+    const uint32_t now_ms = DWT_GetTimeMs();
+    x->position_rad = motor->Data.total_position;
+    x->velocity_rad_s = motor->Data.speed;
+    x->state = (motor->Data.motor_status & 0x08U) ?
+        DM_MOTOR_STATE_OVERLOAD : ((motor->Data.motor_status & 0x01U) ?
+            DM_MOTOR_STATE_ENABLED : DM_MOTOR_STATE_DISABLED);
+    x->sequence = motor->feedback_sequence;
+    x->fresh = motor->feedback_valid &&
+        ((uint32_t)(now_ms - motor->last_feedback_time_ms) <= CHASSIS_MOTOR_FEEDBACK_TIMEOUT_MS);
+    *z = chassis_copy_dm_feedback_locked(&g_chassis.gantry_z_motor, now_ms);
+    taskEXIT_CRITICAL();
+    for (uint32_t axis = 0U; axis < CHASSIS_GANTRY_AXIS_COUNT; ++axis)
+    {
+        ChassisLegFeedback_t *feedback = &g_chassis_gantry_feedback[axis];
+        feedback->fresh = feedback->fresh && isfinite(feedback->position_rad) &&
+            isfinite(feedback->velocity_rad_s);
+        feedback->valid = feedback->fresh;
+        g_chassis.gantry_feedback_ready[axis] = feedback->valid;
+    }
+}
+
+#if CHASSIS_LEG_CONTROL_ENABLED
+/* DM4340 反馈、力矩 PD 与角度换算 */
 /** @brief 四腿共用一次取时，在同一临界区复制本周期反馈。 */
 static void chassis_read_leg_feedback_batch(
     ChassisLegFeedback_t feedback[CHASSIS_LEG_COUNT])
@@ -608,7 +683,7 @@ static void chassis_read_leg_feedback_batch(
     now_ms = DWT_GetTimeMs();
     for (leg = 0U; leg < (uint32_t)CHASSIS_LEG_COUNT; ++leg)
     {
-        feedback[leg] = chassis_copy_leg_feedback_locked(leg, now_ms);
+        feedback[leg] = chassis_copy_dm_feedback_locked(&g_chassis.leg_motor[leg], now_ms);
     }
     taskEXIT_CRITICAL();
 
@@ -663,7 +738,7 @@ static bool chassis_send_leg_torque(uint32_t leg, float torque_nm)
     return true;
 }
 
-/** @brief 用 H7 外部 PD 跟踪单腿位置与速度参考。 */
+/** @brief 四腿和Z轴共用的H7外部位置、速度PD。 */
 static bool chassis_leg_pd_tracking_torque(
     const ChassisLegPdParam_t *pd,
     const ChassisLegFeedback_t *feedback,
@@ -805,6 +880,89 @@ static uint8_t chassis_manage_legs(uint32_t now_ms, uint8_t active_mask)
     }
     return failed_mask;
 }
+
+#if CHASSIS_GANTRY_CONTROL_ENABLED
+static bool chassis_gantry_set_enabled(uint32_t axis, bool enabled)
+{
+    if (axis == CHASSIS_GANTRY_X)
+    {
+        return Stepper_Motor_Set_Cmd(&g_chassis.gantry_x_motor,
+            enabled ? Stepper_Enable : Stepper_Disable) == HAL_OK;
+    }
+    return (enabled ? DM_Enable_Motor(&hfdcan2, 0x05U, Mit_mode, 0U) :
+        DM_Disable_Motor(&hfdcan2, 0x05U, Mit_mode, 0U)) == 0U;
+}
+
+static bool chassis_gantry_send_torque(float torque)
+{
+    return DM_Motor_Ctrl(&hfdcan2, &g_chassis.gantry_z_motor,
+        0.0F, 0.0F, 0.0F, 0.0F, torque, 0U, NULL) == 0U;
+}
+
+static void chassis_prepare_gantry(uint32_t now_ms, bool enabled)
+{
+    g_chassis.gantry_enabled = enabled;
+    g_chassis_gantry_x_speed_mode = false;
+    g_chassis_gantry_enable_sent = 0U;
+    g_chassis_gantry_target_initialized = 0U;
+    g_chassis_gantry_start_ms = now_ms;
+    /* 首次管理延后一个周期，错开四腿的使能帧，不依赖四腿反馈。 */
+    g_chassis_gantry_management_ms = now_ms;
+    g_chassis_gantry_position_ms = now_ms - CHASSIS_STEPPER_PERIOD_MS;
+}
+
+static uint8_t chassis_manage_gantry(uint32_t now_ms, uint8_t active_mask)
+{
+    if ((uint32_t)(now_ms - g_chassis_gantry_management_ms) < CHASSIS_LEG_MANAGEMENT_PERIOD_MS)
+    {
+        return 0U;
+    }
+    g_chassis_gantry_management_ms = now_ms;
+    uint8_t failed_mask = 0U;
+    for (uint32_t axis = 0U; axis < CHASSIS_GANTRY_AXIS_COUNT; ++axis)
+    {
+        const uint8_t bit = (uint8_t)(1U << axis);
+        const ChassisLegFeedback_t *feedback = &g_chassis_gantry_feedback[axis];
+        if ((active_mask & bit) == 0U)
+        {
+            g_chassis_gantry_enable_sent &= (uint8_t)~bit;
+            g_chassis_gantry_target_initialized &= (uint8_t)~bit;
+            if ((!feedback->fresh || (feedback->state != DM_MOTOR_STATE_DISABLED)) &&
+                !chassis_gantry_set_enabled(axis, false))
+            {
+                failed_mask |= bit;
+            }
+        }
+        else if ((g_chassis_gantry_target_initialized & bit) == 0U)
+        {
+            if (((g_chassis_gantry_enable_sent & bit) != 0U) &&
+                feedback->fresh && (feedback->state == DM_MOTOR_STATE_ENABLED) &&
+                (feedback->sequence != g_chassis_gantry_enable_sequence[axis]))
+            {
+                g_chassis.gantry_target_position_rad[axis] = feedback->position_rad;
+                g_chassis.gantry_target_velocity_rad_s[axis] = 0.0F;
+                g_chassis_gantry_target_initialized |= bit;
+                continue;
+            }
+            const bool zero_sent = (axis == CHASSIS_GANTRY_X) ?
+                (Stepper_Motor_Set_Speed(&g_chassis.gantry_x_motor, 0, 0U) == HAL_OK) :
+                chassis_gantry_send_torque(0.0F);
+            if (!zero_sent || !chassis_gantry_set_enabled(axis, true))
+            {
+                failed_mask |= bit;
+                continue;
+            }
+            if ((g_chassis_gantry_enable_sent & bit) == 0U)
+            {
+                g_chassis_gantry_enable_sequence[axis] = feedback->sequence;
+                g_chassis_gantry_enable_sent |= bit;
+            }
+        }
+    }
+    return failed_mask;
+}
+
+#endif
 
 // 原四腿目标控制和保持入口，按要求注释保留，供回退。
 // /** @brief 使用调用者提供的四腿反馈跟踪位置目标；保持时目标速度传 NULL。 */
@@ -1034,6 +1192,75 @@ static bool chassis_hold_homed_legs(bool use_suspension)
     return chassis_control_leg_targets(feedback, NULL, use_suspension);
 }
 
+#if CHASSIS_GANTRY_CONTROL_ENABLED
+/* X每20ms下发手动速度或自动位置；Z外部PD沿用底盘周期。 */
+static bool chassis_control_gantry(uint32_t now_ms, float manual_speed)
+{
+    if (!g_chassis.gantry_enabled || g_chassis.gantry_fault)
+    {
+        return chassis_manage_gantry(now_ms, 0U) == 0U;
+    }
+    if (chassis_manage_gantry(now_ms, 0x03U) != 0U)
+    {
+        return false;
+    }
+    for (uint32_t axis = 0U; axis < CHASSIS_GANTRY_AXIS_COUNT; ++axis)
+    {
+        if ((g_chassis_gantry_target_initialized & (1U << axis)) == 0U)
+        {
+            if ((uint32_t)(now_ms - g_chassis_gantry_start_ms) > 500U)
+            {
+                return false;
+            }
+            continue;
+        }
+        const ChassisLegFeedback_t *feedback = &g_chassis_gantry_feedback[axis];
+        if (!feedback->fresh || (feedback->state != DM_MOTOR_STATE_ENABLED))
+        {
+            return false;
+        }
+        if (axis == CHASSIS_GANTRY_X)
+        {
+            if (!g_chassis_gantry_transition.active && (manual_speed != 0.0F))
+            {
+                g_chassis_gantry_x_speed_mode = true;
+            }
+            if (g_chassis_gantry_x_speed_mode)
+            {
+                g_chassis.gantry_target_position_rad[axis] = feedback->position_rad;
+                g_chassis.gantry_target_velocity_rad_s[axis] = manual_speed;
+            }
+            if ((uint32_t)(now_ms - g_chassis_gantry_position_ms) >= CHASSIS_STEPPER_PERIOD_MS)
+            {
+                g_chassis_gantry_position_ms = now_ms;
+                const HAL_StatusTypeDef result = g_chassis_gantry_x_speed_mode ?
+                    Stepper_Motor_Set_Speed(&g_chassis.gantry_x_motor, manual_speed, STEPPER_ACCEL) :
+                    Stepper_Motor_Set_Position(&g_chassis.gantry_x_motor,
+                        g_chassis.gantry_target_position_rad[axis],
+                        STEPPER_MAX_SPEED_RAD_S, STEPPER_ACCEL);
+                if (result != HAL_OK)
+                {
+                    return false;
+                }
+            }
+        }
+        else
+        {
+            float torque;
+            if (!chassis_leg_pd_tracking_torque(&g_chassis.gantry_z_pd, feedback,
+                    g_chassis.gantry_target_position_rad[axis],
+                    g_chassis.gantry_target_velocity_rad_s[axis], &torque) ||
+                !chassis_gantry_send_torque(torque))
+            {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+#endif
+
 /** @brief 仅清理腿组控制状态，立即尝试四腿零力矩及失能，不影响两组 M3508。 */
 static void chassis_stop_legs(void)
 {
@@ -1062,6 +1289,24 @@ static void chassis_fail_legs(void)
     g_chassis.leg_fault = true;
     g_chassis.leg_transition_status = CHASSIS_LEG_TRANSITION_FAILED;
     chassis_stop_legs();
+}
+
+/* 停止底盘三组；龙门架由独立流程处理明确下电。 */
+static void chassis_stop_base(void)
+{
+    g_chassis_legs_disabled = true;
+    g_chassis.leg_suspension_enabled = false;
+    g_chassis_leg_transition.active = false;
+    g_chassis_action = (ChassisAction_t){0};
+    g_chassis.leg_transition_status = CHASSIS_LEG_TRANSITION_FAILED;
+    chassis_reset_leg_management_tracking();
+    for (uint32_t leg = 0U; leg < CHASSIS_LEG_COUNT; ++leg)
+    {
+        (void)DM_Disable_Motor(&hfdcan2,
+            (uint16_t)g_chassis.leg_motor[leg].ID_Set.TxIdentifier, Mit_mode, 0U);
+    }
+    chassis_stop_wheels();
+    chassis_stop_tracks();
 }
 
 /* 四腿并行归零 */
@@ -1267,6 +1512,191 @@ static uint8_t chassis_run_leg_homing(uint32_t now_ms)
     }
     return active_mask;
 }
+#if CHASSIS_GANTRY_CONTROL_ENABLED
+static void chassis_start_gantry_homing(uint32_t now_ms)
+{
+    chassis_prepare_gantry(now_ms, false);
+    g_chassis_gantry_transition = (ChassisLegTransition_t){
+        .active = true, .phase = CHASSIS_CONTROL_GANTRY_HOMING,
+    };
+    g_chassis.gantry_transition_status = CHASSIS_LEG_TRANSITION_RUNNING;
+    for (uint32_t axis = 0U; axis < CHASSIS_GANTRY_AXIS_COUNT; ++axis)
+    {
+        g_chassis_gantry_home[axis] = (ChassisLegHome_t){
+            .state = CHASSIS_LEG_HOME_WAIT_ENABLE,
+        };
+    }
+    /* 参数留0时不启动寻位，不覆盖上次标定结果。 */
+    if ((CHASSIS_GANTRY_X_HOMING_SPEED_RAD_S == 0) ||
+        (CHASSIS_GANTRY_Z_HOMING_TORQUE_NM <= 0.0F))
+    {
+        for (uint32_t axis = 0U; axis < CHASSIS_GANTRY_AXIS_COUNT; ++axis)
+        {
+            g_chassis_gantry_home[axis].state = CHASSIS_LEG_HOME_FAILED;
+        }
+        g_chassis.gantry_transition_status = CHASSIS_LEG_TRANSITION_DONE;
+        g_chassis_gantry_transition.active = false;
+    }
+}
+
+static bool chassis_run_one_gantry_homing(uint32_t axis, uint32_t now_ms)
+{
+    ChassisLegHome_t *home = &g_chassis_gantry_home[axis];
+    const ChassisLegFeedback_t *feedback = &g_chassis_gantry_feedback[axis];
+    const bool x_axis = axis == CHASSIS_GANTRY_X;
+    const uint32_t elapsed = (uint32_t)(now_ms - g_chassis_gantry_start_ms);
+    const float stable_tolerance = (x_axis ? 5.0F : 1.0F) * 0.0174532925F;
+    const float zero_tolerance = (x_axis ? 0.1F : 1.0F) * 0.0174532925F;
+    if ((elapsed > 5000U) ||
+        ((home->state == CHASSIS_LEG_HOME_WAIT_ENABLE) && (elapsed > 500U)))
+    {
+        return false;
+    }
+    if (!feedback->fresh && (home->state == CHASSIS_LEG_HOME_WAIT_ENABLE))
+    {
+        return true;
+    }
+    if (!feedback->fresh)
+    {
+        return false;
+    }
+    if (home->state == CHASSIS_LEG_HOME_WAIT_ENABLE)
+    {
+        if ((g_chassis_gantry_target_initialized & (1U << axis)) == 0U)
+        {
+            return true;
+        }
+        home->state = CHASSIS_LEG_HOME_SEEKING;
+        home->feedback_sequence = feedback->sequence;
+    }
+    if ((home->state < CHASSIS_LEG_HOME_WAIT_DISABLE) &&
+        (feedback->state != DM_MOTOR_STATE_ENABLED))
+    {
+        return false;
+    }
+    if (home->state == CHASSIS_LEG_HOME_SEEKING)
+    {
+        if (x_axis && ((uint32_t)(now_ms - g_chassis_gantry_position_ms) >= CHASSIS_STEPPER_PERIOD_MS))
+        {
+            g_chassis_gantry_position_ms = now_ms;
+            if (Stepper_Motor_Set_Speed(&g_chassis.gantry_x_motor,
+                    CHASSIS_GANTRY_X_HOMING_DIRECTION * CHASSIS_GANTRY_X_HOMING_SPEED_RAD_S,
+                    STEPPER_ACCEL) != HAL_OK)
+            {
+                return false;
+            }
+        }
+        if (feedback->sequence != home->feedback_sequence)
+        {
+            home->feedback_sequence = feedback->sequence;
+            if (fabsf(feedback->velocity_rad_s) >= stable_tolerance)
+            {
+                home->verifying = false;
+            }
+            else if (!home->verifying ||
+                (fabsf(feedback->position_rad - home->verify_position_rad) > stable_tolerance))
+            {
+                home->verifying = true;
+                home->verify_position_rad = feedback->position_rad;
+                home->verify_start_ms = now_ms;
+            }
+            else if ((uint32_t)(now_ms - home->verify_start_ms) >= 500U)
+            {
+                if (x_axis)
+                {
+                    if ((Stepper_Motor_Set_Speed(&g_chassis.gantry_x_motor, 0, 0U) != HAL_OK) ||
+                        (Stepper_Motor_Clear_Position(&g_chassis.gantry_x_motor) != HAL_OK))
+                    {
+                        return false;
+                    }
+                }
+                else if (DM_Save_Motor_Zero(&hfdcan2, 0x05U, Mit_mode, 0U) != 0U)
+                {
+                    return false;
+                }
+                home->command_start_ms = now_ms;
+                home->state = CHASSIS_LEG_HOME_WAIT_ZERO;
+            }
+        }
+    }
+    else if (home->state == CHASSIS_LEG_HOME_WAIT_ZERO)
+    {
+        if ((feedback->sequence != home->feedback_sequence) &&
+            (fabsf(feedback->position_rad) <= zero_tolerance))
+        {
+            home->state = CHASSIS_LEG_HOME_WAIT_DISABLE;
+            home->feedback_sequence = feedback->sequence;
+            home->command_start_ms = now_ms;
+            g_chassis_gantry_management_ms = now_ms - CHASSIS_LEG_MANAGEMENT_PERIOD_MS;
+        }
+        else if ((uint32_t)(now_ms - home->command_start_ms) > 500U)
+        {
+            return false;
+        }
+    }
+    else if (home->state == CHASSIS_LEG_HOME_WAIT_DISABLE)
+    {
+        if ((feedback->state == DM_MOTOR_STATE_DISABLED) &&
+            (feedback->sequence != home->feedback_sequence))
+        {
+            home->state = CHASSIS_LEG_HOME_DONE;
+            g_chassis.gantry_homing_status[axis] = CHASSIS_LEG_HOMING_SUCCEEDED;
+        }
+        else if ((uint32_t)(now_ms - home->command_start_ms) > 500U)
+        {
+            return false;
+        }
+    }
+    if (!x_axis && (home->state < CHASSIS_LEG_HOME_WAIT_DISABLE))
+    {
+        const float speed = CHASSIS_GANTRY_Z_HOMING_DIRECTION * feedback->velocity_rad_s;
+        const float scale = chassis_clamp(
+            (0.9F * CHASSIS_LEG_HOMING_SPEED_LIMIT_RAD_S - speed) /
+                (0.1F * CHASSIS_LEG_HOMING_SPEED_LIMIT_RAD_S), -1.0F, 1.0F);
+        return chassis_gantry_send_torque(CHASSIS_GANTRY_Z_HOMING_DIRECTION *
+            CHASSIS_GANTRY_Z_HOMING_TORQUE_NM * scale);
+    }
+    return true;
+}
+
+static void chassis_run_gantry_homing(uint32_t now_ms)
+{
+    uint8_t active_mask = 0U;
+    bool finished = true;
+    for (uint32_t axis = 0U; axis < CHASSIS_GANTRY_AXIS_COUNT; ++axis)
+    {
+        if (g_chassis_gantry_home[axis].state < CHASSIS_LEG_HOME_WAIT_DISABLE)
+        {
+            active_mask |= (uint8_t)(1U << axis);
+        }
+    }
+    const uint8_t failed_mask = chassis_manage_gantry(now_ms, active_mask);
+    for (uint32_t axis = 0U; axis < CHASSIS_GANTRY_AXIS_COUNT; ++axis)
+    {
+        ChassisLegHome_t *home = &g_chassis_gantry_home[axis];
+        if (home->state >= CHASSIS_LEG_HOME_DONE)
+        {
+            continue;
+        }
+        if (((failed_mask & (1U << axis)) != 0U) ||
+            !chassis_run_one_gantry_homing(axis, now_ms))
+        {
+            home->state = CHASSIS_LEG_HOME_FAILED;
+            g_chassis.gantry_homing_status[axis] = CHASSIS_LEG_HOMING_FAILED;
+            (void)chassis_gantry_set_enabled(axis, false);
+        }
+        if (home->state < CHASSIS_LEG_HOME_DONE)
+        {
+            finished = false;
+        }
+    }
+    if (finished)
+    {
+        g_chassis.gantry_transition_status = CHASSIS_LEG_TRANSITION_DONE;
+        g_chassis_gantry_transition.active = false;
+    }
+}
+#endif
 #endif
 
 /** @brief 在同一临界区复制本周期使用的遥控字段。 */
@@ -1340,14 +1770,7 @@ static bool chassis_read_remote_command(
                                      -(float)RC_CH_VALUE_MAX,
                                      (float)RC_CH_VALUE_MAX) /
             (float)RC_CH_VALUE_MAX;
-        const float track_speed_m_s = dial_ratio * CHASSIS_MAX_TRACK_SPEED_MPS;
-        const float track_motor_rpm = chassis_clamp(
-            track_speed_m_s * 60.0F * CHASSIS_M3508_REDUCTION_RATIO /
-                (2.0F * 3.14159265F * CHASSIS_TRACK_DRIVE_RADIUS_M),
-            -(float)MAX_3508_RPM, (float)MAX_3508_RPM);
-
-        track_speed_reference_rpm[CHASSIS_TRACK_LEFT] = track_motor_rpm;
-        track_speed_reference_rpm[CHASSIS_TRACK_RIGHT] = -track_motor_rpm;
+        chassis_track_speed_to_rpm(dial_ratio * CHASSIS_MAX_TRACK_SPEED_MPS, track_speed_reference_rpm);
     }
     return true;
 }
@@ -1392,7 +1815,7 @@ static void chassis_run_remote_drive(
     taskEXIT_CRITICAL();
 
     if (!wheel_feedback_ready ||
-        !chassis_update_wheel_speed_control(wheel_speed_rpm))
+        !chassis_update_speed_control(false, wheel_speed_rpm))
     {
         chassis_stop_wheels();
     }
@@ -1410,7 +1833,7 @@ static void chassis_run_remote_drive(
     }
 
     if (!track_feedback_ready ||
-        !chassis_update_track_speed_control(track_speed_rpm))
+        !chassis_update_speed_control(true, track_speed_rpm))
     {
         chassis_stop_tracks();
     }
@@ -1476,7 +1899,14 @@ static bool chassis_update_remote_leg_target(
     return true;
 }
 
-/* 通用动作执行：前腿、后腿、麦轮前后与履带前后 */
+
+/* 通用动作执行：前后腿、麦轮、履带和龙门架X/Z */
+bool ChassisAction_IsGantry(ChassisActionId_e action)
+{
+    return (action >= CHASSIS_ACTION_GANTRY_EXTEND) &&
+        (action <= CHASSIS_ACTION_GANTRY_RETURN);
+}
+
 uint32_t ChassisAction_Get(ChassisActionId_e action,
     const ChassisActionCommand_t **commands)
 {
@@ -1486,6 +1916,7 @@ uint32_t ChassisAction_Get(ChassisActionId_e action,
     switch (action)
     {
     case CHASSIS_ACTION_INITIAL:
+    case CHASSIS_ACTION_STARTUP:
         selected = g_chassis_initial_action;
         count = (uint32_t)(sizeof(g_chassis_initial_action) / sizeof(*selected));
         break;
@@ -1496,6 +1927,18 @@ uint32_t ChassisAction_Get(ChassisActionId_e action,
     case CHASSIS_ACTION_STEP_UP:
         selected = g_chassis_step_up_action;
         count = (uint32_t)(sizeof(g_chassis_step_up_action) / sizeof(*selected));
+        break;
+    case CHASSIS_ACTION_GANTRY_EXTEND:
+        selected = g_chassis_gantry_extend_action;
+        count = (uint32_t)(sizeof(g_chassis_gantry_extend_action) / sizeof(*selected));
+        break;
+    case CHASSIS_ACTION_GANTRY_INSTALL:
+        selected = g_chassis_gantry_install_action;
+        count = (uint32_t)(sizeof(g_chassis_gantry_install_action) / sizeof(*selected));
+        break;
+    case CHASSIS_ACTION_GANTRY_RETURN:
+        selected = g_chassis_gantry_return_action;
+        count = (uint32_t)(sizeof(g_chassis_gantry_return_action) / sizeof(*selected));
         break;
     default:
         return 0U;
@@ -1513,7 +1956,7 @@ uint32_t ChassisAction_Get(ChassisActionId_e action,
 }
 
 /** @brief 动作速度交给原闭环；麦轮零速时继续闭环，履带零速时清零输出。 */
-static void chassis_run_action_drive(bool tracks)
+static bool chassis_run_action_drive(bool tracks)
 {
     const float speed_m_s = tracks ? g_chassis_action.track_speed_m_s : g_chassis_action.wheel_speed_m_s;
     const uint8_t count = tracks ? (uint8_t)CHASSIS_TRACK_COUNT : (uint8_t)CHASSIS_WHEEL_COUNT;
@@ -1524,22 +1967,20 @@ static void chassis_run_action_drive(bool tracks)
     *pid_active = false;
     if (tracks)
     {
-        const float rpm = chassis_clamp(
-            speed_m_s * 60.0F * CHASSIS_M3508_REDUCTION_RATIO /
-                (2.0F * 3.14159265F * CHASSIS_TRACK_DRIVE_RADIUS_M),
-            -(float)MAX_3508_RPM, (float)MAX_3508_RPM);
-        g_chassis.track_speed_reference_rpm[CHASSIS_TRACK_LEFT] = rpm;
-        g_chassis.track_speed_reference_rpm[CHASSIS_TRACK_RIGHT] = -rpm;
+        chassis_track_speed_to_rpm(speed_m_s, g_chassis.track_speed_reference_rpm);
     }
     else
     {
         chassis_mecanum_calculate(speed_m_s, 0.0F, 0.0F);
     }
 
-    if ((tracks && (speed_m_s == 0.0F)) ||
-        !chassis_read_m3508_feedback(motor, feedback_rpm, count) ||
-        !(tracks ? chassis_update_track_speed_control(feedback_rpm) :
-                   chassis_update_wheel_speed_control(feedback_rpm)))
+    if (tracks && (speed_m_s == 0.0F))
+    {
+        chassis_stop_tracks();
+        return true;
+    }
+    if (!chassis_read_m3508_feedback(motor, feedback_rpm, count) ||
+        !chassis_update_speed_control(tracks, feedback_rpm))
     {
         if (tracks)
         {
@@ -1549,13 +1990,15 @@ static void chassis_run_action_drive(bool tracks)
         {
             chassis_stop_wheels();
         }
-        return;
+        return false;
     }
     *pid_active = true;
+    return true;
 }
 
-/** @brief 开始动作时锁存四腿当前位置，未安排的腿也保持该位置。 */
+/** @brief 共用动作时序；四腿动作锁存腿位置，龙门架动作独立保存进度。 */
 static bool ChassisAction_Start(
+    ChassisAction_t *action,
     const ChassisActionCommand_t commands[],
     uint32_t command_count,
     const ChassisLegFeedback_t feedback[CHASSIS_LEG_COUNT],
@@ -1565,7 +2008,7 @@ static bool ChassisAction_Start(
     uint32_t duration_ms = 0U;
     uint32_t index;
 
-    if ((commands == NULL) || (command_count == 0U) || (feedback == NULL))
+    if ((commands == NULL) || (command_count == 0U))
     {
         return false;
     }
@@ -1574,11 +2017,14 @@ static bool ChassisAction_Start(
         const ChassisActionCommand_t *command = &commands[index];
         const uint32_t target = (uint32_t)command->target;
         if ((target >= (uint32_t)CHASSIS_ACTION_TARGET_COUNT) ||
+            ((feedback == NULL) != (target >= (uint32_t)CHASSIS_ACTION_GANTRY_X_ANGLE)) ||
             !isfinite(command->value) || (command->start_ms > INT32_MAX) ||
             (command->move_ms > INT32_MAX - command->start_ms) ||
             (command->hold_ms > INT32_MAX - command->start_ms - command->move_ms) ||
             ((command->move_ms == 0U) &&
-                ((target < (uint32_t)CHASSIS_ACTION_WHEEL_SPEED) || (command->hold_ms == 0U))))
+                ((target < (uint32_t)CHASSIS_ACTION_WHEEL_SPEED) ||
+                    (target >= (uint32_t)CHASSIS_ACTION_GANTRY_X_ANGLE) ||
+                    (command->hold_ms == 0U))))
         {
             return false;
         }
@@ -1594,39 +2040,40 @@ static bool ChassisAction_Start(
         }
     }
 
-    g_chassis_action = (ChassisAction_t){
+    *action = (ChassisAction_t){
         .commands = commands,
         .command_count = command_count,
         .start_ms = now_ms,
         .duration_ms = duration_ms,
     };
-    for (index = 0U; index < (uint32_t)CHASSIS_LEG_COUNT; ++index)
+    for (index = 0U; (feedback != NULL) && (index < (uint32_t)CHASSIS_LEG_COUNT); ++index)
     {
         g_chassis_leg_home[index].target_position_rad = feedback[index].position_rad;
     }
     return true;
 }
 
-/** @brief 四组各自计时；腿完成时锁存一次反馈位置，麦轮/履带到时清零电流。 */
+/** @brief 六通道按时更新：腿锁存反馈末位，X/Z保持目标，麦轮零速闭环，履带零电流。 */
 static bool ChassisAction_Update(
+    ChassisAction_t *action,
     const ChassisLegFeedback_t feedback[CHASSIS_LEG_COUNT],
     uint32_t now_ms,
     bool *finished)
 {
-    const uint32_t elapsed_ms = (uint32_t)(now_ms - g_chassis_action.start_ms);
+    const uint32_t elapsed_ms = (uint32_t)(now_ms - action->start_ms);
     uint32_t target;
 
-    if ((feedback == NULL) || (finished == NULL) || (g_chassis_action.commands == NULL))
+    if ((finished == NULL) || (action->commands == NULL))
     {
         return false;
     }
-    while ((g_chassis_action.next_command < g_chassis_action.command_count) &&
+    while ((action->next_command < action->command_count) &&
         (elapsed_ms >=
-            g_chassis_action.commands[g_chassis_action.next_command].start_ms))
+            action->commands[action->next_command].start_ms))
     {
         const ChassisActionCommand_t *command =
-            &g_chassis_action.commands[g_chassis_action.next_command++];
-        ChassisActionChannel_t *state = &g_chassis_action.channel[command->target];
+            &action->commands[action->next_command++];
+        ChassisActionChannel_t *state = &action->channel[command->target];
 
         state->command = command;
         state->finished = false;
@@ -1636,11 +2083,16 @@ static bool ChassisAction_Update(
             state->start_position_rad[0] = feedback[first].position_rad;
             state->start_position_rad[1] = feedback[first + 1U].position_rad;
         }
+        else if (command->target >= CHASSIS_ACTION_GANTRY_X_ANGLE)
+        {
+            const uint32_t axis = command->target - CHASSIS_ACTION_GANTRY_X_ANGLE;
+            state->start_position_rad[0] = g_chassis_gantry_feedback[axis].position_rad;
+        }
     }
 
     for (target = 0U; target < (uint32_t)CHASSIS_ACTION_TARGET_COUNT; ++target)
     {
-        ChassisActionChannel_t *state = &g_chassis_action.channel[target];
+        ChassisActionChannel_t *state = &action->channel[target];
         const ChassisActionCommand_t *command = state->command;
         if ((command == NULL) || state->finished)
         {
@@ -1661,23 +2113,129 @@ static bool ChassisAction_Update(
                 const float goal = chassis_leg_position_from_homed_angle(leg, command->value);
                 const float delta = goal - state->start_position_rad[member];
                 g_chassis_leg_home[leg].target_position_rad = state->finished ? feedback[leg].position_rad : (moving ? state->start_position_rad[member] + delta * (float)elapsed / (float)command->move_ms : goal);
-                g_chassis_action.leg_velocity_rad_s[leg] = (!state->finished && moving) ? delta * 1000.0F / (float)command->move_ms : 0.0F;
+                action->leg_velocity_rad_s[leg] = (!state->finished && moving) ? delta * 1000.0F / (float)command->move_ms : 0.0F;
             }
+        }
+        else if (target >= CHASSIS_ACTION_GANTRY_X_ANGLE)
+        {
+            const uint32_t axis = target - CHASSIS_ACTION_GANTRY_X_ANGLE;
+            const bool moving = elapsed < command->move_ms;
+            const float delta = command->value - state->start_position_rad[0];
+            g_chassis.gantry_target_position_rad[axis] = moving ?
+                state->start_position_rad[0] + delta * (float)elapsed / (float)command->move_ms :
+                command->value;
+            g_chassis.gantry_target_velocity_rad_s[axis] = moving ?
+                delta * 1000.0F / (float)command->move_ms : 0.0F;
         }
         else
         {
             const bool tracks = target == (uint32_t)CHASSIS_ACTION_TRACK_SPEED;
             const float limit = tracks ? CHASSIS_MAX_TRACK_SPEED_MPS : CHASSIS_MAX_LINEAR_SPEED_MPS;
-            float *speed = tracks ? &g_chassis_action.track_speed_m_s : &g_chassis_action.wheel_speed_m_s;
+            float *speed = tracks ? &action->track_speed_m_s : &action->wheel_speed_m_s;
             *speed = state->finished ? 0.0F : chassis_clamp(command->value, -limit, limit);
         }
     }
 
-    chassis_run_action_drive(false);
-    chassis_run_action_drive(true);
-    *finished = elapsed_ms >= g_chassis_action.duration_ms;
+    if ((feedback != NULL) &&
+        (!chassis_run_action_drive(false) || !chassis_run_action_drive(true)))
+    {
+        return false;
+    }
+    *finished = elapsed_ms >= action->duration_ms;
     return true;
 }
+
+#if CHASSIS_GANTRY_CONTROL_ENABLED
+static void chassis_start_gantry_action(ChassisActionId_e action, uint32_t now_ms)
+{
+    g_chassis_gantry_transition = (ChassisLegTransition_t){
+        .active = true, .phase = CHASSIS_CONTROL_ACTION,
+        .action = action, .phase_start_ms = now_ms,
+    };
+    g_chassis_gantry_action = (ChassisAction_t){0};
+    g_chassis.gantry_transition_status = CHASSIS_LEG_TRANSITION_RUNNING;
+    if (ChassisAction_Get(action, NULL) == 0U)
+    {
+        g_chassis_gantry_transition.active = false;
+        g_chassis.gantry_transition_status = CHASSIS_LEG_TRANSITION_DONE;
+    }
+    else if (g_chassis_gantry_x_speed_mode)
+    {
+        if (Stepper_Motor_Set_Speed(&g_chassis.gantry_x_motor, 0.0F, 0U) != HAL_OK)
+        {
+            g_chassis.gantry_fault = true;
+            chassis_stop_gantry();
+            return;
+        }
+        g_chassis_gantry_x_speed_mode = false;
+        g_chassis_gantry_position_ms = now_ms;
+    }
+}
+
+/* 与底盘各组独立推进；只有明确下电才同时撤销龙门架使能。 */
+static void chassis_gantry_step(uint32_t now_ms, bool manual_allowed)
+{
+    bool stop;
+    taskENTER_CRITICAL();
+    stop = g_chassis_gantry_stop_requested;
+    g_chassis_gantry_stop_requested = false;
+    taskEXIT_CRITICAL();
+    chassis_read_gantry_feedback();
+    if (stop || ((g_chassis_requested_phase == CHASSIS_CONTROL_MOVE_TO_GROUND) &&
+        (g_chassis_leg_transition.motion_finished ||
+            (g_chassis.leg_transition_status == CHASSIS_LEG_TRANSITION_FAILED))))
+    {
+        if (g_chassis.gantry_enabled || g_chassis_gantry_transition.active)
+        {
+            chassis_stop_gantry();
+        }
+    }
+    if (g_chassis_gantry_transition.active &&
+        (g_chassis_gantry_transition.phase == CHASSIS_CONTROL_GANTRY_HOMING))
+    {
+        chassis_run_gantry_homing(now_ms);
+        return;
+    }
+    const float manual_speed = manual_allowed ? g_chassis.gantry_x_manual_speed_rad_s : 0.0F;
+    if (!chassis_control_gantry(now_ms, manual_speed))
+    {
+        g_chassis.gantry_fault = true;
+        if (g_chassis.gantry_enabled || g_chassis_gantry_transition.active)
+        {
+            chassis_stop_gantry();
+        }
+        return;
+    }
+    if (!g_chassis_gantry_transition.active || g_chassis.gantry_fault ||
+        (g_chassis_gantry_target_initialized != 0x03U))
+    {
+        return;
+    }
+    if (g_chassis_gantry_action.commands == NULL)
+    {
+        const ChassisActionCommand_t *commands;
+        const uint32_t count = ChassisAction_Get(g_chassis_gantry_transition.action, &commands);
+        if (!ChassisAction_Start(&g_chassis_gantry_action, commands, count, NULL, now_ms))
+        {
+            g_chassis.gantry_fault = true;
+            chassis_stop_gantry();
+            return;
+        }
+    }
+    bool finished;
+    if (!ChassisAction_Update(&g_chassis_gantry_action, NULL, now_ms, &finished))
+    {
+        g_chassis.gantry_fault = true;
+        chassis_stop_gantry();
+        return;
+    }
+    if (finished)
+    {
+        g_chassis_gantry_transition.active = false;
+        g_chassis.gantry_transition_status = CHASSIS_LEG_TRANSITION_DONE;
+    }
+}
+#endif
 
 /* 自动动作：初始位置、下降、上台阶共用启动和收尾。 */
 /** @brief 每个阶段边沿只初始化一次，并锁存本次动作编号。 */
@@ -1696,7 +2254,8 @@ static void chassis_start_leg_transition(ChassisControlPhase_e phase,
     chassis_stop_tracks();
     g_chassis.leg_transition_status = CHASSIS_LEG_TRANSITION_RUNNING;
 
-    if ((g_chassis_leg_transition.action == CHASSIS_ACTION_INITIAL) &&
+    if (((g_chassis_leg_transition.action == CHASSIS_ACTION_INITIAL) ||
+            (g_chassis_leg_transition.action == CHASSIS_ACTION_STARTUP)) &&
         (g_chassis_legs_disabled || g_chassis.leg_fault))
     {
         /* 上电、着地失能或运行故障后，MID->UP 必须重新确认四腿使能。 */
@@ -1730,7 +2289,9 @@ static bool chassis_run_leg_transition(ChassisControlPhase_e phase,
     bool finished = false;
     uint32_t leg;
 
-    if (!transition->active || (transition->phase != phase))
+    if (!transition->active || (transition->phase != phase) ||
+        ((phase == CHASSIS_CONTROL_ACTION) &&
+            (transition->action != g_chassis.requested_action)))
     {
         chassis_start_leg_transition(phase, now_ms);
     }
@@ -1758,7 +2319,8 @@ static bool chassis_run_leg_transition(ChassisControlPhase_e phase,
         {
             return false;
         }
-        if (transition->action == CHASSIS_ACTION_INITIAL)
+        if ((transition->action == CHASSIS_ACTION_INITIAL) ||
+            (transition->action == CHASSIS_ACTION_STARTUP))
         {
             if ((feedback[leg].state != DM_MOTOR_STATE_ENABLED) ||
                 ((g_chassis_legs_disabled || g_chassis.leg_fault) &&
@@ -1768,6 +2330,10 @@ static bool chassis_run_leg_transition(ChassisControlPhase_e phase,
             }
             else
             {
+                if ((g_chassis_leg_management.target_initialized_mask & leg_bit) == 0U)
+                {
+                    g_chassis_leg_home[leg].target_position_rad = feedback[leg].position_rad;
+                }
                 g_chassis_leg_management.target_initialized_mask |= leg_bit;
             }
         }
@@ -1799,6 +2365,11 @@ static bool chassis_run_leg_transition(ChassisControlPhase_e phase,
         }
         g_chassis_legs_disabled = false;
         g_chassis.leg_fault = false;
+        if (g_chassis.leg_transition_status == CHASSIS_LEG_TRANSITION_DONE)
+        {
+            return chassis_control_leg_targets(feedback, NULL, false) &&
+                chassis_run_action_drive(false);
+        }
     }
 
     if (g_chassis_action.commands == NULL)
@@ -1808,7 +2379,7 @@ static bool chassis_run_leg_transition(ChassisControlPhase_e phase,
             ChassisAction_Get(transition->action, &commands);
 
         if ((command_count == 0U) ||
-            !ChassisAction_Start(commands, command_count, feedback, now_ms))
+            !ChassisAction_Start(&g_chassis_action, commands, command_count, feedback, now_ms))
         {
             return false;
         }
@@ -1817,7 +2388,7 @@ static bool chassis_run_leg_transition(ChassisControlPhase_e phase,
     // 原动作控制调用，保留回退：
     // if (!ChassisAction_Update(feedback, now_ms, &finished) ||
     //     !chassis_control_leg_targets(feedback, g_chassis_action.leg_velocity_rad_s))
-    if (!ChassisAction_Update(feedback, now_ms, &finished) ||
+    if (!ChassisAction_Update(&g_chassis_action, feedback, now_ms, &finished) ||
         !chassis_control_leg_targets(feedback, g_chassis_action.leg_velocity_rad_s, false))
     {
         return false;
@@ -1828,7 +2399,7 @@ static bool chassis_run_leg_transition(ChassisControlPhase_e phase,
         return true;
     }
 
-    /* 所有动作通道结束，腿已锁存反馈位置，3508 已清零。 */
+    /* 动作结束：腿锁存反馈，X/Z保持目标，麦轮零速闭环，履带零电流。 */
     g_chassis_action.commands = NULL;
     if (keep_enabled)
     {
@@ -1845,13 +2416,20 @@ static bool chassis_run_leg_transition(ChassisControlPhase_e phase,
 
 /* 底盘单周期总流程 */
 /** @brief 一个周期按 SW2 阶段执行归零、姿态运动或底盘控制。 */
-static void chassis_task_step(ChassisControlPhase_e phase, uint32_t now_ms)
+static ChassisControlPhase_e chassis_task_step(ChassisControlPhase_e phase, uint32_t now_ms)
 {
 #if CHASSIS_LEG_CONTROL_ENABLED
+#if CHASSIS_GANTRY_CONTROL_ENABLED
+    const bool gantry_motion = (phase == CHASSIS_CONTROL_ACTION) &&
+        ChassisAction_IsGantry(g_chassis.requested_action);
+#else
+    const bool gantry_motion = false;
+#endif
     const bool motion_phase =
-        (phase == CHASSIS_CONTROL_MOVE_TO_INITIAL) ||
+        ((phase == CHASSIS_CONTROL_ACTION) && !gantry_motion) ||
         (phase == CHASSIS_CONTROL_MOVE_TO_GROUND);
-    const bool automatic_phase = (phase == CHASSIS_CONTROL_HOMING) || motion_phase;
+    const bool automatic_phase = (phase == CHASSIS_CONTROL_HOMING) ||
+        (phase == CHASSIS_CONTROL_GANTRY_HOMING) || motion_phase || gantry_motion;
     const bool use_suspension = (phase == CHASSIS_CONTROL_ACTIVE) &&
         g_chassis.leg_suspension_enabled;
     uint8_t active_leg_mask = 0U;
@@ -1869,6 +2447,12 @@ static void chassis_task_step(ChassisControlPhase_e phase, uint32_t now_ms)
 
     chassis_set_zero_current();
 #if CHASSIS_LEG_CONTROL_ENABLED
+    if (phase == CHASSIS_CONTROL_STOP)
+    {
+        chassis_stop_base();
+        (void)chassis_send_current();
+        return phase;
+    }
     if (!use_suspension || g_chassis.leg_fault || g_chassis_legs_disabled)
     {
         chassis_reset_leg_suspension();
@@ -1894,20 +2478,23 @@ static void chassis_task_step(ChassisControlPhase_e phase, uint32_t now_ms)
         chassis_stop_tracks();
 
         if (g_chassis.leg_fault &&
-            ((phase != CHASSIS_CONTROL_MOVE_TO_INITIAL) ||
+            ((phase != CHASSIS_CONTROL_ACTION) ||
                 (g_chassis.leg_transition_status == CHASSIS_LEG_TRANSITION_FAILED)))
         {
             /* 运行故障后须新的 MID->UP 恢复，归零结果不参与门控。 */
             g_chassis.leg_transition_status = CHASSIS_LEG_TRANSITION_FAILED;
-            (void)chassis_manage_legs(now_ms, 0U);
+            chassis_stop_base();
             (void)chassis_send_current();
-            return;
+            return CHASSIS_CONTROL_STOP;
         }
 
         /* 由姿态函数按阶段初始化并检查反馈、更新轨迹，再统一管理使能。 */
         if (!chassis_run_leg_transition(phase, now_ms))
         {
-            chassis_fail_legs();
+            g_chassis.leg_fault = true;
+            chassis_stop_base();
+            (void)chassis_send_current();
+            return CHASSIS_CONTROL_STOP;
         }
         if ((g_chassis.leg_fault &&
                 (g_chassis.leg_transition_status == CHASSIS_LEG_TRANSITION_FAILED)) ||
@@ -1923,7 +2510,11 @@ static void chassis_task_step(ChassisControlPhase_e phase, uint32_t now_ms)
     }
 #endif
 
-    if (!automatic_phase)
+    if (!automatic_phase
+#if CHASSIS_LEG_CONTROL_ENABLED
+        || gantry_motion || (phase == CHASSIS_CONTROL_GANTRY_HOMING)
+#endif
+    )
     {
 #if CHASSIS_LEG_CONTROL_ENABLED
         if (((phase == CHASSIS_CONTROL_ACTIVE) ||
@@ -1954,6 +2545,13 @@ static void chassis_task_step(ChassisControlPhase_e phase, uint32_t now_ms)
         {
             chassis_stop_wheels();
             chassis_stop_tracks();
+#if CHASSIS_LEG_CONTROL_ENABLED
+            if (gantry_motion && !g_chassis_legs_disabled)
+            {
+                g_chassis_action.wheel_speed_m_s = 0.0F;
+                (void)chassis_run_action_drive(false);
+            }
+#endif
         }
 
 #if CHASSIS_LEG_CONTROL_ENABLED
@@ -2005,12 +2603,19 @@ static void chassis_task_step(ChassisControlPhase_e phase, uint32_t now_ms)
     }
     else if ((failed_leg_mask != 0U) && (motion_phase || !g_chassis_legs_disabled))
     {
+        if (motion_phase)
+        {
+            g_chassis.leg_fault = true;
+            chassis_stop_base();
+            (void)chassis_send_current();
+            return CHASSIS_CONTROL_STOP;
+        }
         chassis_fail_legs();
     }
 #endif
     if (!chassis_send_current())
     {
-        /* 自动动作期间仅重发 DJI 零电流，不改写腿的归零或故障状态。 */
+        /* 自动动作保留当前DJ电流重试；普通控制清零并复位PID后重试。 */
         if (!automatic_phase)
         {
             chassis_reset_pid();
@@ -2018,6 +2623,7 @@ static void chassis_task_step(ChassisControlPhase_e phase, uint32_t now_ms)
         }
         (void)chassis_send_current();
     }
+    return phase;
 }
 
 /* CAN 接收接口 */
@@ -2057,13 +2663,19 @@ void ChassisTask_OnCan2Rx(uint32_t identifier,
     const uint8_t *data,
     uint32_t data_len)
 {
-#if CHASSIS_LEG_CONTROL_ENABLED
-    uint32_t leg;
-
     if ((data == NULL) || (data_len != FDCAN_DLC_BYTES_8))
     {
         return;
     }
+    if ((identifier == g_chassis.gantry_z_motor.ID_Set.RxIdentifier) &&
+        ((data[0] & 0x0FU) == g_chassis.gantry_z_motor.ID_Set.TxIdentifier))
+    {
+        DM_Motor_Info_Update(&g_chassis.gantry_z_motor, data, data_len);
+        return;
+    }
+#if CHASSIS_LEG_CONTROL_ENABLED
+    uint32_t leg;
+
     for (leg = 0U; leg < (uint32_t)CHASSIS_LEG_COUNT; ++leg)
     {
         DM_Motor_Info_t *motor = &g_chassis.leg_motor[leg];
@@ -2107,8 +2719,19 @@ void ChassisTask_OnCan3Rx(uint32_t identifier,
 static bool chassis_phase_running(ChassisControlPhase_e phase)
 {
 #if CHASSIS_LEG_CONTROL_ENABLED
+#if CHASSIS_GANTRY_CONTROL_ENABLED
+    if (g_chassis.gantry_transition_status == CHASSIS_LEG_TRANSITION_RUNNING)
+    {
+        return true;
+    }
+    if ((phase == CHASSIS_CONTROL_GANTRY_HOMING) ||
+        ((phase == CHASSIS_CONTROL_ACTION) && ChassisAction_IsGantry(g_chassis.requested_action)))
+    {
+        return g_chassis.gantry_transition_status == CHASSIS_LEG_TRANSITION_IDLE;
+    }
+#endif
     if ((phase == CHASSIS_CONTROL_HOMING) ||
-        (phase == CHASSIS_CONTROL_MOVE_TO_INITIAL) ||
+        (phase == CHASSIS_CONTROL_ACTION) ||
         (phase == CHASSIS_CONTROL_MOVE_TO_GROUND))
     {
         return (g_chassis.leg_transition_status != CHASSIS_LEG_TRANSITION_DONE) &&
@@ -2122,11 +2745,23 @@ static bool chassis_phase_running(ChassisControlPhase_e phase)
 
 void ChassisTask_Notify(ChassisControlPhase_e phase)
 {
-    if ((uint32_t)phase > (uint32_t)CHASSIS_CONTROL_MOVE_TO_GROUND)
+    if ((uint32_t)phase > (uint32_t)CHASSIS_CONTROL_STOP)
     {
         phase = CHASSIS_CONTROL_LOCKED;
     }
+#if !CHASSIS_GANTRY_CONTROL_ENABLED
+    if (phase == CHASSIS_CONTROL_GANTRY_HOMING)
+    {
+        phase = CHASSIS_CONTROL_LOCKED;
+    }
+#endif
     g_chassis_requested_phase = phase;
+#if CHASSIS_LEG_CONTROL_ENABLED && CHASSIS_GANTRY_CONTROL_ENABLED
+    if (phase == CHASSIS_CONTROL_STOP)
+    {
+        g_chassis_gantry_stop_requested = true;
+    }
+#endif
 
     if (g_chassis_task_thread != NULL)
     {
@@ -2147,6 +2782,7 @@ void ChassisTask_Run(void)
     g_chassis_task_thread = osThreadGetId();
     chassis_set_zero_current();
     (void)chassis_send_current();
+    chassis_stop_gantry();
 
     for (;;)
     {
@@ -2168,10 +2804,10 @@ void ChassisTask_Run(void)
         input_alive = input_seen &&
             ((uint32_t)(now_ms - last_input_ms) <= 2U);
         running = chassis_phase_running(phase);
-        /* Input 发布归零阶段可打断其他动作；已在归零时只推进原动作。 */
+        /* 普通动作和归零都不抢占；明确下电请求可立即中断自动动作。 */
         entering = input_alive &&
             (requested_phase != g_chassis.applied_phase) &&
-            (!running || (requested_phase == CHASSIS_CONTROL_HOMING));
+            (!running || (requested_phase == CHASSIS_CONTROL_STOP));
 
         if (entering)
         {
@@ -2181,8 +2817,13 @@ void ChassisTask_Run(void)
             {
                 chassis_start_leg_homing(DWT_GetTimeMs());
             }
-            else if ((phase == CHASSIS_CONTROL_MOVE_TO_INITIAL) ||
-                (phase == CHASSIS_CONTROL_MOVE_TO_GROUND))
+#if CHASSIS_GANTRY_CONTROL_ENABLED
+            else if (phase == CHASSIS_CONTROL_GANTRY_HOMING)
+            {
+                chassis_start_gantry_homing(now_ms);
+            }
+#endif
+            else if (phase == CHASSIS_CONTROL_MOVE_TO_GROUND)
             {
                 g_chassis.leg_transition_status = CHASSIS_LEG_TRANSITION_IDLE;
             }
@@ -2201,8 +2842,38 @@ void ChassisTask_Run(void)
             phase = CHASSIS_CONTROL_LOCKED;
         }
 
-        chassis_task_step(phase, now_ms);
-        if (entering)
+#if CHASSIS_LEG_CONTROL_ENABLED && CHASSIS_GANTRY_CONTROL_ENABLED
+        if (input_alive && (requested_phase == CHASSIS_CONTROL_ACTION) &&
+            (g_chassis.gantry_transition_status == CHASSIS_LEG_TRANSITION_IDLE))
+        {
+            if ((g_chassis.requested_action == CHASSIS_ACTION_STARTUP) &&
+                !g_chassis.gantry_enabled)
+            {
+                g_chassis.gantry_fault = false;
+                chassis_prepare_gantry(now_ms, true);
+                chassis_start_gantry_action(CHASSIS_ACTION_GANTRY_RETURN, now_ms);
+            }
+            else if (ChassisAction_IsGantry(g_chassis.requested_action))
+            {
+                chassis_start_gantry_action(g_chassis.requested_action, now_ms);
+            }
+        }
+#endif
+        if ((uint32_t)(now_ms - g_chassis_stepper_query_ms) >= CHASSIS_STEPPER_PERIOD_MS)
+        {
+            g_chassis_stepper_query_ms = now_ms;
+            Stepper_Motor_Call_Info(&g_chassis.gantry_x_motor);
+#if !CHASSIS_GANTRY_CONTROL_ENABLED
+            chassis_read_gantry_feedback();
+            /* 执行关闭仍明确失能，避免驱动板继续执行上次保存的运动命令。 */
+            chassis_stop_gantry();
+#endif
+        }
+        phase = chassis_task_step(phase, now_ms);
+#if CHASSIS_LEG_CONTROL_ENABLED && CHASSIS_GANTRY_CONTROL_ENABLED
+        chassis_gantry_step(now_ms, input_alive && !chassis_phase_running(phase));
+#endif
+        if (entering || (phase == CHASSIS_CONTROL_STOP))
         {
             /* 执行过本次阶段后才发布，避免 input 误读旧 DONE/FAILED。 */
             taskENTER_CRITICAL();

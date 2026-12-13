@@ -126,6 +126,16 @@ void FDCAN3_Config(void)
 		Error_Handler();
 	}
 
+    /* 系统状态回复分5包，接收地址3的0x300～0x304扩展帧。 */
+    sFilterConfig.IdType = FDCAN_EXTENDED_ID;
+    sFilterConfig.FilterType = FDCAN_FILTER_RANGE;
+    sFilterConfig.FilterID1 = (uint32_t)STEPPER_MOTOR_ADDR << 8;
+    sFilterConfig.FilterID2 = sFilterConfig.FilterID1 | 4U;
+    if (HAL_FDCAN_ConfigFilter(&hfdcan3, &sFilterConfig) != HAL_OK)
+    {
+        Error_Handler();
+    }
+
 	/* 全局过滤器配置 */
 	/* 接收到消息ID为标准ID，过滤器不匹配，则拒绝标准ID远程帧 */
 	if (HAL_FDCAN_ConfigGlobalFilter(&hfdcan3, FDCAN_REJECT, FDCAN_REJECT, FDCAN_FILTER_REMOTE, FDCAN_FILTER_REMOTE) != HAL_OK)
@@ -224,6 +234,12 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
             {
                 ChassisTask_OnCan3Rx(header.Identifier, data, header.DataLength);
             }
+        }
+        else if ((hfdcan == &hfdcan3) &&
+            (header.IdType == FDCAN_EXTENDED_ID) &&
+            (header.FDFormat == FDCAN_CLASSIC_CAN))
+        {
+            Stepper_RxInfo_Unpack(&g_chassis.gantry_x_motor, &header, data);
         }
     }
 }
