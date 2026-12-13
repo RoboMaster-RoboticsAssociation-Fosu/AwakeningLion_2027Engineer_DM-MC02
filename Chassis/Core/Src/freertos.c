@@ -49,22 +49,7 @@
 
 /* Private variables ---------------------------------------------------------*/
 /* USER CODE BEGIN Variables */
-/* 本工程控制任务由用户代码持有，CubeMX 仅生成公共任务，重生成时保留本区域。 */
-/* Definitions for INS_TASK */
-osThreadId_t INS_TASKHandle;
-const osThreadAttr_t INS_TASK_attributes = {
-  .name = "INS_TASK",
-  .stack_size = 512 * 4,
-  .priority = (osPriority_t) osPriorityLow,
-};
 
-/* Definitions for chassisTask */
-osThreadId_t chassisTaskHandle;
-const osThreadAttr_t chassisTask_attributes = {
-  .name = "chassisTask",
-  .stack_size = 512 * 4,
-  .priority = (osPriority_t) osPriorityHigh,
-};
 /* USER CODE END Variables */
 /* Definitions for serviceTask */
 osThreadId_t serviceTaskHandle;
@@ -80,15 +65,30 @@ const osThreadAttr_t inputTask_attributes = {
   .stack_size = 512 * 4,
   .priority = (osPriority_t) osPriorityRealtime,
 };
+/* Definitions for chassisTask */
+osThreadId_t chassisTaskHandle;
+const osThreadAttr_t chassisTask_attributes = {
+  .name = "chassisTask",
+  .stack_size = 512 * 4,
+  .priority = (osPriority_t) osPriorityNormal,
+};
+/* Definitions for INS_TASK */
+osThreadId_t INS_TASKHandle;
+const osThreadAttr_t INS_TASK_attributes = {
+  .name = "INS_TASK",
+  .stack_size = 512 * 4,
+  .priority = (osPriority_t) osPriorityHigh,
+};
 
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
-void INS_Task(void *argument);
-void StartChassisTask(void *argument);
+
 /* USER CODE END FunctionPrototypes */
 
 void StartServiceTask(void *argument);
 void StartInputTask(void *argument);
+void StartchassisTask(void *argument);
+void StartINS_TASK(void *argument);
 
 extern void MX_USB_DEVICE_Init(void);
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
@@ -126,10 +126,14 @@ void MX_FREERTOS_Init(void) {
   /* creation of inputTask */
   inputTaskHandle = osThreadNew(StartInputTask, NULL, &inputTask_attributes);
 
+  /* creation of chassisTask */
+  chassisTaskHandle = osThreadNew(StartchassisTask, NULL, &chassisTask_attributes);
+
+  /* creation of INS_TASK */
+  INS_TASKHandle = osThreadNew(StartINS_TASK, NULL, &INS_TASK_attributes);
+
   /* USER CODE BEGIN RTOS_THREADS */
-  /* 本工程直接创建固定控制任务；声明、属性和入口均位于 CubeMX 保留区域。 */
-  INS_TASKHandle = osThreadNew(INS_Task, NULL, &INS_TASK_attributes);
-  chassisTaskHandle = osThreadNew(StartChassisTask, NULL, &chassisTask_attributes);
+
   /* USER CODE END RTOS_THREADS */
 
   /* USER CODE BEGIN RTOS_EVENTS */
@@ -172,28 +176,40 @@ void StartInputTask(void *argument)
   /* USER CODE END StartInputTask */
 }
 
-/* Private application code --------------------------------------------------*/
-/* USER CODE BEGIN Application */
+/* USER CODE BEGIN Header_StartchassisTask */
 /**
- * @brief 底盘板 INS 任务入口，将 CMSIS 线程参数转换为现有运行入口。
- * @param argument 未使用；运行入口返回时结束本线程。
- */
-void INS_Task(void *argument)
+* @brief Function implementing the chassisTask thread.
+* @param argument: Not used
+* @retval None
+*/
+/* USER CODE END Header_StartchassisTask */
+void StartchassisTask(void *argument)
 {
-  (void)argument;
-  InsTask_Run();
-  osThreadExit();
-}
-
-/**
- * @brief 底盘板控制任务入口；本函数整体位于 CubeMX 保留区域。
- * @param argument 未使用；运行入口返回时结束本线程。
- */
-void StartChassisTask(void *argument)
-{
+  /* USER CODE BEGIN StartchassisTask */
   (void)argument;
   ChassisTask_Run();
   osThreadExit();
+  /* USER CODE END StartchassisTask */
 }
+
+/* USER CODE BEGIN Header_StartINS_TASK */
+/**
+* @brief Function implementing the INS_TASK thread.
+* @param argument: Not used
+* @retval None
+*/
+/* USER CODE END Header_StartINS_TASK */
+void StartINS_TASK(void *argument)
+{
+  /* USER CODE BEGIN StartINS_TASK */
+  (void)argument;
+  InsTask_Run();
+  osThreadExit();
+  /* USER CODE END StartINS_TASK */
+}
+
+/* Private application code --------------------------------------------------*/
+/* USER CODE BEGIN Application */
+
 /* USER CODE END Application */
 

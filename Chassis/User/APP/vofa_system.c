@@ -8,7 +8,7 @@
 #include "vofa.h"
 #include "chassis_task.h"
 #ifndef VOFA_ACTIVE_VIEW
-#define VOFA_ACTIVE_VIEW VOFA_VIEW_CHASSIS_SPEED_PID
+#define VOFA_ACTIVE_VIEW VOFA_VIEW_INS_ATTITUDE
 #endif
 
 static float g_vofa_frame[16];
@@ -17,6 +17,7 @@ void VofaSystem_Step(void)
 {
     uint16_t channel_count = 0U;
     uint32_t index;
+
 
     /* 与反馈 ISR/INS 快照发布同步；锁内只复制数值，发送不持锁。 */
     taskENTER_CRITICAL();
