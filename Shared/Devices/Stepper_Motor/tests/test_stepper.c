@@ -152,9 +152,38 @@ static int test_feedback(void)
     return 0;
 }
 
-
+static int test_stale_fragments(void)
+{
+    Stepper_Motor_Info_t motor = make_motor();
+    uint8_t reply[30];
+    make_reply(reply, 1000U, 65536U);
+    now_ms = 100U;
+    feed(&motor, reply, 0U);
+    feed(&motor, reply, 1U);
+    now_ms = 201U;
+    make_reply(reply, 2000U, 131072U);
+    for (uint32_t packet = 2U; packet < 5U; ++packet) feed(&motor, reply, packet);
+    CHECK(!motor.feedback_valid && motor.feedback_sequence == 0U);
+    for (uint32_t packet = 0U; packet < 5U; ++packet) feed(&motor, reply, packet);
+    CHECK(motor.feedback_valid && motor.feedback_sequence == 1U);
+    CHECK(motor.Data.phase_current == 2000.0F);
+    CHECK(fabsf(motor.Data.total_position - 0.41887902F) < 0.00001F);
+    const uint32_t previous_time = motor.last_feedback_time_ms;
+    now_ms = 300U;
+    feed(&motor, reply, 0U);
+    now_ms = 320U;
+    for (uint32_t packet = 1U; packet < 5U; ++packet) feed(&motor, reply, packet);
+    CHECK(motor.feedback_sequence == 1U && motor.last_feedback_time_ms == previous_time);
+    now_ms = UINT32_MAX - 5U;
+    feed(&motor, reply, 0U);
+    now_ms = 3U;
+    for (uint32_t packet = 1U; packet < 5U; ++packet) feed(&motor, reply, packet);
+    CHECK(motor.feedback_sequence == 2U && motor.last_feedback_time_ms == 3U);
+    puts("PASS timeout: stale/mixed fragments rejected, 20 ms boundary, recovery and clock wrap");
+    return 0;
+}
 
 int main(void)
 {
-    return test_commands() || test_feedback();
+    return test_commands() || test_feedback() || test_stale_fragments();
 }

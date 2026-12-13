@@ -4,6 +4,9 @@
 #include <stddef.h>
 #include <math.h>
 
+/* 一次系统状态回复必须在下一次20ms查询周期前完成。 */
+#define STEPPER_REPLY_TIMEOUT_MS 20U
+
 static HAL_StatusTypeDef Stepper_Send(
     Stepper_Motor_Info_t *Motor,
     uint8_t *Data,
@@ -123,6 +126,7 @@ void Stepper_RxInfo_Unpack(
 {
     static uint8_t Reply[30]; /* 31字节串口格式去掉地址；CAN每包重带0x43。 */
     static uint8_t NextPacket;
+    static uint32_t ReplyStartTimeMs;
 
     if ((Motor == NULL) || (Header == NULL) || (Data == NULL))
     {
@@ -138,7 +142,13 @@ void Stepper_RxInfo_Unpack(
     {
         return;
     }
+    const uint32_t now_ms = DWT_GetTimeMs();
     if (Packet == 0U)
+    {
+        NextPacket = 0U;
+        ReplyStartTimeMs = now_ms;
+    }
+    else if ((uint32_t)(now_ms - ReplyStartTimeMs) >= STEPPER_REPLY_TIMEOUT_MS)
     {
         NextPacket = 0U;
     }
