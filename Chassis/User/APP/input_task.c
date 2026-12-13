@@ -60,7 +60,11 @@ static ChassisControlPhase_e input_update_control_phase(
     leg_fault = g_chassis.leg_fault;
     taskEXIT_CRITICAL();
 
-
+    if (!ready || (sw2 != RC_SW_UP) ||
+        (phase != CHASSIS_CONTROL_ACTIVE) || leg_fault)
+    {
+        g_chassis.leg_suspension_enabled = false;
+    }
 #endif
 
     /* 1. 识别有效档位边沿；重连时先建立新基准。 */
@@ -247,12 +251,33 @@ static ChassisControlPhase_e input_update_control_phase(
         }
 #if CHASSIS_LEG_CONTROL_ENABLED
         else if ((applied_phase == CHASSIS_CONTROL_ACTIVE) &&
-            (sw2 == RC_SW_UP) && !leg_fault && (sw1 == RC_SW_UP) &&
-            ((g_input_task.edge.iw_edges & RC_IW_EDGE_ENTER_UP) != 0U) &&
-            (ChassisAction_Get(CHASSIS_ACTION_STEP_UP, NULL) != 0U))
+            (sw2 == RC_SW_UP) && !leg_fault)
         {
-            g_chassis.requested_action = CHASSIS_ACTION_STEP_UP;
-            phase = CHASSIS_CONTROL_ACTION;
+            if (g_chassis.leg_suspension_enabled && (sw1 != RC_SW_MID))
+            {
+                g_chassis.leg_suspension_enabled = false;
+                g_chassis.requested_action = CHASSIS_ACTION_INITIAL;
+                phase = CHASSIS_CONTROL_ACTION;
+            }
+            else if (sw1 == RC_SW_MID)
+            {
+                if ((g_input_task.edge.iw_edges & RC_IW_EDGE_ENTER_DOWN) != 0U)
+                {
+                    g_chassis.leg_suspension_enabled = false;
+                }
+                else if ((g_input_task.edge.iw_edges & RC_IW_EDGE_ENTER_UP) != 0U)
+                {
+                    g_chassis.leg_suspension_enabled = true;
+                }
+            }
+            else if ((sw1 == RC_SW_UP) &&
+                ((g_input_task.edge.iw_edges & RC_IW_EDGE_ENTER_UP) != 0U) &&
+                (ChassisAction_Get(CHASSIS_ACTION_STEP_UP, NULL) != 0U))
+            {
+                g_chassis.leg_suspension_enabled = false;
+                g_chassis.requested_action = CHASSIS_ACTION_STEP_UP;
+                phase = CHASSIS_CONTROL_ACTION;
+            }
         }
 #endif
         break;

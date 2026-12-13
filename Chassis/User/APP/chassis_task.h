@@ -201,7 +201,24 @@ typedef struct
 } ChassisLegPdParam_t;
 
 /** @brief 四腿柔顺参数；力矩上限未配置时继续使用原 PD。 */
+typedef struct
+{
+    ChassisLegPdParam_t pd;
+    float ki;
+    float soft_angle_rad;
+    float edge_kp;
+    float max_torque_nm;
+} ChassisLegSuspensionParam_t;
 
+typedef struct
+{
+    float support_nm[CHASSIS_LEG_COUNT];
+    float previous_target[CHASSIS_LEG_COUNT];
+    float stable_s;
+    float blend;
+    uint32_t last_tick;
+    bool ready;
+} ChassisLegSuspensionState_t;
 
 /**
  * @brief 底盘固定实例；各 CAN 反馈仅由对应 ISR 更新，控制由 ChassisTask 持有。
@@ -224,6 +241,9 @@ typedef struct
     /* 本次阶段执行过一次后发布，供 input 确认完成结果属于本次请求。 */
     volatile ChassisControlPhase_e applied_phase;
     volatile ChassisActionId_e requested_action; /* input 写入，底盘在动作开始时读取。 */
+    volatile bool leg_suspension_enabled; /* Input 选择，底盘仅在 ACTIVE 阶段接入。 */
+    ChassisLegSuspensionParam_t leg_suspension[CHASSIS_LEG_COUNT];
+    ChassisLegSuspensionState_t leg_suspension_state;
 } ChassisTask_t;
 
 /**

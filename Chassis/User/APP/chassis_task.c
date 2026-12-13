@@ -197,6 +197,15 @@ ChassisTask_t g_chassis = {
         [CHASSIS_LEG_LEFT_BACK] = {.kp = 150.0F, .kd = 2.0F},
         [CHASSIS_LEG_RIGHT_BACK] = {.kp = 150.0F, .kd = 2.0F},
     },
+    /* 待调初值：{kp, kd}、ki、软区 rad、边界刚度、工作力矩上限 N·m。 */
+    /* 上限 0 表示未配置，不接入悬挂；其余数值未经实机验证。 */
+    .leg_suspension_enabled = false,
+    .leg_suspension = {
+        {{50.0F, 0.5F}, 5.0F, 35.0F * 0.0174532925F, 50.0F, 15.0F},
+        {{50.0F, 0.5F}, 5.0F, 35.0F * 0.0174532925F, 50.0F, 15.0F},
+        {{80.0F, 0.5F}, 5.0F, 10.0F * 0.0174532925F, 70.0F, 17.0F},
+        {{80.0F, 0.5F}, 5.0F, 10.0F * 0.0174532925F, 70.0F, 17.0F},
+    },
     .leg_homing_status = {CHASSIS_LEG_HOMING_FAILED},
     .leg_fault = false,
     .leg_transition_status = CHASSIS_LEG_TRANSITION_IDLE,
@@ -837,15 +846,151 @@ static uint8_t chassis_manage_legs(uint32_t now_ms, uint8_t active_mask)
 // }
 
 /** @brief 离开麦轮控制、归零或腿故障时清理悬挂标定和渐变进度。 */
-
+static void chassis_reset_leg_suspension(void)
+{
+    g_chassis.leg_suspension_state = (ChassisLegSuspensionState_t){0};
+}
 
 /** @brief 在原 PD 力矩上渐变接入承重补偿、柔顺控制和慢速角度修正。 */
+static bool chassis_update_leg_suspension(
+    const ChassisLegFeedback_t feedback[CHASSIS_LEG_COUNT],
+    float torque_nm[CHASSIS_LEG_COUNT])
+{
+    const TickType_t now = xTaskGetTickCount();
+    const TickType_t elapsed = now - g_chassis.leg_suspension_state.last_tick;
+    const float dt =
+        (g_chassis.leg_suspension_state.last_tick != 0U &&
+         elapsed <= pdMS_TO_TICKS(20U)) ?
+        (float)elapsed / (float)configTICK_RATE_HZ : 0.0F;
+    float target_speed[CHASSIS_LEG_COUNT];
+    bool stable = dt > 0.0F;
 
+    g_chassis.leg_suspension_state.last_tick = now;
+
+    for (uint32_t leg = 0U; leg < CHASSIS_LEG_COUNT; ++leg)
+    {
+        const ChassisLegSuspensionParam_t *p =
+            &g_chassis.leg_suspension[leg];
+        const float target =
+            g_chassis_leg_home[leg].target_position_rad;
+        const float change =
+            target - g_chassis.leg_suspension_state.previous_target[leg];
+
+        if (!isfinite(p->pd.kp) || p->pd.kp < 0.0F ||
+            !isfinite(p->pd.kd) || p->pd.kd < 0.0F ||
+            !isfinite(p->ki) || p->ki < 0.0F ||
+            !isfinite(p->soft_angle_rad) || p->soft_angle_rad < 0.0F ||
+            !isfinite(p->edge_kp) || p->edge_kp < 0.0F ||
+            !isfinite(p->max_torque_nm) || p->max_torque_nm <= 0.0F)
+        {
+            chassis_reset_leg_suspension();
+            return true; /* 参数未配置时，沿用原 PD。 */
+        }
+
+        target_speed[leg] = dt > 0.0F ? change / dt : 0.0F;
+        g_chassis.leg_suspension_state.previous_target[leg] = target;
+
+        if (fabsf(change) > 0.000001F ||
+            fabsf(feedback[leg].velocity_rad_s) > 0.0174532925F ||
+            (!g_chassis.leg_suspension_state.ready &&
+             fabsf(torque_nm[leg]) >= p->max_torque_nm))
+        {
+            stable = false;
+        }
+    }
+
+    g_chassis.leg_suspension_state.stable_s = stable ?
+        fminf(g_chassis.leg_suspension_state.stable_s + dt, 1.0F) : 0.0F;
+
+    if (!g_chassis.leg_suspension_state.ready)
+    {
+        for (uint32_t leg = 0U; leg < CHASSIS_LEG_COUNT; ++leg)
+        {
+            if (stable)
+            {
+                g_chassis.leg_suspension_state.support_nm[leg] +=
+                    g_chassis.leg_submitted_torque_nm[leg] * dt;
+            }
+            else
+            {
+                g_chassis.leg_suspension_state.support_nm[leg] = 0.0F;
+            }
+        }
+        if (g_chassis.leg_suspension_state.stable_s < 0.3F)
+        {
+            return true;
+        }
+        for (uint32_t leg = 0U; leg < CHASSIS_LEG_COUNT; ++leg)
+        {
+            g_chassis.leg_suspension_state.support_nm[leg] /=
+                g_chassis.leg_suspension_state.stable_s;
+        }
+        g_chassis.leg_suspension_state.ready = true;
+    }
+
+    g_chassis.leg_suspension_state.blend =
+        fminf(g_chassis.leg_suspension_state.blend + dt / 0.3F, 1.0F);
+
+    for (uint32_t leg = 0U; leg < CHASSIS_LEG_COUNT; ++leg)
+    {
+        const ChassisLegSuspensionParam_t *p =
+            &g_chassis.leg_suspension[leg];
+        const float target =
+            g_chassis_leg_home[leg].target_position_rad;
+        const float error = target - feedback[leg].position_rad;
+        float spring;
+        float output;
+
+        if (!chassis_leg_pd_tracking_torque(
+                &p->pd, &feedback[leg], target,
+                target_speed[leg], &spring))
+        {
+            return false;
+        }
+
+        /* 靠近原活动边界时，缩小柔顺工作区；目标角度保持由原流程更新。 */
+        const float soft_angle = fminf(
+            p->soft_angle_rad,
+            fmaxf(0.0F, fminf(fabsf(target),
+                chassis_leg_max_angle_rad(leg) - fabsf(target))));
+        const float excess = fabsf(error) - soft_angle;
+
+        if (excess > 0.0F)
+        {
+            spring += copysignf(p->edge_kp * excess, error);
+        }
+
+        output = g_chassis.leg_suspension_state.support_nm[leg] + spring;
+
+        /* 稳定后慢修正；冲击、目标变化和饱和期间暂停。 */
+        if (g_chassis.leg_suspension_state.blend >= 1.0F &&
+            g_chassis.leg_suspension_state.stable_s >= 0.05F &&
+            fabsf(output) < p->max_torque_nm)
+        {
+            g_chassis.leg_suspension_state.support_nm[leg] = chassis_clamp(
+                g_chassis.leg_suspension_state.support_nm[leg] +
+                    p->ki * error * dt,
+                -p->max_torque_nm, p->max_torque_nm);
+            output = g_chassis.leg_suspension_state.support_nm[leg] + spring;
+        }
+
+        if (!isfinite(output))
+        {
+            return false;
+        }
+        output = chassis_clamp(
+            output, -p->max_torque_nm, p->max_torque_nm);
+        torque_nm[leg] += g_chassis.leg_suspension_state.blend *
+            (output - torque_nm[leg]);
+    }
+    return true;
+}
 
 /** @brief 先计算四腿力矩，再按需接入悬挂并依次发送。 */
 static bool chassis_control_leg_targets(
     const ChassisLegFeedback_t feedback_snapshot[CHASSIS_LEG_COUNT],
-    const float velocity_reference[CHASSIS_LEG_COUNT])
+    const float velocity_reference[CHASSIS_LEG_COUNT],
+    bool use_suspension)
 {
     float torque_command[CHASSIS_LEG_COUNT];
 
@@ -864,7 +1009,11 @@ static bool chassis_control_leg_targets(
         }
     }
 
-
+    if (use_suspension &&
+        !chassis_update_leg_suspension(feedback_snapshot, torque_command))
+    {
+        return false;
+    }
 
     for (uint32_t leg = 0U; leg < CHASSIS_LEG_COUNT; ++leg)
     {
@@ -877,12 +1026,12 @@ static bool chassis_control_leg_targets(
 }
 
 /** @brief 共享原反馈快照；仅麦轮控制阶段启用悬挂。 */
-static bool chassis_hold_homed_legs(void)
+static bool chassis_hold_homed_legs(bool use_suspension)
 {
     ChassisLegFeedback_t feedback[CHASSIS_LEG_COUNT];
 
     chassis_read_leg_feedback_batch(feedback);
-    return chassis_control_leg_targets(feedback, NULL);
+    return chassis_control_leg_targets(feedback, NULL, use_suspension);
 }
 
 /** @brief 仅清理腿组控制状态，立即尝试四腿零力矩及失能，不影响两组 M3508。 */
@@ -1669,7 +1818,7 @@ static bool chassis_run_leg_transition(ChassisControlPhase_e phase,
     // if (!ChassisAction_Update(feedback, now_ms, &finished) ||
     //     !chassis_control_leg_targets(feedback, g_chassis_action.leg_velocity_rad_s))
     if (!ChassisAction_Update(feedback, now_ms, &finished) ||
-        !chassis_control_leg_targets(feedback, g_chassis_action.leg_velocity_rad_s))
+        !chassis_control_leg_targets(feedback, g_chassis_action.leg_velocity_rad_s, false))
     {
         return false;
     }
@@ -1703,6 +1852,8 @@ static void chassis_task_step(ChassisControlPhase_e phase, uint32_t now_ms)
         (phase == CHASSIS_CONTROL_MOVE_TO_INITIAL) ||
         (phase == CHASSIS_CONTROL_MOVE_TO_GROUND);
     const bool automatic_phase = (phase == CHASSIS_CONTROL_HOMING) || motion_phase;
+    const bool use_suspension = (phase == CHASSIS_CONTROL_ACTIVE) &&
+        g_chassis.leg_suspension_enabled;
     uint8_t active_leg_mask = 0U;
     uint8_t failed_leg_mask;
 
@@ -1718,7 +1869,10 @@ static void chassis_task_step(ChassisControlPhase_e phase, uint32_t now_ms)
 
     chassis_set_zero_current();
 #if CHASSIS_LEG_CONTROL_ENABLED
-
+    if (!use_suspension || g_chassis.leg_fault || g_chassis_legs_disabled)
+    {
+        chassis_reset_leg_suspension();
+    }
     if (!motion_phase)
     {
         g_chassis_leg_transition.active = false;
@@ -1807,7 +1961,7 @@ static void chassis_task_step(ChassisControlPhase_e phase, uint32_t now_ms)
         {
             // 原保持调用，保留回退：
             // if (!chassis_hold_homed_legs())
-            if (!chassis_hold_homed_legs())
+            if (!chassis_hold_homed_legs(use_suspension))
             {
                 chassis_fail_legs();
             }
