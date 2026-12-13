@@ -18,17 +18,19 @@ SlaveArm、Chassis 和后续 MasterArm 的公共源码只在本目录维护。
 | Middlewares | 共用 FreeRTOS 内核和 USB 设备协议栈 |
 | tools | 共用 CubeMX 工程修复脚本和恢复的串口监视工具 |
 
-原有库中的接口和实现保持原版本。库存在不代表已经加入某个固件工程的编译。
+各模块的接口和实现以当前源码为准。库存在不代表已经加入某个固件工程的编译。
 暂未使用的库保留在这里，按实际需要再加入对应 Keil/EIDE 工程。
 部分旧驱动依赖工程提供的 main.h、GPIO、UART 或定时器配置，调用前仍需核对硬件绑定。
 当前 Stepper 驱动已改为底盘 CAN3，包含命令发送及系统状态读取，见 [Stepper 说明](Devices/Stepper_Motor/README.md)；不再占用 USART10。
 
 ## 当前引用
 
+下表依据当前 Keil 工程的编译清单；加入编译不代表对应硬件功能已启用。
+
 | 工程 | 当前主要公共库 |
 | --- | --- |
-| SlaveArm | DM、RS05、Remote_Control、CRC、DbgDisp、VOFA、BoardLink、DWT、HAL/CMSIS、FreeRTOS、USB |
-| Chassis | DJI、BMI088、PC_Comm、PID、Mahony、CRC、VOFA、BoardLink、DWT、HAL/CMSIS、FreeRTOS、USB |
+| SlaveArm | DM、RS05、QD4310、Remote_Control、CRC、PID、ArmUsb、DbgDisp、DebugLink、BoardLink、DWT、HAL/CMSIS、FreeRTOS、USB |
+| Chassis | DJI、DM、QD4310、Stepper、Remote_Control、BMI088、PC_Comm、PID、Mahony、CRC、VOFA、DbgDisp、BoardLink、DWT、HAL/CMSIS、FreeRTOS、USB |
 | MasterArm | 当前仅保留目录说明；完成业务设计后引用需要的公共库 |
 
 ArmUsb/arm_usb_messages.[ch] 保存派与从臂的USB业务报文定义和编解码；收发队列、会话和任务交接由从臂APP/usb_task.[ch]管理。
