@@ -36,7 +36,7 @@ CAN3 的标准帧进入履带解析，扩展帧进入 Stepper 解析。RX FIFO0 
 | InputTask | 1000 Hz | Realtime | 2048 B |
 | InsTask | 500 Hz | High | 2048 B |
 | ChassisTask | 500 Hz | Normal | 2048 B |
-| ServiceTask | 100 Hz | Low | 2048 B |
+| ServiceTask | 100 Hz | Low | 1024 B |
 
 任务入口由 `.ioc` 生成到 `Core/Src/freertos.c`，USER CODE 区调用各模块的 Run 函数。Chassis、INS 和 Service 超期后会阻塞让出 CPU 并重建周期基准。目标频率不是实机测得频率。
 
