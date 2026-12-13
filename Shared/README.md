@@ -21,7 +21,7 @@ SlaveArm、Chassis 和后续 MasterArm 的公共源码只在本目录维护。
 原有库中的接口和实现保持原版本。库存在不代表已经加入某个固件工程的编译。
 暂未使用的库保留在这里，按实际需要再加入对应 Keil/EIDE 工程。
 部分旧驱动依赖工程提供的 main.h、GPIO、UART 或定时器配置，调用前仍需核对硬件绑定。
-例如旧步进电机驱动使用 USART10，而当前两板的 USART10 属于板间链路，不能直接同时启用。
+当前 Stepper 驱动已改为底盘 CAN3，包含命令发送及系统状态读取，见 [Stepper 说明](Devices/Stepper_Motor/README.md)；不再占用 USART10。
 
 ## 当前引用
 

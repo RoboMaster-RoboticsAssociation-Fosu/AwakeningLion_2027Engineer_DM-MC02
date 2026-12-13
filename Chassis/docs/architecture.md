@@ -1,45 +1,73 @@
-# 底盘工程
+# Chassis 工程与控制链
 
-本目录是独立的 Chassis 固件工程，直接编译自己的任务和驱动，不再通过板型宏切换。
-打开 `MDK-ARM/CtrlBoard-H7_IMU.uvprojx` 使用 ARM Compiler 6；EIDE 配置在 `.eide/eide.yml`。
-本工程业务源码、硬件配置和构建输出位于本目录；通用库通过相对路径引用 ../Shared，不引用另一板的业务代码。
+Chassis 是独立的 STM32H723 底盘固件。底盘接收自己的遥控器，公共驱动和算法通过 `../Shared` 引用。源码中的默认配置启用四腿控制、关闭龙门架执行。
 
-## 当前控制链
+## 模块职责
 
-USART10 遥控快照 → InputTask 发布输出许可 → ChassisTask → 所选电机闭环 → 对应 CAN。
+| 模块 | 职责 |
+| --- | --- |
+| `rc_system.c` | UART5 的 18 字节 DBUS 双缓冲 DMA 接收、帧校验、遥控快照和边沿发布、离线检测与接收恢复 |
+| `input_task.c` | 根据本地遥控快照和已执行阶段选择请求，消费拨杆/波轮边沿，切换动作与柔顺悬挂 |
+| `chassis_task.c` | 麦轮与履带速度闭环、腿部力矩控制、独立归零、动作表、反馈保护及可选龙门架控制 |
+| `ins_task.c` | BMI088 采样、Mahony 姿态解算和完整姿态快照发布 |
+| `service_task.c` | 状态灯与 UART7 VOFA 发送 |
+| `board_link_system.c` | 保留 USART10 板间协议；收到 REMOTE 只记录链路状态，不覆盖 UART5 的 `remote_ctrl` |
 
-当前只接调试器逐台测试：CAN1 四台麦轮 M3508，CAN2 四台腿部 DM-J4340，CAN3 两台履带 M3508。
-六台 M3508 沿用速度 PID 输出 C620 电流；J4340 使用 H7 位置 PD 输出力矩，MIT 报文 kp、kd 为零。
-调试器通过 `g_chassis.command` 选择电机与目标，每次只运行一台；启动、锁定和切换电机会清除测试 run。
-J4340 确认使能后以当前绝对角度初始化目标；原腿确认失能前不启动下一台电机。
-本版不增加软件机械行程限位、姿态预设或轮履联动。现有驱动协议编码量程保持原义。
-完整电机编号、调参单位、停止确认与测试步骤见 [motor_bringup.md](motor_bringup.md)。
+控制链为：**UART5 DBUS → RcSystem → InputTask → ChassisTask → CAN**。当前 `BSP_USART_Init` 中的板间启动和 InputTask 中的板间处理调用均关闭。后续多遥控器的仲裁尚未实现，当前工程不依赖从臂转发遥控指令。
 
-固定任务：InputTask、ChassisTask、InsTask、ServiceTask。InputTask 周期 1 ms，ServiceTask 周期 10 ms。
-麦轮解算、遥控摇杆到整车速度的映射和四轮联动暂不接入，也不提供模式切换开关。调试器直接给所选 M3508 目标转速，遥控器只提供原有总输出许可。
-逐台模式只检查所选电机的反馈；反馈超时、异常值或发送失败会撤销测试 run。
-电机反馈检查在同一临界区内取当前时间并读取快照，避免 CAN 中断更新下一毫秒反馈后发生无符号时间差回绕；原 50 ms 超时边界不变。
-本地 BMI088/Mahony 和原绿灯指示仍由原任务运行，不新增 RTOS 任务。腿状态管理每 20 ms 请求一次，控制仍由原 1 ms 通知驱动。
+## 总线与反馈
 
-## 板间通信
+| 总线 | 设备 | 控制与反馈 |
+| --- | --- | --- |
+| CAN1 | 四台 M3508 麦轮 | H7 速度 PID；标准帧 `0x200` 电流，反馈 `0x201`～`0x204` |
+| CAN2 | 四台 J4340 腿电机 | 外部位置/速度 PD 计算 MIT 力矩；反馈 `0x11`～`0x14` |
+| CAN2 | 龙门架 Z 轴 J4310 | ID 5，反馈 `0x15`；执行由龙门架开关控制 |
+| CAN3 | 两台 M3508 履带 | H7 速度 PID；标准帧 `0x200` 的前两槽，反馈 `0x201`、`0x202` |
+| CAN3 | 龙门架 X 轴 Stepper | 地址 3；扩展帧命令与 `0x300`～`0x304` 五包系统状态回复 |
 
-USART10 使用现有循环 DMA 和流帧协议。接收完整遥控快照，发送本地姿态快照；不启动 UART5 DBUS 接收模块。
-遥控负载仍为 44 字节，姿态负载仍为 149 字节，字段、小端编码、CRC 和 5 ms 发送周期保持一致。
-`ins_types.h` 只定义完整姿态快照，避免接收端依赖本地 IMU 驱动。
-帧格式、负载编解码和数据定义统一在 Shared/Protocol/BoardLink 维护；两端只保留自己的收发职责。
+CAN3 的标准帧进入履带解析，扩展帧进入 Stepper 解析。RX FIFO0 配置为 8 个元素，`.ioc` 与 `fdcan.c` 保持一致。Stepper 每 20 ms 查询一次；完整反馈发布后，底盘按 50 ms 判断时效。驱动的命令、分包、单位和读取接口见 [Stepper 说明](../../Shared/Devices/Stepper_Motor/README.md)。
 
-## 保留的行为
+四腿和龙门架反馈在临界区内取时并复制，锁外检查有限数值。四腿共用一次快照读取，避免取时与 CAN 更新交错导致无符号时间差异常。
 
-上电锁定、SW2 解锁/锁定、遥控许可与任务通知门控保持原实现。测试模式默认不选电机且 run=0；遥控恢复后还需手动重新设置 run。
-底盘板间超时和重连策略尚未加入，本次拆分不改变这些语义。
-硬件时钟、GPIO、DMA、UART/SPI/USB 配置及三路 CAN 初始化沿用现有工程。
-控制任务和入口位于 CubeMX USER CODE 保留区；重生成后由本地入口执行 Shared 中的共用工程修复脚本，保留 AC6 端口和共享源码引用。
-UART7 仅承担 VOFA TX；`vofa_system.c` 中的观测视图宏只选择通道，不切换臂/底盘固件。
+## 任务与姿态采样
 
-## 公共库与保留源码
+| 任务 | 目标频率 | FreeRTOS 优先级 | 栈 |
+| --- | ---: | --- | ---: |
+| InputTask | 1000 Hz | Realtime | 2048 B |
+| InsTask | 500 Hz | High | 2048 B |
+| ChassisTask | 500 Hz | Normal | 2048 B |
+| ServiceTask | 100 Hz | Low | 2048 B |
 
-公共算法、设备驱动、协议、DWT、HAL/CMSIS、FreeRTOS 和 USB 库统一在 ../Shared 维护。
-之前移除的通用库已从源码备份恢复，当前没有使用的库保留源码但不加入编译。
-机械臂专用算法恢复在 SlaveArm/User/Algorithm/Arm，腿部 VMC 恢复在 Chassis/User/Algorithm/VMC。
-板间收发、输入许可、控制任务和硬件回调仍由本工程直接实现，没有臂/底盘切换宏。
-MasterArm 当前仅保留目录说明，尚无可编译业务工程。共享目录职责和维护方式见 ../Shared/README.md。
+任务入口由 `.ioc` 生成到 `Core/Src/freertos.c`，USER CODE 区调用各模块的 Run 函数。Chassis、INS 和 Service 超期后会阻塞让出 CPU 并重建周期基准。目标频率不是实机测得频率。
+
+BMI088 使用本地连续 SPI 传输，单次 HAL 超时 2 ms；失败后等待 10 ms 重试，不发布失败帧。恢复首帧以目标周期解算，避免对缺失采样区间外推。姿态预热 5 s，预热期间仍发布快照，但 `INS.ins_flag` 保持 0。VOFA 默认通过 UART7 以 Service 周期发送 Roll/Pitch/Yaw、Gyro XYZ、Accel XYZ 共 9 通道。
+
+## 阶段、动作与保护
+
+完整操作步骤见 [遥控与调参](motor_bringup.md)。四腿正常使能不依赖本次上电归零结果；电机已有零位继续使用。
+
+- DOWN→MID 进入待命，MID→UP 执行初始位，UP→MID 进入扩展控制。
+- 普通 MID→DOWN 执行着地后失能；UP 直接到 DOWN 或自动动作期间拨到 DOWN 执行停止保护。
+- SW2=DOWN 时，波轮新下拨一次触发四腿独立归零。运行期间的重复触发会被消费并丢弃。
+- 每台腿电机独立寻位、保存零位和确认失能；`leg_homing_status[0..3]` 分别记录结果。共用 DONE 只表示所有电机结束。
+- 动作表按通道定义开始时间、目标、移动和跟踪时间。初始位为 800+300 ms，着地为 1400+300 ms，不含使能/失能等待。
+- 麦轮故障停止麦轮组，履带故障停止履带组。普通保持中的腿故障失能腿组；姿态自动流程故障转入 STOP。
+- 普通遥控离线时停止行走，已使能且无故障的腿保持已有目标；已接受的自动流程按阶段继续。遥控恢复不会生成首帧伪边沿。
+
+`CHASSIS_LEG_CONTROL_ENABLED` 默认 1，`CHASSIS_GANTRY_CONTROL_ENABLED` 默认 0。龙门架执行关闭时仍查询反馈，并周期请求 X/Z 失能。X 归零速度与 Z 归零力矩默认 0，伸出/安装/返回动作表为空占位，不能直接视为已标定完成的动作。
+
+柔顺悬挂默认运行状态关闭，仅在 ACTIVE 阶段、SW1=MID 时通过波轮切换。其承重估计、渐变和慢速补偿参数仍需实机调试；退出阶段或故障时清理内部状态。
+
+## 构建与 CubeMX
+
+- Keil：打开 `MDK-ARM/CtrlBoard-H7_IMU.uvprojx`，使用 ARM Compiler 6；工程记录版本为 6.16。
+- EIDE：打开 `CtrlBoard-H7_IMU.code-workspace`，选择 `CtrlBoard-H7_IMU` 的 AC6 目标。`.eide/eide.yml` 已与本地 Keil 同步：87 个工程文件、30 个头文件目录及一致的宏定义；公共库只引用 Shared 一份。
+- CPU 为 Cortex-M7，双精度硬件 FPU，C99、MicroLIB。Flash 为 `0x08000000` 起 1 MiB；链接内存配置与 Keil 保持一致。
+- CubeMX 重生成后运行 `tools/cubemx/post_generate.cmd`，恢复 Shared 引用和 AC6 FreeRTOS 端口。该脚本不自动同步 EIDE 清单；修改编译源文件后需同时检查两个工程。
+- 拉取和移动工程时保留仓库目录结构。需要同时包含 Chassis 和 Shared；不要把 CubeMX 生成的本地 Drivers/Middlewares 再加入编译。
+
+主机基础测试入口、覆盖范围与实机检查项见 [测试说明](../tests/README.md)。编译和主机测试不证明电机方向、机械零位、动作参数及实际运行频率已经通过实机验收。
+
+## 源码与历史保留
+
+`User/Algorithm/VMC` 和 Shared 中当前未启用的库继续保留，未使用不等于可以删除。旧测试与诊断备份只供历史对照；当前不使用 `g_task_diag` 或 `g_ins_spi_diag`。生成固件、调试状态、诊断媒体与迁移备份不纳入功能提交。
